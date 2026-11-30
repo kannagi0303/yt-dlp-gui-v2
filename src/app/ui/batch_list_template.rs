@@ -165,16 +165,16 @@ fn show_queue_node(
 
 fn show_toolbar(tui: &mut Tui, state: &mut AppState) {
     let ui = tui.egui_ui();
-    let row = xaml_taffy_styles::XamlSingleLineRowLayout::new(
-        semantic_ui_metrics::xaml_single_line_control_row_contract_from_height(
-            ui.spacing().interact_size.y,
-        ),
-    )
-    .with_column_gap(ui.spacing().item_spacing.x);
     let button = semantic_ui_metrics::xaml_icon_text_button_ui_element_for_visible_text(
         ui,
         state.ui_i18n_text_for_key("item.clear_all"),
     );
+    let row = xaml_taffy_styles::XamlSingleLineRowLayout::new(
+        semantic_ui_metrics::xaml_single_line_control_row_contract_from_height(
+            button.intrinsic_size.height,
+        ),
+    )
+    .with_column_gap(ui.spacing().item_spacing.x);
     let size = row.measure_auto_width_element(button).size;
     row.show(tui, |tui| {
         row.star_width_element_cell(

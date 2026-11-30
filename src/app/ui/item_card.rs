@@ -495,56 +495,48 @@ pub(super) fn item_header_row(
     stopping: bool,
     action_tooltip: &str,
 ) -> bool {
-    let delete_button_width = item_card_action_column_width_for_row(item_card_field_row_contract());
+    let action_size = item_card_action_icon_button_size_for_row(item_card_field_row_contract());
     let mut delete_clicked = false;
 
-    tui.style(item_header_row_style(row_height, delete_button_width))
+    tui.style(item_row_style(row_height, action_size.width))
         .add(|tui| {
             tui.style(item_flex_cell_style()).ui(|ui| {
                 row_item_title(ui, title, hover_url, state, loading, site_icon);
             });
-            tui.style(item_fixed_cell_style(delete_button_width))
-                .ui(|ui| {
-                    ui.vertical(|ui| {
-                        ui.add_space(semantic_ui_metrics::item_card_title_delete_top_padding());
-                        let response = ui
-                            .add_enabled(
-                                if cancellable {
-                                    !stopping
-                                } else {
-                                    delete_enabled
-                                },
-                                egui::Button::image(icon_image(
-                                    if cancellable {
-                                        AppIcon::Stop
-                                    } else {
-                                        AppIcon::WindowClose
-                                    },
-                                    semantic_ui_metrics::item_card_delete_icon_size(),
-                                    if cancellable {
-                                        ui.visuals().text_color()
-                                    } else {
-                                        accent_red_for_ui(ui)
-                                    },
-                                ))
-                                .min_size(egui::vec2(
-                                    delete_button_width,
-                                    ui.spacing().interact_size.y,
-                                )),
-                            )
-                            .on_hover_text(action_tooltip);
-                        if response.clicked() {
-                            delete_clicked = true;
-                        }
-                    });
+            tui.style(xaml_taffy_styles::xaml_fixed_size_flex_cell_style(
+                action_size.width,
+                action_size.height,
+            ))
+            .ui(|ui| {
+                let (icon, color, enabled) = if cancellable {
+                    (AppIcon::Stop, ui.visuals().text_color(), !stopping)
+                } else {
+                    (AppIcon::WindowClose, accent_red_for_ui(ui), delete_enabled)
+                };
+                let response = ui
+                    .add_enabled_ui(enabled, |ui| {
+                        // Image-only controls use the compact template slot.
+                        ui.spacing_mut().button_padding = egui::Vec2::ZERO;
+                        ui.add_sized(
+                            item_card_layout_size_to_vec2(action_size),
+                            egui::Button::new(icon_image(
+                                icon,
+                                semantic_ui_metrics::item_card_delete_icon_size(),
+                                color,
+                            ))
+                            .small()
+                            .corner_radius(semantic_ui_metrics::item_card_icon_button_corner_radius()),
+                        )
+                    })
+                    .inner
+                    .on_hover_text(action_tooltip);
+                if response.clicked() {
+                    delete_clicked = true;
+                }
                 });
         });
 
     delete_clicked
-}
-
-fn item_header_row_style(height: f32, action_width: f32) -> taffy::Style {
-    item_row_style(height, action_width)
 }
 
 fn item_format_row_style(row_height: f32, action_width: f32) -> taffy::Style {
@@ -644,8 +636,7 @@ pub(super) fn item_header_height(
     site_icon: Option<SiteIcon>,
     available_width: f32,
 ) -> f32 {
-    let delete_button_width =
-        semantic_ui_metrics::item_card_title_delete_button_width_from_current_control_metrics(ui);
+    let action_size = item_card_action_icon_button_size_for_row(item_card_field_row_contract());
     let spinner_width = if loading {
         semantic_ui_metrics::item_card_title_spinner_width_from_current_spacing(ui)
     } else {
@@ -656,8 +647,12 @@ pub(super) fn item_header_height(
     } else {
         0.0
     };
-    let title_width =
-        (available_width - delete_button_width - spinner_width - site_icon_width).max(0.0);
+    let title_width = (available_width
+        - action_size.width
+        - semantic_ui_metrics::item_card_detail_column_gap()
+        - spinner_width
+        - site_icon_width)
+        .max(0.0);
     let title_height =
         measure_two_line_title_height(ui, title, title_width).min(max_two_line_title_height(ui));
     let spinner_height = if loading {
@@ -671,7 +666,10 @@ pub(super) fn item_header_height(
         spinner_height
     };
 
-    semantic_ui_metrics::item_card_title_height_for_measured_parts(title_height, leading_height)
+    semantic_ui_metrics::item_card_title_height_for_measured_parts(
+        title_height,
+        leading_height.max(action_size.height),
+    )
 }
 
 pub(super) fn visible_item_label_width(
@@ -1366,18 +1364,22 @@ pub(super) fn draw_item_output_container_picker(
     supports_mp4: bool,
     supports_webm: bool,
 ) -> Option<DownloadContainerPreference> {
-    ui.push_id(("item-output-container", item_id), |ui| {
-        let desired_size = ui.available_size_before_wrap();
-        let label = resolved_extension
-            .map(|extension| format!(".{}", extension.trim_start_matches('.')))
-            .unwrap_or_else(|| "Auto".to_owned());
-        let response = ui.add_enabled(enabled, egui::Button::new(label).min_size(desired_size));
-        let mut pending = None;
+    use egui::class::HasClasses as _;
 
-        egui::Popup::menu(&response)
-            .width(response.rect.width())
-            .show(|ui| {
-                ui.set_min_width(response.rect.width());
+    let slot_size = ui.available_size_before_wrap();
+    let compact = slot_size.y < ui.spacing().interact_size.y;
+    let label = resolved_extension
+        .map(|extension| format!(".{}", extension.trim_start_matches('.')))
+        .unwrap_or_else(|| "Auto".to_owned());
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.spacing_mut().interact_size.y = slot_size.y;
+        egui::ComboBox::from_id_salt(("item-output-container", item_id))
+            .selected_text(label)
+            .width(slot_size.x)
+            .truncate()
+            .with_class_if(egui::Button::CLASS_SMALL, compact)
+            .show_ui(ui, |ui| {
+                let mut pending = None;
                 for (container, label, supported) in [
                     (DownloadContainerPreference::Auto, "Auto", true),
                     (DownloadContainerPreference::Mkv, ".mkv", true),
@@ -1395,8 +1397,10 @@ pub(super) fn draw_item_output_container_picker(
                         ui.close();
                     }
                 }
-            });
-        pending
+                pending
+            })
+            .inner
+            .flatten()
     })
     .inner
 }

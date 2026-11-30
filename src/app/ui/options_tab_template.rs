@@ -35,7 +35,7 @@ pub(super) fn render_options_root_page(ui: &mut Ui, state: &mut AppState) {
                 show_options_root_template(options_root_template(), tui, state, metrics);
             });
         });
-    state.remember_options_root_scroll_offset(output.state.offset.y);
+    state.remember_options_root_scroll_offset(output.state.clamped_offset().y);
 }
 
 fn options_root_template() -> OptionsRootTemplate {

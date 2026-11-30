@@ -1,5 +1,5 @@
-import { t as e } from "./chunks/xmp-wasm-runtime-BhhtyP_M.js";
-//#region src/image/xmp-worker.js
+import { t as e } from "./chunks/xmp-wasm-runtime-Cu3Bde6S.js";
+// src/image/xmp-worker.js
 var t;
 self.onmessage = async ({ data: n }) => {
 	try {
@@ -21,4 +21,3 @@ self.onmessage = async ({ data: n }) => {
 		});
 	}
 };
-//#endregion

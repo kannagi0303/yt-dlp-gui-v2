@@ -231,19 +231,19 @@ impl XamlSingleLineRowCell {
         let mut style = self.style();
         style.display = taffy::Display::Flex;
         style.flex_direction = taffy::FlexDirection::Row;
-        style.justify_content = Some(match self.element.horizontal_content_alignment {
+        style.justify_content = match self.element.horizontal_content_alignment {
             HorizontalAlignment::Left | HorizontalAlignment::Stretch => {
-                taffy::JustifyContent::Start
+                taffy::JustifyContent::START
             }
-            HorizontalAlignment::Center => taffy::JustifyContent::Center,
-            HorizontalAlignment::Right => taffy::JustifyContent::End,
-        });
-        style.align_items = Some(match self.element.vertical_content_alignment {
-            VerticalAlignment::Top => taffy::AlignItems::Start,
-            VerticalAlignment::Center => taffy::AlignItems::Center,
-            VerticalAlignment::Bottom => taffy::AlignItems::End,
-            VerticalAlignment::Stretch => taffy::AlignItems::Stretch,
-        });
+            HorizontalAlignment::Center => taffy::JustifyContent::CENTER,
+            HorizontalAlignment::Right => taffy::JustifyContent::END,
+        };
+        style.align_items = match self.element.vertical_content_alignment {
+            VerticalAlignment::Top => taffy::AlignItems::START,
+            VerticalAlignment::Center => taffy::AlignItems::CENTER,
+            VerticalAlignment::Bottom => taffy::AlignItems::END,
+            VerticalAlignment::Stretch => taffy::AlignItems::STRETCH,
+        };
         let mut content = taffy::Style::default();
         content.min_size = taffy::Size {
             width: length(0.0_f32),
@@ -469,7 +469,7 @@ pub(super) fn xaml_horizontal_auto_stack_style(
     taffy::Style {
         display: taffy::Display::Flex,
         flex_direction: taffy::FlexDirection::Row,
-        align_items: Some(align_items),
+        align_items,
         size: taffy::Size {
             width: percent(1.0_f32),
             height: auto(),
@@ -489,7 +489,7 @@ pub(super) fn xaml_weighted_width_auto_height_vertical_stack_style(gap: f32) -> 
     taffy::Style {
         display: taffy::Display::Flex,
         flex_direction: taffy::FlexDirection::Column,
-        align_items: Some(taffy::AlignItems::Stretch),
+        align_items: taffy::AlignItems::STRETCH,
         size: taffy::Size {
             width: length(0.0_f32),
             height: auto(),
@@ -512,7 +512,7 @@ pub(super) fn xaml_horizontal_grow_root_style() -> taffy::Style {
     taffy::Style {
         display: taffy::Display::Flex,
         flex_direction: taffy::FlexDirection::Row,
-        align_items: Some(taffy::AlignItems::Stretch),
+        align_items: taffy::AlignItems::STRETCH,
         size: taffy::Size {
             width: percent(1.0_f32),
             height: percent(1.0_f32),
@@ -539,7 +539,7 @@ pub(super) fn xaml_vertical_grow_root_style() -> taffy::Style {
     taffy::Style {
         display: taffy::Display::Flex,
         flex_direction: taffy::FlexDirection::Column,
-        align_items: Some(taffy::AlignItems::Stretch),
+        align_items: taffy::AlignItems::STRETCH,
         size: taffy::Size {
             width: percent(1.0_f32),
             height: percent(1.0_f32),
@@ -572,7 +572,7 @@ pub(super) fn xaml_template_root_style(axis: TemplateAxis) -> taffy::Style {
 pub(super) fn xaml_template_auto_root_style(axis: TemplateAxis) -> taffy::Style {
     match axis {
         TemplateAxis::Rows => xaml_vertical_auto_root_style(),
-        TemplateAxis::Cols => xaml_horizontal_auto_stack_style(0.0, taffy::AlignItems::Stretch),
+        TemplateAxis::Cols => xaml_horizontal_auto_stack_style(0.0, taffy::AlignItems::STRETCH),
     }
 }
 
@@ -621,7 +621,7 @@ pub(super) fn xaml_overlay_content_style() -> taffy::Style {
     taffy::Style {
         display: taffy::Display::Flex,
         flex_direction: taffy::FlexDirection::Column,
-        align_items: Some(taffy::AlignItems::Stretch),
+        align_items: taffy::AlignItems::STRETCH,
         position: taffy::Position::Absolute,
         inset: taffy::Rect {
             left: length(0.0_f32),
@@ -684,7 +684,7 @@ fn xaml_template_base_child_style(
             Some(_) => taffy::Display::Flex,
             None => taffy::Display::Block,
         },
-        align_items: child_axis.map(|_| taffy::AlignItems::Stretch),
+        align_items: child_axis.map_or(taffy::AlignItems::NORMAL, |_| taffy::AlignItems::STRETCH),
         gap: length(0.0_f32),
         padding: length(0.0_f32),
         margin: length(0.0_f32),
@@ -787,7 +787,7 @@ pub(super) fn xaml_fixed_height_vertical_stack_style(height: f32, gap: f32) -> t
     taffy::Style {
         display: taffy::Display::Flex,
         flex_direction: taffy::FlexDirection::Column,
-        align_items: Some(taffy::AlignItems::Stretch),
+        align_items: taffy::AlignItems::STRETCH,
         size: taffy::Size {
             width: percent(1.0_f32),
             height: length(height.max(0.0)),
@@ -836,7 +836,7 @@ pub(super) fn xaml_vertical_root_style(height: f32) -> taffy::Style {
     taffy::Style {
         display: taffy::Display::Flex,
         flex_direction: taffy::FlexDirection::Column,
-        align_items: Some(taffy::AlignItems::Stretch),
+        align_items: taffy::AlignItems::STRETCH,
         size: taffy::Size {
             width: percent(1.0_f32),
             height: length(height.max(0.0)),
@@ -856,7 +856,7 @@ pub(super) fn xaml_vertical_auto_root_style() -> taffy::Style {
     taffy::Style {
         display: taffy::Display::Flex,
         flex_direction: taffy::FlexDirection::Column,
-        align_items: Some(taffy::AlignItems::Stretch),
+        align_items: taffy::AlignItems::STRETCH,
         size: taffy::Size {
             width: percent(1.0_f32),
             height: auto(),
@@ -880,7 +880,7 @@ pub(super) fn xaml_vertical_auto_section_style() -> taffy::Style {
     taffy::Style {
         display: taffy::Display::Flex,
         flex_direction: taffy::FlexDirection::Column,
-        align_items: Some(taffy::AlignItems::Stretch),
+        align_items: taffy::AlignItems::STRETCH,
         size: taffy::Size {
             width: percent(1.0_f32),
             height: auto(),
@@ -987,8 +987,8 @@ pub(super) fn xaml_fixed_size_flex_cell_style(width: f32, height: f32) -> taffy:
         },
         flex_grow: 0.0,
         flex_shrink: 0.0,
-        align_items: Some(taffy::AlignItems::Stretch),
-        justify_content: Some(taffy::JustifyContent::Center),
+        align_items: taffy::AlignItems::STRETCH,
+        justify_content: taffy::JustifyContent::CENTER,
         padding: length(0.0_f32),
         margin: length(0.0_f32),
         ..Default::default()
@@ -997,7 +997,7 @@ pub(super) fn xaml_fixed_size_flex_cell_style(width: f32, height: f32) -> taffy:
 
 pub(super) fn xaml_centered_fixed_size_cell_style(width: f32, height: f32) -> taffy::Style {
     let mut style = xaml_fixed_size_flex_cell_style(width, height);
-    style.align_self = Some(taffy::AlignSelf::Center);
+    style.align_self = Some(taffy::AlignSelf::CENTER);
     style
 }
 
@@ -1018,8 +1018,8 @@ pub(super) fn xaml_fixed_width_stretch_height_flex_cell_style(width: f32) -> taf
         },
         flex_grow: 0.0,
         flex_shrink: 0.0,
-        align_items: Some(taffy::AlignItems::Stretch),
-        justify_content: Some(taffy::JustifyContent::Center),
+        align_items: taffy::AlignItems::STRETCH,
+        justify_content: taffy::JustifyContent::CENTER,
         padding: length(0.0_f32),
         margin: length(0.0_f32),
         ..Default::default()
@@ -1077,7 +1077,7 @@ pub(super) fn xaml_auto_height_row_style(gap: f32) -> taffy::Style {
     taffy::Style {
         display: taffy::Display::Flex,
         flex_direction: taffy::FlexDirection::Row,
-        align_items: Some(taffy::AlignItems::Center),
+        align_items: taffy::AlignItems::CENTER,
         size: taffy::Size {
             width: percent(1.0_f32),
             height: auto(),
@@ -1153,7 +1153,7 @@ pub(super) fn xaml_fixed_height_row_style(
     taffy::Style {
         display: taffy::Display::Flex,
         flex_direction: taffy::FlexDirection::Row,
-        align_items: Some(taffy::AlignItems::Stretch),
+        align_items: taffy::AlignItems::STRETCH,
         size: taffy::Size {
             width: percent(1.0_f32),
             height: length(row.height),

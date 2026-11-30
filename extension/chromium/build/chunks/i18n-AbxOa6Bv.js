@@ -1,5 +1,4 @@
-//#endregion
-//#region src/shared/i18n.js
+// src/shared/i18n.js
 var e = Object.fromEntries(Object.entries({
 	albumNotFound: { message: "Album not found." },
 	albumExpired: { message: "Album data expired. Reopen it from the extension." },
@@ -281,5 +280,4 @@ function t(t, n = {}) {
 	let r = globalThis.chrome?.i18n?.getMessage(t) || e[t] || t;
 	return Object.entries(n).reduce((e, [t, n]) => e.replaceAll(`{${t}}`, String(n)), r);
 }
-//#endregion
 export { t };

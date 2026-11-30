@@ -1,5 +1,5 @@
-import { t as e } from "./i18n-SwgWtGUP.js";
-//#region src/shared/url-validation.js
+import { t as e } from "./i18n-AbxOa6Bv.js";
+// src/shared/url-validation.js
 function t(t) {
 	if (typeof t != "string") throw Error(e("invalidUrlType"));
 	let n = t.trim();
@@ -14,5 +14,4 @@ function t(t) {
 	if (r.username || r.password) throw Error(e("invalidUrlCredentials"));
 	return n;
 }
-//#endregion
 export { t };

@@ -16,7 +16,7 @@ pub(super) fn render(ui: &mut Ui, state: &mut AppState) {
     let width = ui.available_width();
     let mut choice = None;
     let mut cancel = false;
-    tui(ui, "classic-downloader-choice-actions")
+    tui(ui, egui::Id::unique("classic-downloader-choice-actions"))
         .reserve_width(width)
         .reserve_height(row.height)
         .style(layout.style())

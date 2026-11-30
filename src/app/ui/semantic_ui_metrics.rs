@@ -1059,10 +1059,12 @@ pub(super) fn standard_icon_size_from_current_control_metrics(ui: &Ui) -> f32 {
     ui.spacing().interact_size.y * STANDARD_ICON_SIZE_SCALE_FROM_CONTROL_HEIGHT
 }
 
+pub(super) fn standard_icon_text_button_label(ui: &Ui, label: &str) -> egui::RichText {
+    egui::RichText::new(label).size(standard_icon_size_from_current_control_metrics(ui))
+}
+
 pub(super) fn standard_icon_text_button_width_for_visible_text(ui: &Ui, label: &str) -> f32 {
-    standard_action_button_width_for_visible_text(ui, label)
-        + standard_icon_size_from_current_control_metrics(ui)
-        + ui.spacing().icon_spacing
+    xaml_icon_text_button_intrinsic_size_for_visible_text(ui, label).width
 }
 
 pub(super) fn standard_paint_square_corner_radius() -> f32 {
@@ -2176,10 +2178,23 @@ pub(super) fn xaml_icon_text_button_intrinsic_size_for_visible_text(
     ui: &Ui,
     label: &str,
 ) -> super::xaml_layout_contracts::LayoutSize {
-    super::xaml_layout_contracts::LayoutSize::new(
-        standard_icon_text_button_width_for_visible_text(ui, label),
-        standard_interactive_control_height_from_current_ui_metrics(ui),
-    )
+    let label_size = egui::WidgetText::from(standard_icon_text_button_label(ui, label))
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            TextStyle::Body,
+        )
+        .size();
+    let spacing = ui.spacing();
+    let icon_size = standard_icon_size_from_current_control_metrics(ui);
+    let content_size = egui::vec2(
+        label_size.x + icon_size + spacing.icon_spacing,
+        label_size.y.max(icon_size),
+    );
+    let size = (content_size + spacing.button_padding * 2.0).max(spacing.interact_size);
+    // Taffy rounds the cell bounds to whole points. Round intrinsic sizes up to preserve fit.
+    super::xaml_layout_contracts::LayoutSize::new(size.x.ceil(), size.y.ceil())
 }
 
 pub(super) fn xaml_icon_text_button_ui_element_for_visible_text(

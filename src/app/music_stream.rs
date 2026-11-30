@@ -4492,7 +4492,7 @@ fn smooth_preview_seam(
     }
 }
 
-fn resample_interleaved_frames(
+pub(super) fn resample_interleaved_frames(
     source: &[f32],
     source_sample_rate: u32,
     output_sample_rate: u32,

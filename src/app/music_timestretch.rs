@@ -1,6 +1,13 @@
+use std::borrow::Cow;
 use std::thread;
 #[cfg(debug_assertions)]
 use std::time::Duration;
+
+use timestretch::{
+    Parameters, PreparedSession, ProcessStatus, SessionConfig, SessionError, TempoRate,
+};
+
+use super::music_stream::resample_interleaved_frames;
 
 const MUSIC_MIX_STRETCH_MIN_RATE: f64 = 0.965;
 const MUSIC_MIX_STRETCH_MAX_RATE: f64 = 1.035;
@@ -101,14 +108,22 @@ pub(crate) fn stretch_mix_transition_preserve_pitch_high_quality(
     // Preview-worker path: render the short B transition as one offline buffer
     // instead of feeding many tiny realtime chunks.  This is intentionally only
     // used for the mix preview segment, never for the main playback stream.
-    let stretch_ratio = (1.0 / active_rate).clamp(0.25, 4.0);
-    let params = timestretch::StretchParams::new(stretch_ratio)
-        .with_sample_rate(sample_rate.max(1))
-        .with_channels(channels.clamp(1, u32::MAX as usize) as u32)
-        .with_quality_mode(timestretch::QualityMode::MaxQuality)
-        .with_normalize(false);
-
-    let mut stretched = timestretch::stretch(source, &params)
+    let tempo = TempoRate::new(active_rate)
+        .map_err(|error| format!("invalid preserve-pitch tempo: {error}"))?;
+    let mut stretched =
+        render_in_supported_format(source, sample_rate, channels, |audio, rate, channels, _| {
+            timestretch::render(
+                audio,
+                SessionConfig {
+                    channels,
+                    source_sample_rate: rate,
+                    output_sample_rate: rate,
+                    parameters: Parameters::keylock(tempo),
+                    ..SessionConfig::default()
+                },
+            )
+            .map(|rendered| rendered.samples)
+        })
         .map_err(|error| format!("preserve-pitch high-quality stretch failed: {error}"))?;
 
     trim_denormals_and_non_finite(&mut stretched);
@@ -121,7 +136,7 @@ pub(crate) fn stretch_mix_transition_preserve_pitch_high_quality(
         applied_rate: active_rate,
         preserve_pitch: true,
         detail: format!(
-            "preserve-hq B render {:+.1}% · MaxQuality",
+            "preserve-hq B render {:+.1}% · offline",
             (active_rate - 1.0) * 100.0
         ),
     })
@@ -178,7 +193,8 @@ pub(crate) fn stretch_mix_transition_preserve_pitch_dynamic(
         initial_rate,
         &changes,
         output_frames,
-    )?;
+    )
+    .map_err(|error| format!("preserve-pitch keylock failed: {error}"))?;
 
     trim_denormals_and_non_finite(&mut stretched);
     if stretched.len() < channels {
@@ -268,7 +284,8 @@ pub(crate) fn stretch_mix_transition_preserve_pitch_dynamic_to_frames(
         initial_rate,
         &changes,
         target_output_frames,
-    )?;
+    )
+    .map_err(|error| format!("preserve-pitch keylock failed: {error}"))?;
     stretched.truncate(target_output_samples);
 
     trim_denormals_and_non_finite(&mut stretched);
@@ -353,86 +370,170 @@ fn render_dynamic_keylock(
     initial_rate: f64,
     changes: &[(usize, f64)],
     target_output_frames: usize,
-) -> Result<Vec<f32>, String> {
-    use timestretch::engine::{Engine, EngineConfig, EngineProfile};
-
-    let max_block_frames = MUSIC_MIX_STRETCH_CHUNK_FRAMES.clamp(64, 8192);
-    let source_capacity_frames = 32_768_usize.max(max_block_frames.saturating_mul(16));
-    let handles = Engine::build(EngineConfig {
+) -> Result<Vec<f32>, SessionError> {
+    render_in_supported_format(
+        source,
         sample_rate,
         channels,
-        profile: EngineProfile::Keylock,
-        initial_tempo_rate: initial_rate,
-        max_block_frames,
-        source_capacity_frames,
-        pre_analysis: None,
-    })
-    .map_err(|error| format!("preserve-pitch engine build failed: {error}"))?;
-    let (controller, mut processor, mut producer) =
-        (handles.controller, handles.processor, handles.source);
-    producer.set_track_position(0);
+        |audio, rate, channels, multiplier| {
+            render_scheduled_keylock(
+                audio,
+                rate,
+                channels,
+                initial_rate,
+                changes,
+                target_output_frames,
+                multiplier,
+            )
+        },
+    )
+}
+
+fn render_in_supported_format(
+    source: &[f32],
+    sample_rate: u32,
+    channels: usize,
+    render: impl Fn(&[f32], u32, usize, usize) -> Result<Vec<f32>, SessionError>,
+) -> Result<Vec<f32>, SessionError> {
+    if !(8_000..=192_000).contains(&sample_rate)
+        || !(1..=8).contains(&channels)
+        || source.len() % channels != 0
+    {
+        return Err(SessionError::InvalidFormat);
+    }
+    // Keep the previous input range while the new session accepts 32 kHz and up.
+    let multiplier = if sample_rate < 32_000 {
+        [44_100, 48_000]
+            .into_iter()
+            .find(|rate| rate % sample_rate == 0)
+            .map_or_else(
+                || 32_000_u32.div_ceil(sample_rate),
+                |rate| rate / sample_rate,
+            )
+    } else {
+        1
+    };
+    let render_rate = sample_rate * multiplier;
+    let source = if multiplier == 1 {
+        Cow::Borrowed(source)
+    } else {
+        Cow::Owned(resample_interleaved_frames(
+            source,
+            sample_rate,
+            render_rate,
+            channels,
+            None,
+        ))
+    };
+
+    let samples = if channels <= 2 {
+        render(&source, render_rate, channels, multiplier as usize)?
+    } else {
+        // The session supports mono and stereo. Render channel pairs with identical timing.
+        let mut interleaved = Vec::new();
+        for first in (0..channels).step_by(2) {
+            let end = (first + 2).min(channels);
+            let pair_channels = end - first;
+            let pair: Vec<f32> = source
+                .chunks_exact(channels)
+                .flat_map(|frame| frame[first..end].iter().copied())
+                .collect();
+            let rendered = render(&pair, render_rate, pair_channels, multiplier as usize)?;
+            let frames = rendered.len() / pair_channels;
+            if first == 0 {
+                interleaved.resize(frames * channels, 0.0);
+            } else if interleaved.len() / channels != frames {
+                return Err(SessionError::InvalidState);
+            }
+            for (frame, pair) in interleaved
+                .chunks_exact_mut(channels)
+                .zip(rendered.chunks_exact(pair_channels))
+            {
+                frame[first..end].copy_from_slice(pair);
+            }
+        }
+        interleaved
+    };
+
+    if multiplier == 1 {
+        Ok(samples)
+    } else {
+        Ok(resample_interleaved_frames(
+            &samples,
+            render_rate,
+            sample_rate,
+            channels,
+            None,
+        ))
+    }
+}
+
+fn render_scheduled_keylock(
+    source: &[f32],
+    sample_rate: u32,
+    channels: usize,
+    initial_rate: f64,
+    changes: &[(usize, f64)],
+    target_output_frames: usize,
+    frame_multiplier: usize,
+) -> Result<Vec<f32>, SessionError> {
+    let mut session = PreparedSession::new(SessionConfig {
+        channels,
+        source_sample_rate: sample_rate,
+        output_sample_rate: sample_rate,
+        source_frames: Some((source.len() / channels) as u64),
+        parameters: Parameters::keylock(TempoRate::new(initial_rate)?),
+        max_commands: changes.len().max(1),
+        ..SessionConfig::default()
+    })?
+    .activate();
 
     let mut scheduled_output_frame = 0.0_f64;
     let mut previous_source_frame = 0_usize;
     let mut rate = initial_rate;
-    for &(source_frame, next_rate) in changes {
-        scheduled_output_frame += source_frame.saturating_sub(previous_source_frame) as f64 / rate;
-        controller.set_tempo_rate_at(next_rate, scheduled_output_frame.round() as u64);
+    for (index, &(source_frame, next_rate)) in changes.iter().enumerate() {
+        scheduled_output_frame += source_frame.saturating_sub(previous_source_frame) as f64
+            * frame_multiplier as f64
+            / rate;
+        session.schedule(
+            index as u64 + 1,
+            scheduled_output_frame.round() as u64,
+            Parameters::keylock(TempoRate::new(next_rate)?),
+        )?;
         previous_source_frame = source_frame;
         rate = next_rate;
     }
 
-    let latency_frames = processor.pipeline_latency_frames();
-    let render_frames = target_output_frames.saturating_add(latency_frames);
-    let flush_frames = ((latency_frames as f64 * rate).ceil() as usize)
-        .saturating_add(max_block_frames)
-        .saturating_add(64);
-    let flush = vec![0.0_f32; flush_frames.saturating_mul(channels)];
-    let mut source_frame = 0_usize;
-    let mut flush_frame = 0_usize;
-    let mut rendered_frames = 0_usize;
+    let target_samples = target_output_frames
+        .saturating_mul(frame_multiplier)
+        .saturating_mul(channels);
+    let mut block = vec![0.0_f32; MUSIC_MIX_STRETCH_CHUNK_FRAMES * channels];
+    let mut rendered = Vec::with_capacity(target_samples);
     let mut chunks_processed = 0_usize;
-    let mut block = vec![0.0_f32; max_block_frames.saturating_mul(channels)];
-    let mut rendered = Vec::with_capacity(render_frames.saturating_mul(channels));
 
-    while rendered_frames < render_frames {
-        while producer.free_frames() > 0 {
-            if source_frame < source.len() / channels {
-                let offered_frames = producer
-                    .free_frames()
-                    .min(4_096)
-                    .min(source.len() / channels - source_frame);
-                let start = source_frame.saturating_mul(channels);
-                let end = start.saturating_add(offered_frames.saturating_mul(channels));
-                let accepted = producer.push(&source[start..end]);
-                if accepted == 0 {
-                    break;
-                }
-                source_frame = source_frame.saturating_add(accepted);
-            } else if flush_frame < flush_frames {
-                let offered_frames = producer
-                    .free_frames()
-                    .min(4_096)
-                    .min(flush_frames - flush_frame);
-                let start = flush_frame.saturating_mul(channels);
-                let end = start.saturating_add(offered_frames.saturating_mul(channels));
-                let accepted = producer.push(&flush[start..end]);
-                if accepted == 0 {
-                    break;
-                }
-                flush_frame = flush_frame.saturating_add(accepted);
-            } else {
-                break;
+    while !session.finished() && rendered.len() < target_samples {
+        match session.advance(4).status {
+            ProcessStatus::NeedSource => {
+                let request = session.source_request().ok_or(SessionError::InvalidState)?;
+                let start = request.start_frame as usize * channels;
+                session.supply(request, &source[start..start + request.frames * channels])?;
             }
+            ProcessStatus::Fault => {
+                return Err(session.fault().unwrap_or(SessionError::InvalidState));
+            }
+            _ => {}
         }
+        while session.next_applied().is_some() {}
 
-        let frames = max_block_frames.min(render_frames - rendered_frames);
-        let samples = frames.saturating_mul(channels);
-        processor.process(&mut block[..samples]);
-        rendered.extend_from_slice(&block[..samples]);
-        rendered_frames = rendered_frames.saturating_add(frames);
-        chunks_processed = chunks_processed.saturating_add(1);
+        let read_capacity = block.len().min(target_samples - rendered.len());
+        let stamp = session.read_output(&mut block[..read_capacity])?;
+        if stamp.frames == 0 {
+            continue;
+        }
+        rendered.extend_from_slice(&block[..stamp.frames * channels]);
+        session.acknowledge(stamp.consumed(stamp.frames)?)?;
 
+        chunks_processed += 1;
         if chunks_processed % MUSIC_MIX_STRETCH_CHUNK_SLEEP_EVERY == 0 {
             thread::yield_now();
             #[cfg(debug_assertions)]
@@ -440,9 +541,10 @@ fn render_dynamic_keylock(
         }
     }
 
-    let latency_samples = latency_frames.saturating_mul(channels).min(rendered.len());
-    rendered.drain(..latency_samples);
-    rendered.truncate(target_output_frames.saturating_mul(channels));
+    // Keep the transition reservoir's requested length if the source ends early.
+    if !rendered.is_empty() {
+        rendered.resize(target_samples, 0.0);
+    }
     Ok(rendered)
 }
 

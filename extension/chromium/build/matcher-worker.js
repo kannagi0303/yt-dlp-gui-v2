@@ -1,13 +1,13 @@
-import { t as e } from "./chunks/i18n-SwgWtGUP.js";
-import { t } from "./chunks/url-matcher-Dt5Hrtu5.js";
-//#region src/matcher/matcher-worker.js
+import { t as e } from "./chunks/url-matcher-Dhjm-XP6.js";
+import { t } from "./chunks/i18n-AbxOa6Bv.js";
+// src/matcher/matcher-worker.js
 var n;
 self.onmessage = async ({ data: r }) => {
 	try {
-		n ??= fetch(r.indexUrl).then((t) => {
-			if (!t.ok) throw Error(e("matcherIndexLoadFailed"));
-			return t.json();
-		}).then(t);
+		n ??= fetch(r.indexUrl).then((e) => {
+			if (!e.ok) throw Error(t("matcherIndexLoadFailed"));
+			return e.json();
+		}).then(e);
 		let i = await n;
 		self.postMessage({
 			id: r.id,
@@ -21,4 +21,3 @@ self.onmessage = async ({ data: r }) => {
 		});
 	}
 };
-//#endregion

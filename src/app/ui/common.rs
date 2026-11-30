@@ -48,7 +48,7 @@ pub(super) fn icon_text_button(ui: &Ui, icon: AppIcon, label: &str) -> egui::But
     let size = semantic_ui_metrics::standard_icon_size_from_current_control_metrics(ui);
     egui::Button::image_and_text(
         icon_image(icon, size, standard_icon_color(ui)),
-        RichText::new(label).size(size),
+        semantic_ui_metrics::standard_icon_text_button_label(ui, label),
     )
 }
 

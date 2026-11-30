@@ -1,6 +1,6 @@
-import { t as e } from "./i18n-SwgWtGUP.js";
-import { t } from "./site-permission-request-C1rASNQI.js";
-//#region src/album/album-data.js
+import { t as e } from "./i18n-AbxOa6Bv.js";
+import { t } from "./site-permission-request-Bs_ZK7_e.js";
+// src/album/album-data.js
 function n(e) {
 	try {
 		let t = new URL(e);
@@ -45,8 +45,7 @@ async function c(t, r) {
 		key: a
 	};
 }
-//#endregion
-//#region src/shared/operation-diagnostics.js
+// src/shared/operation-diagnostics.js
 var l = "operationDiagnostics", u = Promise.resolve();
 function d() {
 	return crypto.randomUUID();
@@ -85,12 +84,11 @@ function f(e, t = {}) {
 async function p() {
 	return await u, (await chrome.storage.local.get(l))[l] || [];
 }
-//#endregion
-//#region src/album/zip-store.js
+// src/album/zip-store.js
 var m = new TextEncoder(), h = /* @__PURE__ */ new Uint32Array(256);
 for (let e = 0; e < 256; e += 1) {
 	let t = e;
-	for (let e = 0; e < 8; e += 1) t = t & 1 ? t >>> 1 ^ 3988292384 : t >>> 1;
+	for (let e = 0; e < 8; e += 1) t = t & 1 ? t >>> 1 ^ 0xedb88320 : t >>> 1;
 	h[e] = t >>> 0;
 }
 function g(e) {
@@ -119,23 +117,22 @@ function x(t) {
 	let n = [], r = [], i = 0, a = b(/* @__PURE__ */ new Date());
 	for (let e of t) {
 		let t = m.encode(e.name), o = e.bytes instanceof Uint8Array ? e.bytes : new Uint8Array(e.bytes);
-		if (!t.length || t.length > 65535 || o.length > 4294967295) throw Error("Invalid ZIP item.");
+		if (!t.length || t.length > 65535 || o.length > 0xffffffff) throw Error("Invalid ZIP item.");
 		let s = g(o), c = _(30 + t.length), l = new DataView(c.buffer);
 		y(l, 0, 67324752), v(l, 4, 20), v(l, 6, 2048), v(l, 8, 0), v(l, 10, a.time), v(l, 12, a.date), y(l, 14, s), y(l, 18, o.length), y(l, 22, o.length), v(l, 26, t.length), c.set(t, 30), n.push(c, o);
 		let u = _(46 + t.length), d = new DataView(u.buffer);
 		y(d, 0, 33639248), v(d, 4, 20), v(d, 6, 20), v(d, 8, 2048), v(d, 10, 0), v(d, 12, a.time), v(d, 14, a.date), y(d, 16, s), y(d, 20, o.length), y(d, 24, o.length), v(d, 28, t.length), y(d, 42, i), u.set(t, 46), r.push(u), i += c.length + o.length;
 	}
 	let o = r.reduce((e, t) => e + t.length, 0);
-	if (i + o + 22 > 4294967295) throw Error(e("zipSizeLimit"));
+	if (i + o + 22 > 0xffffffff) throw Error(e("zipSizeLimit"));
 	let s = _(22), c = new DataView(s.buffer);
-	return y(c, 0, 101010256), v(c, 8, t.length), v(c, 10, t.length), y(c, 12, o), y(c, 16, i), new Blob([
+	return y(c, 0, 0x6054b50), v(c, 8, t.length), v(c, 10, t.length), y(c, 12, o), y(c, 16, i), new Blob([
 		...n,
 		...r,
 		s
 	], { type: "application/zip" });
 }
-//#endregion
-//#region src/album/album-download-path.js
+// src/album/album-download-path.js
 function S(t) {
 	let n = t?.relativePath;
 	if (typeof n != "string" || !n) throw Error(e("galleryPathMissing"));
@@ -151,8 +148,7 @@ function C(e) {
 		return t.add(c.normalize("NFC").toLowerCase()), c;
 	});
 }
-//#endregion
-//#region src/album/album-download.js
+// src/album/album-download.js
 async function w(n, r) {
 	let i = [...new Set(n.map((e) => new URL(e.url).origin + "/*"))];
 	if (!await chrome.permissions.contains({ origins: i }) && (r || !await t(i))) throw Error(e("mediaPermissionRequired"));
@@ -217,8 +213,7 @@ async function E({ gallery: t, media: n, selected: r, asZip: i, progress: s, ses
 		unsupported: g
 	}) : e("downloadCompletedXmp", { count: f.length }));
 }
-//#endregion
-//#region src/image/gallery-image-processor.js
+// src/image/gallery-image-processor.js
 var D, O = 0, k = /* @__PURE__ */ new Map();
 function A() {
 	return D || (D = new Worker(chrome.runtime.getURL("build/xmp-worker.js"), { type: "module" }), D.onmessage = ({ data: e }) => {
@@ -284,8 +279,7 @@ function N(e, t) {
 		}
 	});
 }
-//#endregion
-//#region src/shared/gallery-timeline-session.js
+// src/shared/gallery-timeline-session.js
 function P(e) {
 	return e.postId || e.media?.map((e) => e.archiveKey || e.relativePath).join("\n") || e.sourcePageUrl;
 }
@@ -319,5 +313,4 @@ function I(e) {
 		...t.pageSize == null ? {} : { postCount: t.pageSize }
 	};
 }
-//#endregion
 export { S as a, f as c, r as d, i as f, E as i, s as l, a as m, I as n, p as o, c as p, M as r, d as s, F as t, n as u };

@@ -283,8 +283,8 @@ mod imp {
 
         fn update_timeline(&self, timeline: MediaSessionTimeline) -> WinResult<()> {
             let properties = SystemMediaTransportControlsTimelineProperties::new()?;
-            properties.SetStartTime(TimeSpan { Duration: 0 })?;
-            properties.SetMinSeekTime(TimeSpan { Duration: 0 })?;
+            properties.SetStartTime(TimeSpan { duration: 0 })?;
+            properties.SetMinSeekTime(TimeSpan { duration: 0 })?;
             properties.SetPosition(seconds_to_timespan(timeline.position_seconds))?;
             if let Some(duration) = timeline
                 .duration_seconds
@@ -403,7 +403,7 @@ mod imp {
     fn seconds_to_timespan(seconds: f64) -> TimeSpan {
         let ticks = (seconds.max(0.0) * 10_000_000.0).round();
         TimeSpan {
-            Duration: ticks.clamp(0.0, i64::MAX as f64) as i64,
+            duration: ticks.clamp(0.0, i64::MAX as f64) as i64,
         }
     }
 

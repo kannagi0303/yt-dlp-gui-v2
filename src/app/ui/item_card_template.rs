@@ -60,7 +60,7 @@ pub(super) fn show_queue_card(
 pub(super) fn item_card_root_style() -> taffy::Style {
     xaml_taffy_styles::xaml_horizontal_auto_stack_style(
         semantic_ui_metrics::item_card_column_gap(),
-        taffy::AlignItems::FlexStart,
+        taffy::AlignItems::FLEX_START,
     )
 }
 

@@ -38,7 +38,7 @@ pub(super) fn render_advance_root_page(ui: &mut Ui, state: &mut AppState) {
                 show_advance_root_template(advance_root_template(), tui, state, metrics);
             });
         });
-    state.remember_advance_root_scroll_offset(output.state.offset.y);
+    state.remember_advance_root_scroll_offset(output.state.clamped_offset().y);
 }
 
 fn advance_root_template() -> AdvanceRootTemplate {

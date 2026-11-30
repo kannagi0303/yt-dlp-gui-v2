@@ -15,8 +15,7 @@ pub(super) fn missing_tool_icon_text_button(
     let size = semantic_ui_metrics::standard_icon_size_from_current_control_metrics(ui);
     egui::Button::image_and_text(
         icon_image(icon, size, missing_tool_button_text_color(ui)),
-        RichText::new(label)
-            .size(size)
+        semantic_ui_metrics::standard_icon_text_button_label(ui, label)
             .color(missing_tool_button_text_color(ui)),
     )
     .fill(missing_tool_button_fill(ui))

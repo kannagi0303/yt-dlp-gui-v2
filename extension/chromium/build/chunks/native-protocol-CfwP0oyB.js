@@ -1,5 +1,5 @@
-import { t as e } from "./i18n-SwgWtGUP.js";
-//#region src/shared/page-cache-key.js
+import { t as e } from "./i18n-AbxOa6Bv.js";
+// src/shared/page-cache-key.js
 function t(e) {
 	try {
 		let t = new URL(e);
@@ -10,8 +10,7 @@ function t(e) {
 		return String(e || "");
 	}
 }
-//#endregion
-//#region src/shared/gallery-post-groups.js
+// src/shared/gallery-post-groups.js
 function n(e = [], n = "") {
 	let i = /* @__PURE__ */ new Map();
 	for (let [a, o] of e.entries()) {
@@ -133,14 +132,13 @@ function o(e, t) {
 	let r = e.data.request, i = t.data.request;
 	return r.startedAt === i.startedAt ? r.updatedAt === i.updatedAt ? r.status !== "analyzing" && i.status === "analyzing" ? e : t : Number(r.updatedAt || 0) > Number(i.updatedAt || 0) ? e : t : Number(r.startedAt || 0) > Number(i.startedAt || 0) ? e : t;
 }
-//#endregion
-//#region src/shared/gallery-timeline-range.js
+// src/shared/gallery-timeline-range.js
 function s(t = {
 	kind: "posts",
 	count: 10
 }) {
 	if (t.kind === "all") return { kind: "all" };
-	if (t.kind === "posts" && Number.isInteger(Number(t.count)) && Number(t.count) > 0 && Number(t.count) <= 4294967295) return {
+	if (t.kind === "posts" && Number.isInteger(Number(t.count)) && Number(t.count) > 0 && Number(t.count) <= 0xffffffff) return {
 		kind: "posts",
 		count: Number(t.count)
 	};
@@ -169,8 +167,7 @@ function l(e, t) {
 		return s();
 	}
 }
-//#endregion
-//#region src/shared/site-domain.js
+// src/shared/site-domain.js
 var u;
 function d(e) {
 	return String(e || "").trim().toLowerCase().replace(/^\.+|\.+$/g, "");
@@ -214,8 +211,7 @@ async function g(e) {
 	let r = t.protocol;
 	return [.../* @__PURE__ */ new Set([`${r}//${n}/*`, `${r}//*.${n}/*`])];
 }
-//#endregion
-//#region src/shared/native-protocol.js
+// src/shared/native-protocol.js
 var _ = Object.freeze({
 	wireVersion: 1,
 	capabilities: Object.freeze(["fields.ignore-unknown.v1", "events.ignore-unknown.v1"])
@@ -246,5 +242,4 @@ function y(e) {
 function b(e, t) {
 	return Array.isArray(e?.capabilities) && e.capabilities.includes(t);
 }
-//#endregion
 export { g as a, c, i as d, n as f, h as i, a as l, b as n, l as o, t as p, v as r, s, y as t, o as u };

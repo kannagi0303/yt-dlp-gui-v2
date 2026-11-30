@@ -1,4 +1,4 @@
-//#region src/image/xmp-wasm-runtime.js
+// src/image/xmp-wasm-runtime.js
 async function e(e) {
 	let { instance: t } = await WebAssembly.instantiate(e, {}), n = t.exports, r = new TextEncoder(), i = new TextDecoder();
 	return (e, t) => {
@@ -15,5 +15,4 @@ async function e(e) {
 		}
 	};
 }
-//#endregion
 export { e as t };
