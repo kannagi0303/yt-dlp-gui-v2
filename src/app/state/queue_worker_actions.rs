@@ -334,6 +334,11 @@ impl AppState {
             cancel_requested.clone(),
         );
 
+        // Freeze the requested conversion at launch; changing UI settings
+        // cannot change a managed in-flight download's stage sequence.
+        let managed_post_process_settings = (self.config.post_download_conversion_enabled
+            && resolve_transcode_plan(&self.config.transcode_intent).is_executable())
+            .then(|| self.config.transcode_intent.clone());
         thread::spawn(move || {
             run_download_worker(
                 tool_paths,
@@ -341,6 +346,7 @@ impl AppState {
                 item_id,
                 workflow_id,
                 WorkflowKind::DownloadMedia,
+                managed_post_process_settings,
                 tx,
                 child_handle,
                 cancel_requested,
@@ -642,6 +648,7 @@ impl AppState {
                 item_id,
                 workflow_id,
                 WorkflowKind::ExportMedia,
+                None,
                 tx,
                 child_handle,
                 cancel_requested,

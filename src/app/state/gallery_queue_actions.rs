@@ -12,6 +12,7 @@ use crate::infrastructure::gallery_dl::{
     GalleryDlBackend, GalleryDlMetadataEvent, parse_gallery_dl_download_event,
 };
 use crate::infrastructure::gallery_xmp::write_gallery_xmp;
+use crate::infrastructure::gallery_workspace::{GalleryFilesWorkspace, register_gallery_event_path, verified_gallery_media};
 
 pub(super) struct GalleryRouteResult {
     pub(super) source: String,
@@ -1137,14 +1138,13 @@ impl AppState {
         let use_cookies = item.selection.use_cookies;
         let destination = resolve_output_dir(&item.selection.output_dir);
         let prepared = destination.and_then(|destination| {
-            GalleryDlBackend::from_tool_paths(&self.tool_paths).prepare_item_download(
-                &source,
-                &destination,
-                &self.tool_paths,
-                use_cookies,
-            )
+            let workspace = GalleryFilesWorkspace::new(&self.tool_paths.effective_cache_root(), &destination)?;
+            let prepared = GalleryDlBackend::from_tool_paths(&self.tool_paths).prepare_item_download(
+                &source, workspace.path(), &self.tool_paths, use_cookies,
+            )?;
+            Ok((prepared, workspace, destination))
         });
-        let prepared = prepared.and_then(|mut prepared| {
+        let prepared = prepared.and_then(|(mut prepared, workspace, destination)| {
             if timeline {
                 if matches!(range, crate::domain::GalleryDownloadRange::Posts { .. })
                     && !single_feed
@@ -1159,10 +1159,12 @@ impl AppState {
                     &range,
                 )?;
             }
-            Ok(prepared)
+            Ok((prepared, workspace, destination))
         });
-        let prepared = match prepared {
-            Ok(prepared) => prepared,
+        let (prepared, workspace, destination) = match prepared {
+            Ok((prepared, workspace, destination)) => {
+                (prepared, workspace, destination)
+            }
             Err(error) => {
                 self.mark_download_preflight_failed(item_id, &error);
                 self.last_action = error.clone();
@@ -1205,7 +1207,7 @@ impl AppState {
             if let Some(run) = item.workflows.iter_mut().find(|run| run.id == workflow_id) {
                 run.state = WorkflowState::Running;
                 run.progress = 0.0;
-                run.detail = prepared.destination.display().to_string();
+                run.detail = destination.display().to_string();
             } else {
                 let mut run = WorkflowRun::new(
                     workflow_id,
@@ -1213,7 +1215,7 @@ impl AppState {
                     ToolKind::Other("gallery-dl".to_owned()),
                     WorkflowState::Running,
                 );
-                run.detail = prepared.destination.display().to_string();
+                run.detail = destination.display().to_string();
                 item.workflows.push(run);
             }
         }
@@ -1229,6 +1231,7 @@ impl AppState {
         thread::spawn(move || {
             run_gallery_download(
                 prepared,
+                workspace,
                 item_id,
                 workflow_id,
                 tx,
@@ -1247,6 +1250,7 @@ enum GalleryDownloadWork {
 
 fn run_gallery_download(
     prepared: crate::infrastructure::gallery_dl::PreparedGalleryDlDownload,
+    workspace: GalleryFilesWorkspace,
     item_id: QueueItemId,
     workflow_id: WorkflowRunId,
     tx: Sender<DownloadEvent>,
@@ -1276,7 +1280,11 @@ fn run_gallery_download(
             let artifact_tx = tx.clone();
             let metadata_cancel = cancel_requested.clone();
             let metadata_trace = trace.clone();
-            let metadata_worker = thread::spawn(move || {
+            let media_root = workspace.path().to_path_buf();
+            let metadata_worker = thread::spawn(move || -> Result<Vec<crate::domain::GalleryDownloadArtifact>, String> {
+                let mut artifacts = Vec::new();
+                let mut observed = std::collections::HashMap::new();
+                let mut first_error = None;
                 let _scope = crate::infrastructure::operation_diagnostics::enter(&metadata_trace);
                 while let Ok(work) = metadata_rx.recv() {
                     if metadata_cancel.load(Ordering::Relaxed) {
@@ -1290,6 +1298,15 @@ fn run_gallery_download(
                         });
                         continue;
                     };
+                    match verified_gallery_media(&media_root, &event.artifact.path) {
+                        Ok(path) => event.artifact.path = path,
+                        Err(error) => { if first_error.is_none() { first_error = Some(error); } continue; }
+                    }
+                    match register_gallery_event_path(&mut observed, &event.artifact.path, &event.artifact.archive_key) {
+                        Ok(true) => {},
+                        Ok(false) => continue,
+                        Err(error) => { if first_error.is_none() { first_error = Some(error); } continue; }
+                    }
                     let fields =
                         map_gallery_artifact_metadata(&event.metadata, &event.artifact.path);
                     event.artifact.date = fields.created_at.clone();
@@ -1303,12 +1320,12 @@ fn run_gallery_download(
                             event.artifact.path.display()
                         );
                     }
-                    let _ = artifact_tx.send(DownloadEvent::GalleryArtifact {
-                        item_id,
-                        workflow_id,
-                        artifact: event.artifact,
+                    artifacts.push(event.artifact);
+                    let _ = artifact_tx.send(DownloadEvent::GalleryArtifactPrepared {
+                        item_id, workflow_id, count: artifacts.len(),
                     });
                 }
+                first_error.map_or(Ok(artifacts), Err)
             });
             let stdout_reader = child.stdout.take().map(|stdout| {
                 thread::spawn(move || -> Result<(), String> {
@@ -1364,13 +1381,14 @@ fn run_gallery_download(
             // process exit could deadlock when gallery-dl emits many messages.
             // Retain a bounded tail for an actionable error when it fails.
             let stderr_reader = child.stderr.take().map(|mut stderr| {
-                thread::spawn(move || {
+                thread::spawn(move || -> Result<String, String> {
                     const MAX_ERROR_BYTES: usize = 16 * 1024;
                     let mut tail = Vec::new();
                     let mut buffer = [0_u8; 4096];
                     loop {
                         match stderr.read(&mut buffer) {
-                            Ok(0) | Err(_) => break,
+                            Ok(0) => break,
+                            Err(error) => return Err(format!("Could not read gallery-dl stderr: {error}")),
                             Ok(read) => {
                                 tail.extend_from_slice(&buffer[..read]);
                                 if tail.len() > MAX_ERROR_BYTES {
@@ -1380,12 +1398,10 @@ fn run_gallery_download(
                             }
                         }
                     }
-                    String::from_utf8_lossy(&tail).trim().to_owned()
+                    Ok(String::from_utf8_lossy(&tail).trim().to_owned())
                 })
             });
-            if let Ok(mut guard) = child_handle.lock() {
-                *guard = Some(child);
-            }
+            *child_handle.lock().unwrap_or_else(|error| error.into_inner()) = Some(child);
             let status =
                 wait_download_child(&child_handle, &cancel_requested).unwrap_or_else(|| {
                     Err(std::io::Error::other(
@@ -1396,55 +1412,51 @@ fn run_gallery_download(
                 item_id,
                 workflow_id,
             });
-            let stderr_detail = stderr_reader
-                .and_then(|reader| reader.join().ok())
-                .unwrap_or_default();
+            let stderr_result = stderr_reader
+                .ok_or("Missing gallery-dl stderr pipe.".to_owned())
+                .and_then(|reader| reader.join().map_err(|_| "gallery-dl error reader stopped unexpectedly.".to_owned()))
+                .and_then(|result| result);
             let stdout_result = stdout_reader
-                .map(|reader| {
-                    reader.join().unwrap_or_else(|_| {
-                        Err("gallery-dl output reader stopped unexpectedly.".to_owned())
-                    })
-                })
-                .unwrap_or(Ok(()));
-            // Normal completion drains XMP. Cancellation drops pending work
-            // after the current file closes safely, before Finished is emitted.
-            let metadata_worker_finished = metadata_worker.join().is_ok();
-            let stdout_result = if stdout_result.is_ok() && !metadata_worker_finished {
-                Err("gallery-dl metadata worker stopped unexpectedly.".to_owned())
-            } else {
-                stdout_result
-            };
-            if cancel_requested.load(Ordering::Relaxed) {
+                .ok_or("Missing gallery-dl stdout pipe.".to_owned())
+                .and_then(|reader| reader.join().map_err(|_| "gallery-dl output reader stopped unexpectedly.".to_owned()))
+                .and_then(|result| result);
+            // Join all readers and XMP before inspecting or publishing any file.
+            let metadata_result = metadata_worker.join()
+                .map_err(|_| "gallery-dl metadata worker stopped unexpectedly.".to_owned())
+                .and_then(|result| result);
+            if cancel_requested.load(Ordering::Acquire) {
                 Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned())
             } else {
-                crate::infrastructure::operation_diagnostics::record(
-                    "tool.exit",
-                    serde_json::json!({"exitCode": status.as_ref().ok().and_then(|status| status.code()), "stderrBytes": stderr_detail.len()}),
-                );
-                match status {
-                    Ok(status) if status.success() && stdout_result.is_err() => {
-                        Err(stdout_result.expect_err("checked above"))
+                (|| -> Result<String, String> {
+                    let stderr_detail = stderr_result?;
+                    let status = status.map_err(|error| format!("gallery-dl process failed: {error}"))?;
+                    crate::infrastructure::operation_diagnostics::record(
+                        "tool.exit", serde_json::json!({"exitCode": status.code(), "stderrBytes": stderr_detail.len()}),
+                    );
+                    if !status.success() {
+                        return Err(format!("gallery-dl failed (exit status: {status}): {stderr_detail}"));
                     }
-                    Ok(status) if status.success() => {
-                        Ok(prepared.destination.display().to_string())
-                    }
-                    Ok(status) if stderr_detail.is_empty() => {
-                        Err(format!("gallery-dl failed (exit status: {status})."))
-                    }
-                    Ok(status) => Err(format!(
-                        "gallery-dl failed (exit status: {status}): {stderr_detail}"
-                    )),
-                    Err(error) => Err(format!("gallery-dl process failed: {error}")),
-                }
+                    stdout_result?;
+                    let artifacts = metadata_result?;
+                    let reported: Vec<_> = artifacts.iter().map(|artifact| artifact.path.clone()).collect();
+                    let mut by_source = std::collections::HashMap::<std::path::PathBuf, Vec<crate::domain::GalleryDownloadArtifact>>::new();
+                    for artifact in artifacts { by_source.entry(artifact.path.clone()).or_default().push(artifact); }
+                    workspace.deliver(&reported, &cancel_requested, |source, destination| {
+                        for mut artifact in by_source.remove(source).unwrap_or_default() {
+                            artifact.path = destination.to_path_buf();
+                            let _ = tx.send(DownloadEvent::GalleryArtifact { item_id, workflow_id, artifact });
+                        }
+                    })
+                })()
             }
         }
     };
     let success = result.is_ok();
     diagnostic.finish(
-        if cancel_requested.load(Ordering::Acquire) {
-            "cancelled"
-        } else if success {
+        if success {
             "success"
+        } else if cancel_requested.load(Ordering::Acquire) {
+            "cancelled"
         } else {
             "failed"
         },
@@ -1464,5 +1476,6 @@ fn run_gallery_download(
         workflow_kind: WorkflowKind::DownloadMedia,
         target_kind: DownloadTargetKind::Normal,
         result,
+        delivery_committed: success,
     }));
 }

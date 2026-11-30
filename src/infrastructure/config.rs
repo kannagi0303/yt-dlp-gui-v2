@@ -984,6 +984,16 @@ impl AppConfig {
         Self::load_from_path(config_file_path())
     }
 
+    /// Runtime entry points that start cache consumers must establish a custom
+    /// workspace before any worker can create or reuse fixed cache filenames.
+    pub fn load_runtime_with_cache() -> Result<(Self, ToolPaths), String> {
+        let (config, tools) = Self::load_runtime();
+        let root = tools.effective_cache_root();
+        super::runtime_paths::prepare_effective_cache_root(&root)
+            .map_err(|error| format!("Could not initialize cache directory {}: {error}", root.display()))?;
+        Ok((config, tools))
+    }
+
     fn load_from_path(config_path: PathBuf) -> (Self, ToolPaths) {
         let raw_content = {
             let _read_guard = update_cache::lock_config_file();
@@ -1097,6 +1107,7 @@ impl AppConfig {
             download_sections: self.download_sections.clone(),
             chapter_compatibility_mode: self.chapter_compatibility_mode,
             file_time_mode: self.file_time_mode,
+            managed_download_config: None,
         }
     }
 
@@ -1109,11 +1120,11 @@ impl AppConfig {
             self.download_dir = normalize_stored_path(&self.download_dir);
         }
 
-        if self.cache_dir.trim().is_empty() || !resolved_path_exists(&self.cache_dir) {
-            self.cache_dir = portable_path_string(&app_dir.join("cache"));
-        } else {
-            self.cache_dir = normalize_stored_path(&self.cache_dir);
-        }
+        // A cache directory may not exist yet (first launch or after cleanup).
+        // Preserve the configured location rather than saving a silent fallback.
+        self.cache_dir = portable_path_string(
+            &super::runtime_paths::configured_cache_root(&self.cache_dir),
+        );
 
         normalize_tool_path(&mut self.yt_dlp_path, DependencyTool::YtDlp);
         normalize_tool_path(&mut self.gallery_dl_path, DependencyTool::GalleryDl);
@@ -1255,7 +1266,7 @@ impl Default for SerializableCacheLocationMode {
 }
 
 impl SerializableCacheLocationMode {
-    fn into_runtime(self) -> CacheLocationMode {
+    pub(crate) fn into_runtime(self) -> CacheLocationMode {
         match self {
             Self::YtDlpDefault => CacheLocationMode::YtDlpDefault,
             Self::V2Cache => CacheLocationMode::V2Cache,

@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "ファイルが既に存在します",
+        "delivery_conflict.body" => "別名で両方を保存するか、保存をキャンセルしてください。既存のファイルは上書きされません。",
+        "delivery_conflict.keep_both" => "両方を保存",
+        "delivery_conflict.replace" => "既存ファイルを上書き",
+        "delivery_conflict.replace_body" => "一覧のファイルを上書きするか、別名で両方を保存するか、キャンセルしてください。保存成功後に元のファイルは削除されます。",
         "gallery.range.method" => "範囲の指定方法",
         "gallery.range.time" => "期間",
         "gallery.range.posts" => "投稿数",
@@ -319,10 +324,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "依存ツールの配置先として、yt-dlp、FFmpeg、Deno がここに保存されます。"
         }
-        "prepare.req.deployment_temp.title" => "配置用一時フォルダー",
-        "prepare.req.deployment_temp.description" => {
-            "FFmpeg と Deno の展開時にこの一時フォルダーを使用します。"
-        }
+        "prepare.req.deployment_temp.title" => "更新状態",
+        "prepare.req.deployment_temp.description" => "適用待ちのアプリ更新とインストール済みコンポーネントの記録を保存します。",
         "prepare.req.download_cache.title" => "ダウンロードキャッシュ",
         "prepare.req.download_cache.description" => {
             "yt-dlp-gui のキャッシュモードでは、yt-dlp のキャッシュをここに保存します。"
@@ -444,13 +447,16 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache" => "キャッシュ",
         "options.cache_location" => "キャッシュ位置",
         "options.cache_location.default" => "既定",
+        "options.cache_location.restart_required" => "再起動が必要",
+        "options.cache_location.active_path" => "現在の一時ディレクトリ：{path}",
         "options.cache_usage" => "使用量",
-        "options.cache_usage_detail" => "合計: {total} · 音声: {audio} · 期限切れ: {expired}",
+        "options.cache_usage_detail" => "合計: {total} · 音声: {audio} · 期限切れ: {expired} · 作業領域: {workspace}",
         "options.cache_cleanup" => "クリーンアップ",
         "options.cache_refresh" => "更新",
         "options.cache_clear_expired" => "期限切れを削除",
         "options.cache_clear_audio" => "音声を削除",
         "options.cache_clear_all" => "すべて削除",
+        "options.cache_clear_all_help" => "再生成可能なキャッシュと明示的に引き渡しを中止したダウンロードを削除します。不明な引き渡し結果と元ファイルのバックアップは保持します。",
         "options.appearance_window" => "外観とウィンドウ",
         "options.notifications" => "通知",
         "options.enable" => "有効",

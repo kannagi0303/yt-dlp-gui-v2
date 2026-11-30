@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "Файлы уже существуют",
+        "delivery_conflict.body" => "Сохраните оба набора под разными именами или отмените сохранение. Существующие файлы не будут перезаписаны.",
+        "delivery_conflict.keep_both" => "Сохранить оба",
+        "delivery_conflict.replace" => "Заменить существующие файлы",
+        "delivery_conflict.replace_body" => "Замените перечисленные файлы, сохраните оба набора под разными именами или отмените сохранение. После успешного сохранения перечисленные оригиналы будут удалены.",
         "gallery.range.method" => "Способ выбора диапазона",
         "gallery.range.time" => "По времени",
         "gallery.range.posts" => "По числу публикаций",
@@ -327,10 +332,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "Развёртывание зависимостей сохраняет здесь yt-dlp, FFmpeg и Deno."
         }
-        "prepare.req.deployment_temp.title" => "Временная папка развёртывания",
-        "prepare.req.deployment_temp.description" => {
-            "Для распаковки FFmpeg и Deno используется эта временная папка."
-        }
+        "prepare.req.deployment_temp.title" => "Состояние обновлений",
+        "prepare.req.deployment_temp.description" => "Хранит ожидающие установки обновления и сведения об установленных компонентах.",
         "prepare.req.download_cache.title" => "Кэш загрузок",
         "prepare.req.download_cache.description" => {
             "Режим кэша yt-dlp-gui сохраняет здесь кэш yt-dlp."
@@ -451,12 +454,13 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache_location" => "Расположение кэша",
         "options.cache_location.default" => "По умолчанию",
         "options.cache_usage" => "Использование",
-        "options.cache_usage_detail" => "Всего: {total} · Аудио: {audio} · Истекшие: {expired}",
+        "options.cache_usage_detail" => "Всего: {total} · Аудио: {audio} · Истекшие: {expired} · Рабочие области: {workspace}",
         "options.cache_cleanup" => "Очистка",
         "options.cache_refresh" => "Обновить",
         "options.cache_clear_expired" => "Очистить устаревшие",
         "options.cache_clear_audio" => "Очистить аудио",
         "options.cache_clear_all" => "Очистить всё",
+        "options.cache_clear_all_help" => "Удаляет восстанавливаемые кэши и загрузки, передача которых явно отменена. Сохраняет неопределённые результаты и резервные копии оригиналов.",
         "options.appearance_window" => "Внешний вид и окно",
         "options.notifications" => "Уведомления",
         "options.enable" => "Включить",

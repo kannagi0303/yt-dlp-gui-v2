@@ -66,7 +66,7 @@ use crate::infrastructure::cookie_site_index::{
 };
 use crate::infrastructure::yaml_store::{read_yaml_file, write_yaml_file};
 use crate::infrastructure::{
-    AnalyzeError, AnalyzeOutput, AppConfig, AppInstanceGuard, CacheLocationMode,
+    AnalyzeError, AnalyzeOutput, AppConfig, CacheLocationMode,
     ComponentUpdateAction, ComponentUpdateEntry, ComponentUpdateEvent, ComponentUpdateSnapshot,
     ComponentUpdateStatus, ConfigFileOption, DependencyTool, DownloadRequest, DownloadTargetKind,
     FINAL_OUTPUT_PATH_PREFIX, FileTimeMode, ManagedComponentId, MediaSessionCommand,
@@ -79,9 +79,9 @@ use crate::infrastructure::{
     component_update_startup_snapshot, configure_background_command, dependency_tool_exists,
     dependency_tool_is_available, detect_default_youtube_login_rescue_browser,
     detect_dependency_tool, display_output_dir, launch_pending_app_update,
-    normalize_cookie_rescue_target_url, normalize_ui_scale_percent, register_app_instance,
+    normalize_cookie_rescue_target_url, normalize_ui_scale_percent,
     resolve_output_dir, resolve_tool_path, run_tracked_command_output,
-    run_youtube_login_rescue_cookie_export, schedule_startup_transient_cleanup,
+    run_youtube_login_rescue_cookie_export,
     send_download_failed_windows_toast, send_download_finished_windows_toast, track_child_process,
     youtube_url_force_single_video, youtube_url_has_video_and_playlist, yt_dlp_configs_dir_display,
 };
@@ -91,6 +91,7 @@ mod background_poll_actions;
 mod cache_actions;
 mod cookie_actions;
 mod cookie_rescue;
+mod delivery_conflict_actions;
 mod download_container_actions;
 mod download_range_actions;
 mod gallery_analysis_log;
@@ -102,6 +103,7 @@ pub use gallery_range_actions::{GalleryRangePicker, GalleryRangeSection};
 mod item_format_actions;
 mod log;
 mod log_actions;
+mod manual_cache_cleanup;
 mod music_actions;
 mod music_analysis_actions;
 mod music_batch_actions;
@@ -141,6 +143,7 @@ use self::cookie_rescue::CookieRescueState;
 pub use self::cookie_rescue::YoutubeLoginRescuePhase;
 use self::log::{LogState, aggregate_tool_log_status, current_log_timestamp};
 pub use self::log::{ToolLogAction, ToolLogStatus, ToolLogStep};
+use self::manual_cache_cleanup::*;
 use self::music_metadata_helpers::*;
 pub use self::music_runtime::MusicItemCacheActivity;
 use self::music_runtime::{
@@ -170,7 +173,6 @@ pub use self::ui_types::{
 };
 use self::workflow_runtime::{ActiveWorkflow, AnalyzeResult};
 
-const MUSIC_STREAM_CACHE_TTL_SECONDS: u64 = 7 * 24 * 60 * 60;
 const MUSIC_LYRICS_DISPLAY_LEAD_SECONDS: f64 = 0.2;
 const MUSIC_LYRICS_FADE_SECONDS: f64 = 0.14;
 const MUSIC_PREFETCH_MIN_PLAY_SECONDS: f64 = 3.0;

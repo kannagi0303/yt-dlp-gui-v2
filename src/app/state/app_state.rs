@@ -58,6 +58,7 @@ pub struct AppState {
     pub(super) batch_add_music_compact: bool,
     pub(super) download_result_rx: Receiver<DownloadEvent>,
     pub(super) download_result_tx: Sender<DownloadEvent>,
+    pub(super) delivery_conflicts: VecDeque<super::delivery_conflict_actions::DeliveryConflictPrompt>,
     pub(super) post_process_result_rx: Receiver<PostProcessEvent>,
     pub(super) post_process_result_tx: Sender<PostProcessEvent>,
     pub(super) component_update_result_rx: Receiver<ComponentUpdateEvent>,
@@ -76,7 +77,6 @@ pub struct AppState {
         Option<Arc<crate::infrastructure::queue_thumbnail_cache::QueueThumbnailCache>>,
     pub(super) queue_thumbnail_saved_owners: std::collections::BTreeSet<String>,
     pub component_update_snapshot: ComponentUpdateSnapshot,
-    pub(super) app_instance_guard: Option<AppInstanceGuard>,
     pub(super) font_content_revision: u64,
     pub(super) active_workflows: HashMap<WorkflowRunId, ActiveWorkflow>,
     pub(super) next_queue_item_id: QueueItemId,
@@ -173,6 +173,7 @@ impl AppState {
             batch_add_music_compact: false,
             download_result_rx,
             download_result_tx,
+            delivery_conflicts: VecDeque::new(),
             post_process_result_rx,
             post_process_result_tx,
             component_update_result_rx,
@@ -190,18 +191,30 @@ impl AppState {
             queue_thumbnail_disk_cache: None,
             queue_thumbnail_saved_owners: Default::default(),
             component_update_snapshot: component_update_startup_snapshot(),
-            app_instance_guard: register_app_instance(),
             font_content_revision: 1,
             active_workflows: HashMap::new(),
             next_queue_item_id: 1,
             next_workflow_run_id: 1,
         };
 
+        // Inspect and reconcile proven publications before queue restoration can
+        // start cache consumers. No retry, replacement or queue association.
+        let recovery_notices = crate::infrastructure::download_workspace_recovery::inspect_retained_download_workspaces(
+            &state.tool_paths.effective_cache_root());
         cleanup_applied_update();
         state.restore_saved_queues();
+        if !recovery_notices.is_empty() {
+            let action = state.push_tool_log_action("maintenance", "download recovery inspection");
+            let summary = format!("{} retained download recovery notices. Inspect the Log before retrying; only proven publications may have updated their private journals; no media was changed.", recovery_notices.len());
+            for notice in recovery_notices {
+                state.push_tool_log_step_with_detail_without_failure_reveal(action, ToolLogStatus::Skipped,
+                    "v2", "retained download workspace", "", Some(notice));
+            }
+            if state.last_action.is_empty() { state.last_action = summary; }
+            else { state.push_runtime_log(summary); }
+        }
         state.prepare_report = collect_dependency_presence_report(&state.tool_paths);
         state.sanitize_startup_prepare_component_update_snapshot();
-        schedule_startup_transient_cleanup();
         if state.should_open_component_pool_on_startup() {
             if let Some(tool) = state.first_missing_core_dependency() {
                 state.open_dependency_component(tool);
@@ -240,6 +253,7 @@ impl AppState {
             }
         }
         self.active_workflows.clear();
+        self.delivery_conflicts.clear();
 
         crate::infrastructure::force_cleanup_tracked_processes();
     }

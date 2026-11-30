@@ -1,4 +1,5 @@
 use super::*;
+use crate::infrastructure::runtime_paths::managed_cache_cleanup_root;
 
 impl AppState {
     pub fn set_post_download_conversion_enabled(&mut self, enabled: bool) {
@@ -29,15 +30,7 @@ impl AppState {
     }
 
     pub fn cache_location_display(&self) -> String {
-        match self.tool_paths.cache_mode {
-            CacheLocationMode::YtDlpDefault => "yt-dlp default".to_owned(),
-            CacheLocationMode::V2Cache => {
-                crate::infrastructure::resolve_output_dir(&self.tool_paths.cache_dir)
-                    .map(|path| path.display().to_string())
-                    .unwrap_or_else(|_| self.tool_paths.cache_dir.clone())
-            }
-            CacheLocationMode::WindowsTemp => std::env::temp_dir().display().to_string(),
-        }
+        self.app_cache_root_path().display().to_string()
     }
 
     pub fn refresh_cache_management_summary_if_stale(&mut self) {
@@ -58,22 +51,30 @@ impl AppState {
     }
 
     pub fn cache_management_usage_display(&self) -> String {
+        if !self.music.cache_management_summary.available {
+            return "Cache usage is unavailable for an unverified cache directory.".to_owned();
+        }
         let total = format_byte_size(self.music.cache_management_summary.total_bytes);
         let audio = format_byte_size(self.music.cache_management_summary.music_bytes);
         let expired = format_byte_size(self.music.cache_management_summary.expired_music_bytes);
+        let workspace = format_byte_size(self.music.cache_management_summary.workspace_bytes);
         self.ui_i18n_text_with_replacements(
             "options.cache_usage_detail",
             &[
                 ("{total}", total.as_str()),
                 ("{audio}", audio.as_str()),
                 ("{expired}", expired.as_str()),
+                ("{workspace}", workspace.as_str()),
             ],
         )
     }
 
     pub fn clear_expired_music_cache(&mut self) {
-        let root = self.music_stream_cache_root();
-        match remove_expired_music_cache_dirs(&root) {
+        let result = self.manual_cache_root(false).and_then(|root| {
+            root.map(|(root, _access, _targets)| remove_expired_music_cache_dirs(&root.join("audio")))
+                .transpose().map(|summary| summary.unwrap_or_default())
+        });
+        match result {
             Ok(summary) => {
                 self.refresh_cache_management_summary();
                 let count = summary.entries.to_string();
@@ -94,9 +95,11 @@ impl AppState {
     }
 
     pub fn clear_music_stream_cache(&mut self) {
-        self.stop_music_playback();
-        let root = self.music_stream_cache_root();
-        match remove_path_contents_or_dir(&root) {
+        let result = self.manual_cache_root(false).and_then(|root| {
+            root.map(|(root, _access, _targets)| remove_path_contents_or_dir(&root.join("audio")))
+                .transpose().map(|summary| summary.unwrap_or_default())
+        });
+        match result {
             Ok(summary) => {
                 self.refresh_cache_management_summary();
                 let count = summary.entries.to_string();
@@ -117,9 +120,11 @@ impl AppState {
     }
 
     pub fn clear_app_cache(&mut self) {
-        self.stop_music_playback();
-        let root = self.app_cache_root_path();
-        match remove_safe_app_cache_contents(&root) {
+        let result = self.manual_cache_root(true).and_then(|root| {
+            root.map(|(root, _access, targets)| remove_safe_app_cache_contents(&root, &targets))
+                .transpose().map(|summary| summary.unwrap_or_default())
+        });
+        match result {
             Ok(summary) => {
                 self.refresh_cache_management_summary();
                 let count = summary.entries.to_string();
@@ -139,8 +144,70 @@ impl AppState {
         }
     }
 
+    /// Do not signal cancellation and immediately delete files: cancellation is
+    /// asynchronous. Refuse while known workflows or another registered app run.
+    fn manual_cache_root(&self, all: bool) -> std::io::Result<Option<(PathBuf, std::fs::File, Vec<PathBuf>)>> {
+        use std::io::{Error, ErrorKind};
+        if self.has_active_work()
+            || self.gallery_route_pending
+            || self.audio_url_preflight_pending
+            || self.music.music_player_current_item_id.is_some()
+            || self.music.music_prefetch_control.is_some()
+            || self.music.music_prefetch_pending_item_id.is_some()
+            || self.music.music_chorus_handoff_bridge.is_some()
+            || self.music.music_playback_ready_handoff.is_some()
+            || self.music.music_chorus_preview_job.is_some()
+            || self.has_loading_thumbnails()
+        {
+            return Err(Error::new(ErrorKind::WouldBlock,
+                "Stop playback and wait for active work or other v2 instances before clearing cache."));
+        }
+        let access = crate::infrastructure::app_instance_registry::try_cache_cleanup_access()?;
+        let Some(root) = managed_cache_cleanup_root(&self.app_cache_root_path())? else {
+            return Ok(None);
+        };
+        let targets: Vec<PathBuf> = if all {
+            let mut paths: Vec<_> = manual_cache_targets(&root).collect();
+            paths.extend(crate::infrastructure::download_workspace_recovery::cleanup::disposable_workspaces(&root, true)?);
+            paths
+        } else {
+            vec![root.join("audio")]
+        };
+        crate::infrastructure::download_workspace_recovery::verify_replacement_recovery_outside_cleanup(&targets)
+            .map_err(|error| Error::new(ErrorKind::InvalidInput, error))?;
+        let items = self.queue_items.iter()
+            .chain(&self.music.audio_queue_items)
+            .chain(&self.music.non_audio_queue_items);
+        let output_dirs = std::iter::once(self.config.download_dir.as_str())
+            .chain(std::iter::once(self.item_defaults.output_dir.as_str()))
+            .chain(items.clone().map(|item| item.selection.output_dir.as_str()));
+        let output_dirs = output_dirs.filter(|dir| !dir.trim().is_empty())
+            .map(resolve_output_dir).collect::<Result<Vec<_>, _>>()
+            .map_err(|error| Error::new(ErrorKind::InvalidInput, error))?;
+        let outputs = output_dirs.into_iter()
+            .chain(items.filter_map(|item| item.last_output_path.as_deref().map(PathBuf::from)));
+        let tool_paths = [
+            &self.tool_paths.yt_dlp, &self.tool_paths.gallery_dl, &self.tool_paths.ffmpeg,
+            &self.tool_paths.aria2c, &self.tool_paths.deno,
+            &self.tool_paths.yt_dlp_config, &self.tool_paths.browser_cookie_file,
+        ].into_iter().filter(|path| !path.trim().is_empty()).map(|path| resolve_tool_path(path));
+        let configured_output = self.tool_paths.reviewed_config_output_destination()
+            .map_err(|error| Error::new(ErrorKind::InvalidInput, error))?;
+        for output in outputs.chain(tool_paths).chain(configured_output) {
+            let output = match output.canonicalize() {
+                Ok(path) => path,
+                Err(error) if error.kind() == ErrorKind::NotFound => normalized_path_for_safety(&output),
+                Err(error) => return Err(Error::new(error.kind(), format!("Cannot verify protected path {}: {error}", output.display()))),
+            };
+            if output == root || targets.iter().any(|target| output.starts_with(target)) {
+                return Err(Error::new(ErrorKind::InvalidInput,
+                    "A configured output, known completed file or tool is inside the cache cleanup area."));
+            }
+        }
+        Ok(Some((root, access, targets)))
+    }
+
     pub(super) fn app_cache_root_path(&self) -> PathBuf {
-        crate::infrastructure::resolve_output_dir(&self.tool_paths.cache_dir)
-            .unwrap_or_else(|_| PathBuf::from(&self.tool_paths.cache_dir))
+        self.tool_paths.effective_cache_root()
     }
 }

@@ -20,7 +20,7 @@ impl AppState {
         let entries = fs::read_dir(&root).ok()?;
         for entry in entries.filter_map(Result::ok) {
             let dir = entry.path();
-            if !dir.is_dir() {
+            if !crate::infrastructure::runtime_paths::plain_cache_directory(&dir) {
                 continue;
             }
             let manifest_path = dir.join("manifest.yaml");
@@ -29,7 +29,7 @@ impl AppState {
                 continue;
             };
             if !audio_cache_manifest_is_fresh(&manifest) {
-                let _ = fs::remove_dir_all(&dir);
+                // Lookup is read-only; guarded cache maintenance owns deletion.
                 continue;
             }
             if !manifest.complete {

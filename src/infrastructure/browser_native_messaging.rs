@@ -24,6 +24,7 @@ use super::{
     ToolPaths, open_output_folder, resolve_output_dir,
 };
 use crate::domain::DownloadTimeRange;
+use super::download_workspace::{DownloadWorkspace, DELIVERY_CANCELLED};
 
 #[path = "browser_gallery_zip.rs"]
 mod browser_gallery_zip;
@@ -720,7 +721,7 @@ fn analyze(request: &Value) -> Result<Value, String> {
     let url = validated_url(request.get("url").unwrap_or(&Value::Null))?;
     let playlist_scope = browser_playlist_scope(request)?;
     let item_limit = browser_analysis_item_limit(request)?;
-    let (config, mut tools) = AppConfig::load_runtime();
+    let (config, mut tools) = AppConfig::load_runtime_with_cache()?;
     let allow_anonymous_clients =
         super::browser_native_cookies::shared_source_allows_anonymous_youtube_clients(
             &tools,
@@ -785,7 +786,7 @@ fn stream_gallery_analysis(
 ) -> Result<Value, String> {
     use super::gallery_dl::GalleryDlBackend;
     let url = validated_url(request.get("url").unwrap_or(&Value::Null))?;
-    let (config, tools) = AppConfig::load_runtime();
+    let (config, tools) = AppConfig::load_runtime_with_cache()?;
     let use_cookies = config.use_browser_cookies;
     let output_directory = configured_download_directory(&config)?;
     write_response(
@@ -918,7 +919,7 @@ fn stream_analysis(
     let url = validated_url(request.get("url").unwrap_or(&Value::Null))?;
     let playlist_scope = browser_playlist_scope(request)?;
     let item_limit = browser_analysis_item_limit(request)?;
-    let (config, mut tools) = AppConfig::load_runtime();
+    let (config, mut tools) = AppConfig::load_runtime_with_cache()?;
     let allow_anonymous_clients =
         super::browser_native_cookies::shared_source_allows_anonymous_youtube_clients(
             &tools,
@@ -1191,39 +1192,61 @@ fn browser_download_file_name(request: &Value, output_format: Option<&str>) -> S
     }
 }
 
-fn yt_dlp_output_literal(value: &str) -> String {
-    value.replace('%', "%%")
+/// A direct whole-playlist request has one tool process, unlike the normal
+/// extension batch of individual requests. yt-dlp increments video_autonumber
+/// once per video, not per format or section; use it only as a local family ID.
+fn browser_workspace_output_template(whole_playlist: bool, section_count: usize) -> String {
+    let stem = if whole_playlist { "media - %(video_autonumber)05d" } else { "media" };
+    let stem = super::tools::output_base_name_with_section_number(stem, section_count);
+    format!("{stem}.%(ext)s")
 }
 
-fn browser_output_template(file_name: &str, section_count: usize) -> String {
-    let base_name = yt_dlp_output_literal(file_name);
-    if section_count > 1 {
-        format!("{base_name} - %(section_number)02d.%(ext)s")
-    } else {
-        format!("{base_name}.%(ext)s")
+fn browser_workspace_artifact_name(
+    source: &Path, destination_stem: &str, whole_playlist: bool,
+) -> Result<std::ffi::OsString, String> {
+    let name = source.file_name().and_then(|name| name.to_str())
+        .ok_or("Invalid browser workspace artifact name.")?;
+    let suffix = name.strip_prefix("media")
+        .filter(|suffix| suffix.starts_with('.') || suffix.starts_with(" - "))
+        .ok_or("Artifact is outside the browser media family.")?;
+    if whole_playlist {
+        let numbered = suffix.strip_prefix(" - ")
+            .ok_or("Playlist artifact has no actual video number.")?;
+        let digits = numbered.bytes().take_while(|b| b.is_ascii_digit()).count();
+        let (entry, tail) = numbered.split_at(digits);
+        if digits < 5 || !entry.bytes().any(|b| b != b'0')
+            || !(tail.starts_with('.') || tail.starts_with(" - ")) {
+            return Err("Invalid playlist artifact family number.".to_owned());
+        }
     }
+    // The browser name already excludes the explicitly requested container
+    // suffix. Preserve the actual entry/section/sidecar suffix verbatim.
+    Ok(format!("{destination_stem}{suffix}").into())
 }
 
 fn forward_process_lines(
     stream: impl Read,
     is_stderr: bool,
     tx: std::sync::mpsc::Sender<(bool, String)>,
-) {
+) -> Result<(), String> {
     let mut reader = BufReader::new(stream);
     let mut bytes = Vec::new();
     let mut chunk = [0_u8; 4096];
+    let send = |bytes: &[u8]| {
+        tx.send((is_stderr, String::from_utf8_lossy(bytes).into_owned()))
+            .map_err(|_| "Download event receiver disconnected.".to_owned())
+    };
     loop {
         let size = match reader.read(&mut chunk) {
-            Ok(0) | Err(_) => break,
+            Ok(0) => break,
             Ok(size) => size,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(format!("Could not read yt-dlp output: {error}")),
         };
         for &byte in &chunk[..size] {
             if matches!(byte, b'\r' | b'\n') {
                 if !bytes.is_empty() {
-                    let line = String::from_utf8_lossy(&bytes).into_owned();
-                    if tx.send((is_stderr, line)).is_err() {
-                        return;
-                    }
+                    send(&bytes)?;
                     bytes.clear();
                 }
             } else {
@@ -1231,14 +1254,15 @@ fn forward_process_lines(
             }
         }
     }
-    if !bytes.is_empty() {
-        let _ = tx.send((is_stderr, String::from_utf8_lossy(&bytes).into_owned()));
-    }
+    if !bytes.is_empty() { send(&bytes)?; }
+    Ok(())
 }
 fn progress_event(line: &str) -> Option<Value> {
+    // A tool can finish downloading before the workspace publishes its files.
+    const MAX_UNPUBLISHED_PROGRESS: f32 = 99.0;
     if let Some(progress) = super::aria2_progress::parse_aria2_progress(line) {
         return Some(json!({
-            "event": "progress", "percent": progress.percent,
+            "event": "progress", "percent": progress.percent.min(MAX_UNPUBLISHED_PROGRESS),
             "downloaded": progress.downloaded, "total": progress.total,
             "speed": progress.speed, "connections": progress.connections,
             "eta": progress.eta.unwrap_or_default()
@@ -1253,7 +1277,7 @@ fn progress_event(line: &str) -> Option<Value> {
         .trim()
         .parse::<f32>()
         .ok()?
-        .clamp(0.0, 100.0);
+        .clamp(0.0, MAX_UNPUBLISHED_PROGRESS);
     Some(json!({
         "event": "progress",
         "percent": percent,
@@ -1590,7 +1614,7 @@ fn stream_gallery_post_download(
 ) -> Result<Value, String> {
     use super::gallery_dl::GalleryDlBackend;
     let url = validated_url(request.get("url").unwrap_or(&Value::Null))?;
-    let (config, tools) = AppConfig::load_runtime();
+    let (config, tools) = AppConfig::load_runtime_with_cache()?;
     let destination = configured_download_directory(&config)?;
     let archive_mode = request
         .get("archiveMode")
@@ -1600,14 +1624,14 @@ fn stream_gallery_post_download(
         return Err("The gallery download archive mode is invalid.".to_owned());
     }
     let staging = if archive_mode == "zip" {
-        Some(browser_gallery_zip::GalleryZipWorkspace::new(&destination)?)
-    } else {
-        None
-    };
-    let download_destination = staging
-        .as_ref()
-        .map(|workspace| workspace.path())
-        .unwrap_or(&destination);
+        Some(browser_gallery_zip::GalleryZipWorkspace::new(&tools.effective_cache_root(), &destination)?)
+    } else { None };
+    let files_staging = if archive_mode == "files" {
+        Some(super::gallery_workspace::GalleryFilesWorkspace::new(&tools.effective_cache_root(), &destination)?)
+    } else { None };
+    let download_destination = staging.as_ref().map(|workspace| workspace.path())
+        .or_else(|| files_staging.as_ref().map(|workspace| workspace.path()))
+        .ok_or("Missing gallery workspace.")?;
     let use_cookies = config.use_browser_cookies;
     let gallery = GalleryDlBackend::from_tool_paths(&tools);
     let mut prepared =
@@ -1640,7 +1664,9 @@ fn stream_gallery_post_download(
     )?;
     // Wait for the actual process and completed/skipped image XMP work before
     // announcing completion or publishing a ZIP. Cancellation remains host-owned.
-    browser_native_gallery_download::run_gallery_download(prepared, cancelled)?;
+    let reported = browser_native_gallery_download::run_gallery_download(
+        prepared, cancelled, Some(download_destination),
+    )?;
     if cancelled.load(Ordering::Acquire) {
         return Ok(json!({ "event": "stopped" }));
     }
@@ -1653,25 +1679,30 @@ fn stream_gallery_post_download(
                 data: Some(json!({"event": "progress", "backend": "g", "percent": 95})),
             },
         )?;
-        let archive = browser_gallery_zip::pack_gallery_directory(
-            staging.path(),
-            &destination,
+        let archive = match browser_gallery_zip::pack_gallery_directory(
+            staging,
+            &reported,
             &string_field(request, "title"),
             cancelled,
-        )?;
-        if cancelled.load(Ordering::Acquire) {
-            let _ = fs::remove_file(&archive);
-            return Ok(json!({ "event": "stopped" }));
-        }
+        ) {
+            Ok(path) => path,
+            Err(error) if error == DELIVERY_CANCELLED => return Ok(json!({ "event": "stopped" })),
+            Err(error) => return Err(error),
+        };
+        // A committed ZIP remains completed even if cancellation arrives
+        // before the Native Host sends the terminal message.
         return Ok(json!({
             "event": "complete", "backend": "g",
             "outputPath": archive.to_string_lossy(),
         }));
     }
-    Ok(json!({
-        "event": "complete", "backend": "g",
-        "outputPath": destination.to_string_lossy()
-    }))
+    let output = match files_staging.as_ref().ok_or("Missing gallery files workspace.")?
+        .deliver(&reported, cancelled, |_, _| {}) {
+        Ok(path) => path,
+        Err(error) if error == DELIVERY_CANCELLED => return Ok(json!({ "event": "stopped" })),
+        Err(error) => return Err(error),
+    };
+    Ok(json!({ "event": "complete", "backend": "g", "outputPath": output }))
 }
 
 fn stream_download(
@@ -1695,7 +1726,7 @@ fn stream_download(
         .unwrap_or("video");
     let format_selector = browser_format_selector(request)?;
     let download_section_args = validated_browser_download_section_args(request)?;
-    let (config, mut tools) = AppConfig::load_runtime();
+    let (config, mut tools) = AppConfig::load_runtime_with_cache()?;
     let output_dir = configured_download_directory(&config)?;
     let allow_anonymous_clients =
         super::browser_native_cookies::shared_source_allows_anonymous_youtube_clients(
@@ -1705,6 +1736,7 @@ fn stream_download(
         )?;
     apply_browser_youtube_format_coverage(&mut tools, &url, allow_anonymous_clients, true);
     tools.validate_cookie_setup(config.use_browser_cookies)?;
+    tools.snapshot_managed_download_config()?;
     if !download_section_args.is_empty() && tools.effective_config_owns_download_sections() {
         return Err(
             "The active yt-dlp config already controls download sections. Remove that option before selecting a browser time range."
@@ -1794,7 +1826,11 @@ fn stream_download(
         && tools.chapter_compatibility_mode
         && !tools.has_explicit_config()
         && download.format_selector.contains('+');
-    let mut prepared = tools.prepare_download(&download)?;
+    let whole_playlist = browser_playlist_scope(request)? == "playlist";
+    // All admitted downloads use the shared delivery path. Whole playlists
+    // retain the per-video workspace stem for repeated titles and IDs.
+    let workspace = DownloadWorkspace::create_media(&tools.effective_cache_root(), &output_dir)?;
+    let mut prepared = tools.prepare_media_workspace_download(&download, workspace.path(), false)?;
     // Browser choices take precedence over yt-dlp config format/output defaults.
     // The shared range compatibility path intentionally replaces a separate
     // video+audio pair with a muxed selector so FFmpeg can seek reliably.
@@ -1804,13 +1840,15 @@ fn stream_download(
             .arg("--format")
             .arg(&download.format_selector);
     }
-    prepared
-        .command
-        .arg("--output")
-        .arg(output_dir.join(browser_output_template(
-            &download.file_name,
-            download.download_section_args.len(),
-        )));
+    // Do not expand a user name as a yt-dlp template. The browser name
+    // has already been sanitized; apply it only at final publication.
+    prepared.command.arg("--output").arg(browser_workspace_output_template(
+        whole_playlist, download.download_section_args.len(),
+    )).arg("--no-overwrites");
+    if whole_playlist {
+        // Browser choices describe per-video artifacts, not playlist metafiles.
+        prepared.command.arg("--no-write-playlist-metafiles");
+    }
     if target_kind == DownloadTargetKind::Audio {
         apply_browser_audio_extraction(&mut prepared.command, &download.audio_ext)?;
     }
@@ -1835,33 +1873,31 @@ fn stream_download(
         }
     }
     apply_browser_playlist_scope(&mut prepared.command, request)?;
-    let expected = prepared.output_path.display().to_string();
     prepared
         .command
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = prepared
         .command
         .spawn()
         .map_err(|error| format!("Could not start yt-dlp: {error}"))?;
-    let _process_guard = super::track_child_process(&child, "yt-dlp browser download");
+    let process_guard = super::track_child_process(&child, "yt-dlp browser download");
     if cancelled.load(Ordering::Acquire) {
         super::force_cleanup_tracked_processes();
     }
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| "Could not capture yt-dlp output.".to_owned())?;
-    let stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| "Could not capture yt-dlp errors.".to_owned())?;
+    let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
+        super::force_cleanup_tracked_processes();
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("Could not capture yt-dlp output pipes.".to_owned());
+    };
     let (line_tx, line_rx) = std::sync::mpsc::channel();
     let stdout_tx = line_tx.clone();
     let stdout_reader = thread::spawn(move || forward_process_lines(stdout, false, stdout_tx));
     let stderr_reader = thread::spawn(move || forward_process_lines(stderr, true, line_tx));
 
-    write_response(
+    let mut response_error = write_response(
         &mut *writer,
         &NativeResponse {
             ok: true,
@@ -1871,13 +1907,22 @@ fn stream_download(
                 "protocol": host_protocol_info()
             })),
         },
-    )?;
+    ).err();
+    if response_error.is_some() {
+        super::force_cleanup_tracked_processes();
+        let _ = child.kill();
+    }
 
-    let mut final_path = None;
+    let mut primary_lines = Vec::new();
+    let mut removal_warnings = Vec::new();
     let mut last_error = String::new();
     let mut last_percent = None;
     let mut chapter_lines = Vec::new();
     for (is_stderr, line) in line_rx {
+        if response_error.is_some() { continue; }
+        if line.trim_start().starts_with("WARNING: Unable to delete file ") {
+            removal_warnings.push(line.clone());
+        }
         if !is_stderr
             && line
                 .trim()
@@ -1889,8 +1934,8 @@ fn stream_download(
         if is_stderr && !line.trim().is_empty() {
             last_error = line.clone();
         }
-        if let Some(payload) = line.trim().strip_prefix(FINAL_OUTPUT_PATH_PREFIX) {
-            final_path = serde_json::from_str::<String>(payload).ok();
+        if !is_stderr && line.trim().starts_with(FINAL_OUTPUT_PATH_PREFIX) {
+            primary_lines.push(line.clone());
         }
         let Some(event) = progress_event(&line) else {
             continue;
@@ -1900,24 +1945,37 @@ fn stream_download(
             continue;
         }
         last_percent = percent;
-        write_response(
+        if let Err(error) = write_response(
             &mut *writer,
             &NativeResponse {
                 ok: true,
                 message: "Downloading",
                 data: Some(event),
             },
-        )?;
+        ) {
+            response_error = Some(error);
+            super::force_cleanup_tracked_processes();
+            let _ = child.kill();
+        }
     }
-    let _ = stdout_reader.join();
-    let _ = stderr_reader.join();
-
-    let status = child
-        .wait()
-        .map_err(|error| format!("Could not wait for yt-dlp: {error}"))?;
+    // The channel closes only after both reader senders have been dropped.
+    // Join both, even if one fails, and reap the actual child before delivery.
+    let stdout_result = stdout_reader.join();
+    let stderr_result = stderr_reader.join();
+    let status = child.wait().map_err(|error| format!("Could not wait for yt-dlp: {error}"));
+    if status.is_err() {
+        super::force_cleanup_tracked_processes();
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    drop(process_guard);
+    let status = status?;
+    if let Some(error) = response_error { return Err(error); }
     if cancelled.load(Ordering::Acquire) {
         return Ok(json!({ "event": "stopped" }));
     }
+    stdout_result.map_err(|_| "yt-dlp stdout reader panicked.".to_owned())??;
+    stderr_result.map_err(|_| "yt-dlp stderr reader panicked.".to_owned())??;
     if !status.success() {
         let detail = if last_error.is_empty() {
             "yt-dlp exited without an error message".to_owned()
@@ -1926,11 +1984,22 @@ fn stream_download(
         };
         return Err(format!("yt-dlp download failed: {detail}"));
     }
-    super::yt_dlp_chapters::write_chapter_sidecars(&chapter_lines)?;
-    Ok(json!({
-        "event": "complete",
-        "outputPath": final_path.unwrap_or(expected)
-    }))
+    primary_lines.extend(chapter_lines);
+    let result = (|| {
+        let primaries = workspace.confirm_yt_dlp_media_outputs(&primary_lines, &removal_warnings)?;
+        let sections = download.download_section_args.len() > 1;
+        let actual = workspace.discover_media_artifacts(&primaries, sections)?;
+        workspace.record_media_inventory("media_ready", &primaries, &actual, None)?;
+        workspace.deliver_media_artifacts(&primaries, &actual, sections, cancelled, |source| {
+            browser_workspace_artifact_name(source, &download.file_name, whole_playlist)
+        })
+    })();
+    let final_path = match result {
+        Ok(path) => path, // A late cancel cannot undo a committed group.
+        Err(error) if error == DELIVERY_CANCELLED => return Ok(json!({ "event": "stopped" })),
+        Err(error) => return Err(format!("{error} Workspace retained at {}", workspace.path().display())),
+    };
+    Ok(json!({ "event": "complete", "outputPath": final_path }))
 }
 fn handle_request(raw: &str) -> Result<(&'static str, Value), String> {
     let request: Value = serde_json::from_str(raw)
@@ -2068,6 +2137,8 @@ pub fn run_native_host_if_requested() -> bool {
             return Err("This extension is not allowed to connect.".to_owned());
         }
         super::runtime_paths::set_application_current_dir()?;
+        let _instance_guard = super::register_app_instance()
+            .map_err(|error| format!("Could not register Native Messaging instance: {error}"))?;
         let raw = read_message(std::io::stdin().lock())?;
         let mut request: Value = serde_json::from_str(&raw)
             .map_err(|error| format!("The Native Messaging request is not valid JSON: {error}"))?;

@@ -48,6 +48,11 @@ impl TryFrom<QueueSnapshotDocument> for QueueSnapshot {
 }
 
 impl QueueSnapshot {
+    /// Startup cleanup reads durable output intent before queue workers exist.
+    pub(crate) fn download_output_dirs(&self) -> impl Iterator<Item = &str> {
+        self.downloads.iter().map(|item| item.selection.output_dir.as_str())
+    }
+
     pub(crate) fn thumbnail_ids(&self) -> impl Iterator<Item = &str> {
         self.downloads
             .iter()

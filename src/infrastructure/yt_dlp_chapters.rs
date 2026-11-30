@@ -1,6 +1,6 @@
 //! Chapter metadata choices shared by desktop and browser downloads.
 //! Splitting media belongs to the independent audio/range workflows, not these options.
-use std::{fs, path::Path, process::Command};
+use std::{fs, io::Write, path::{Path, PathBuf}, process::Command};
 
 use serde_json::Value;
 
@@ -21,6 +21,18 @@ pub(crate) fn apply_chapter_choices(command: &mut Command, write: bool, embed: b
 }
 
 pub(crate) fn write_chapter_sidecars(lines: &[String]) -> Result<(), String> {
+    write_chapter_sidecars_impl(lines, |path| Ok(path.to_path_buf()), false)
+}
+
+pub(crate) fn write_managed_chapter_sidecars(
+    lines: &[String], resolve: impl Fn(&Path) -> Result<PathBuf, String>,
+) -> Result<(), String> {
+    write_chapter_sidecars_impl(lines, resolve, true)
+}
+
+fn write_chapter_sidecars_impl(
+    lines: &[String], resolve: impl Fn(&Path) -> Result<PathBuf, String>, exclusive: bool,
+) -> Result<(), String> {
     for payload in lines
         .iter()
         .filter_map(|line| line.trim().strip_prefix(CHAPTER_OUTPUT_PREFIX))
@@ -40,6 +52,7 @@ pub(crate) fn write_chapter_sidecars(lines: &[String]) -> Result<(), String> {
             .filter(|path| !path.is_empty())
             .map(Path::new)
             .ok_or("Downloaded chapter metadata has no media path.")?;
+        let path = resolve(path)?;
         if !path.is_file() {
             return Err(format!(
                 "Chapter media file was not found: {}",
@@ -87,7 +100,11 @@ pub(crate) fn write_chapter_sidecars(lines: &[String]) -> Result<(), String> {
         }
         xml.push_str("  </EditionEntry>\n</Chapters>\n");
         let sidecar = path.with_extension("chapters.xml");
-        fs::write(&sidecar, xml).map_err(|error| {
+        let written = if exclusive {
+            fs::OpenOptions::new().write(true).create_new(true).open(&sidecar)
+                .and_then(|mut file| { file.write_all(xml.as_bytes())?; file.sync_all() })
+        } else { fs::write(&sidecar, xml) };
+        written.map_err(|error| {
             format!(
                 "Could not write chapter file {}: {error}",
                 sidecar.display()

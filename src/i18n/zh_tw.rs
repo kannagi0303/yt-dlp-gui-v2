@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "成品檔案已存在",
+        "delivery_conflict.body" => "保留兩份並使用不同檔名，或取消交付。現有檔案不會被覆蓋。",
+        "delivery_conflict.keep_both" => "保留兩份",
+        "delivery_conflict.replace" => "覆蓋既有檔案",
+        "delivery_conflict.replace_body" => "覆蓋列出的檔案、使用不同檔名保留兩份，或取消。成功交付後將移除列出的原檔。",
         "gallery.range.method" => "範圍方式",
         "gallery.range.time" => "按時間",
         "gallery.range.posts" => "按篇數",
@@ -297,10 +302,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "相依工具會將 yt-dlp、FFmpeg 與 Deno 部署到這裡。"
         }
-        "prepare.req.deployment_temp.title" => "部署暫存",
-        "prepare.req.deployment_temp.description" => {
-            "FFmpeg 與 Deno 解壓縮時會使用這個暫存資料夾。"
-        }
+        "prepare.req.deployment_temp.title" => "更新狀態",
+        "prepare.req.deployment_temp.description" => "保存待安裝的程式更新及已安裝元件紀錄。",
         "prepare.req.download_cache.title" => "下載快取",
         "prepare.req.download_cache.description" => {
             "yt-dlp-gui 快取模式會把 yt-dlp 快取存放在這裡。"
@@ -392,13 +395,16 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache" => "快取",
         "options.cache_location" => "快取位置",
         "options.cache_location.default" => "預設",
+        "options.cache_location.restart_required" => "需重新啟動",
+        "options.cache_location.active_path" => "目前暫存目錄：{path}",
         "options.cache_usage" => "使用量",
-        "options.cache_usage_detail" => "總計：{total} · 音訊：{audio} · 過期：{expired}",
+        "options.cache_usage_detail" => "總計：{total} · 音訊：{audio} · 過期：{expired} · 工作區：{workspace}",
         "options.cache_cleanup" => "清理",
         "options.cache_refresh" => "重新整理",
         "options.cache_clear_expired" => "清理過期",
         "options.cache_clear_audio" => "清理音訊",
         "options.cache_clear_all" => "清理全部",
+        "options.cache_clear_all_help" => "清理可重新生成的快取及已明確取消交付的下載檔案，保留交付結果不明的資料與原始備份。",
         "options.appearance_window" => "外觀與視窗",
         "options.notifications" => "通知",
         "options.enable" => "啟用",

@@ -3,13 +3,13 @@ use std::io::Write;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::component_update::manifest_temp_dir;
+use super::component_update::update_state_dir;
 use super::config::runtime_config_file_path;
 use super::tool_install::{
     DependencyTool, dependency_tool_exists, dependency_tool_is_available, ffprobe_companion_path,
     portable_root_dir, resolve_support_path,
 };
-use super::tools::{CacheLocationMode, ToolPaths, resolve_output_dir};
+use super::tools::{ToolPaths, resolve_output_dir};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrepareStatus {
@@ -94,19 +94,18 @@ pub fn collect_prepare_report(tool_paths: &ToolPaths, download_dir: &str) -> Pre
         &mut requirements,
         "manifest-temp",
         "prepare.req.deployment_temp.title",
-        &manifest_temp_dir(),
+        &update_state_dir(),
         "prepare.req.deployment_temp.description",
     );
 
-    if tool_paths.cache_mode == CacheLocationMode::V2Cache {
-        push_writable_requirement(
-            &mut requirements,
-            "yt-dlp-cache",
-            "prepare.req.download_cache.title",
-            &resolve_support_path(&tool_paths.cache_dir),
-            "prepare.req.download_cache.description",
-        );
-    }
+    // GUI consumers and yt-dlp resolve the same active temporary root.
+    push_writable_requirement(
+        &mut requirements,
+        "yt-dlp-cache",
+        "prepare.req.download_cache.title",
+        &tool_paths.effective_cache_root(),
+        "prepare.req.download_cache.description",
+    );
 
     match resolve_output_dir(download_dir) {
         Ok(path) => push_writable_requirement(

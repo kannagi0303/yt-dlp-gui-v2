@@ -4,6 +4,7 @@
 use std::{
     io::{BufRead, BufReader, Read},
     process::Stdio,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc,
@@ -25,7 +26,8 @@ use crate::{
 pub(super) fn run_gallery_download(
     mut prepared: PreparedGalleryDlDownload,
     cancelled: &AtomicBool,
-) -> Result<(), String> {
+    private_root: Option<&Path>,
+) -> Result<Vec<PathBuf>, String> {
     let mut diagnostic = crate::infrastructure::operation_diagnostics::OperationSpan::start(
         "host.gallery.download",
         serde_json::json!({"command": crate::infrastructure::operation_diagnostics::command_context(&prepared.command)}),
@@ -52,11 +54,31 @@ pub(super) fn run_gallery_download(
         // gallery in memory. On errors/cancellation still drain the process pipes.
         let (tx, rx) = mpsc::sync_channel::<GalleryDlMetadataEvent>(16);
         let trace = crate::infrastructure::operation_diagnostics::current_trace();
-        let metadata_worker = scope.spawn(move || {
+        let metadata_worker = scope.spawn(move || -> Result<Vec<PathBuf>, String> {
             let _scope = crate::infrastructure::operation_diagnostics::enter(&trace);
-            for event in rx {
+            let mut paths = Vec::new();
+            let mut observed = std::collections::HashMap::new();
+            let mut first_error = None;
+            for mut event in rx {
                 if cancelled.load(Ordering::Acquire) {
                     break;
+                }
+                if let Some(root) = private_root {
+                    match crate::infrastructure::gallery_workspace::verified_gallery_media(root, &event.artifact.path) {
+                        Ok(path) => {
+                            match crate::infrastructure::gallery_workspace::register_gallery_event_path(&mut observed, &path, &event.artifact.archive_key) {
+                                Ok(true) => {},
+                                Ok(false) => continue,
+                                Err(error) => { if first_error.is_none() { first_error = Some(error); } continue; }
+                            }
+                            paths.push(path.clone());
+                            event.artifact.path = path;
+                        }
+                        Err(error) => {
+                            if first_error.is_none() { first_error = Some(error); }
+                            continue;
+                        }
+                    }
                 }
                 let fields = map_gallery_artifact_metadata(&event.metadata, &event.artifact.path);
                 if let Err(error) =
@@ -70,6 +92,7 @@ pub(super) fn run_gallery_download(
                     );
                 }
             }
+            first_error.map_or(Ok(paths), Err)
         });
         let stdout_reader = scope.spawn(move || -> Result<(), String> {
             let mut reader = BufReader::new(stdout);
@@ -133,7 +156,7 @@ pub(super) fn run_gallery_download(
 
     if cancelled.load(Ordering::Acquire) {
         diagnostic.finish("cancelled", serde_json::json!({}));
-        return Ok(());
+        return Ok(Vec::new());
     }
     let status = status.map_err(|error| format!("Could not wait for gallery-dl: {error}"))?;
     crate::infrastructure::operation_diagnostics::record(
@@ -151,7 +174,7 @@ pub(super) fn run_gallery_download(
         return Err(format!("gallery-dl download failed: {detail}"));
     }
     stdout_result.map_err(|_| "gallery-dl output reader stopped unexpectedly.".to_owned())??;
-    metadata_result.map_err(|_| "gallery-dl XMP worker stopped unexpectedly.".to_owned())?;
+    let paths = metadata_result.map_err(|_| "gallery-dl XMP worker stopped unexpectedly.".to_owned())??;
     diagnostic.finish("success", serde_json::json!({"exitCode": status.code()}));
-    Ok(())
+    Ok(paths)
 }

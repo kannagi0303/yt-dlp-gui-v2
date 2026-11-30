@@ -222,7 +222,7 @@ impl AppState {
                 percent,
             } => {
                 if let Some(item) = self.queue_item_mut_by_id(item_id) {
-                    let display_percent = percent.clamp(0.0, 100.0);
+                    let display_percent = percent.clamp(0.0, 99.0);
                     item.progress.audio = monotonic_progress(item.progress.audio, display_percent);
                     if let Some(run) = item.workflows.iter_mut().find(|run| run.id == workflow_id) {
                         run.progress = monotonic_progress(run.progress, display_percent);

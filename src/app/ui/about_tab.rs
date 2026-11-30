@@ -301,6 +301,7 @@ pub(super) fn render_component_current_version(
                 ui.ctx(),
                 tool,
                 state.dependency_tool_path(tool),
+                &state.tool_paths.effective_cache_root(),
             )
             .and_then(|value| display_component_version(id, &value))
         }

@@ -88,7 +88,7 @@ pub(super) fn stream_unified_analysis(
     let url = validated_url(request.get("url").unwrap_or(&Value::Null))?;
     // User intent only restricts V2's authoritative routing decision.
     let allowed = allowed_tools(request)?;
-    let (config, tool_paths) = AppConfig::load_runtime();
+    let (config, tool_paths) = AppConfig::load_runtime_with_cache()?;
     let mut matched = matching_tools(url, config.force_analysis)?;
     matched.yt_dlp &= allowed.yt_dlp;
     matched.gallery_dl &= allowed.gallery_dl;

@@ -11,7 +11,7 @@ use std::{
 use serde_json::{Value, json};
 
 use super::{
-    browser_native_cookies::NativeCookies,
+    browser_native_cookies::serialize_browser_cookie_snapshot,
     cookie_site_index::{
         CookieSiteIndexEntry, lock_cookie_store, read_cookie_site_index, write_cookie_site_index,
         write_cookie_store_file_atomically,
@@ -176,11 +176,9 @@ fn request_site(request: &Value) -> Result<(&str, String, String), String> {
 }
 
 fn incoming_records(request: &Value) -> Result<Vec<CookieRecord>, String> {
-    let Some(cookies) = NativeCookies::from_request(request)? else {
+    let Some(text) = serialize_browser_cookie_snapshot(request)? else {
         return Ok(Vec::new());
     };
-    let text = fs::read_to_string(cookies.path())
-        .map_err(|_| "Could not read browser Cookie snapshot.")?;
     parse_records(&text)
 }
 

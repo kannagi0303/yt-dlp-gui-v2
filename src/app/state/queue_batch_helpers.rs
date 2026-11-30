@@ -76,10 +76,6 @@ impl AppState {
             && self.music.music_prefetch_session_id == session_id
     }
 
-    pub(super) fn transcode_temp_root_path(&self) -> PathBuf {
-        self.app_cache_root_path().join("transcode-temp")
-    }
-
     pub(super) fn rebuild_batch_input_from_queue(&mut self) {
         self.batch_input = self
             .queue_items

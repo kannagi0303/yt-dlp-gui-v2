@@ -137,7 +137,7 @@ impl GalleryDlBackend {
         use_cookies: bool,
         resolve_intermediaries: bool,
     ) -> Result<GalleryDlAnalyzeOutput, super::AnalyzeError> {
-        let mut command = self.base_command().map_err(|message| super::AnalyzeError {
+        let mut command = self.base_command(tool_paths).map_err(|message| super::AnalyzeError {
             message,
             command_line: None,
         })?;
@@ -270,7 +270,7 @@ impl GalleryDlBackend {
         on_post: impl FnMut(&GalleryAnalysis, usize) -> Result<(), String>,
     ) -> Result<GalleryDlAnalyzeOutput, String> {
         let mut prepared =
-            self.prepare_item_download(url, &std::env::temp_dir(), tool_paths, use_cookies)?;
+            self.prepare_item_download(url, &tool_paths.effective_cache_root(), tool_paths, use_cookies)?;
         prepared
             .command
             .arg("-o")
@@ -337,7 +337,7 @@ impl GalleryDlBackend {
             return Err("gallery-dl download destination is empty.".to_owned());
         }
 
-        let mut command = self.base_command()?;
+        let mut command = self.base_command(tool_paths)?;
         command
             .arg("--config-ignore")
             .arg("--no-input")
@@ -375,12 +375,25 @@ impl GalleryDlBackend {
         })
     }
 
-    fn base_command(&self) -> Result<Command, String> {
+    fn base_command(&self, tool_paths: &ToolPaths) -> Result<Command, String> {
         if let Some(error) = self.runtime.availability_error() {
             return Err(error);
         }
         let mut command = self.runtime.command();
         configure_background_command(&mut command);
+        let root = tool_paths.effective_cache_root();
+        super::runtime_paths::configure_external_tool_temp(&mut command, &root)?;
+        command.arg("--cache-file").arg(root.join(super::runtime_paths::GALLERY_CACHE_FILE));
+        // Both gallery-dl's ytdl extractor and downloader construct their own
+        // YoutubeDL instance. TEMP/TMP does not select its signature cache.
+        // JSON preserves Windows backslashes and spaces without shell quoting.
+        let ytdl_cache = root.join("yt-dlp");
+        let ytdl_cache = ytdl_cache.to_str().ok_or_else(||
+            "yt-dlp cache path cannot be represented as Unicode".to_owned())?;
+        let ytdl_options = serde_json::json!({"cachedir": ytdl_cache});
+        for section in ["extractor.ytdl", "downloader.ytdl"] {
+            command.arg("-o").arg(format!("{section}.raw-options={ytdl_options}"));
+        }
         analysis_policy::append_profile_feed_policy(&mut command);
         Ok(command)
     }

@@ -18,6 +18,19 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
 
+    // Detached updater must not initialize runner-relative GUI paths.
+    if infrastructure::apply_update_args_requested() {
+        let Some(args) = infrastructure::parse_apply_update_args() else {
+            eprintln!("[self-update] invalid --apply-update arguments");
+            std::process::exit(1);
+        };
+        if let Err(error) = infrastructure::run_apply_update(args) {
+            eprintln!("[self-update] {error}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+
     if let Err(error) = infrastructure::runtime_paths::set_application_current_dir() {
         eprintln!("[runtime-paths] {error}");
     }
@@ -34,17 +47,6 @@ fn main() -> eframe::Result<()> {
         }
     }
     infrastructure::install_process_cleanup_panic_hook();
-    if infrastructure::apply_update_args_requested() {
-        let Some(args) = infrastructure::parse_apply_update_args() else {
-            eprintln!("[self-update] invalid --apply-update arguments");
-            std::process::exit(1);
-        };
-        if let Err(error) = infrastructure::run_apply_update(args) {
-            eprintln!("[self-update] {error}");
-            std::process::exit(1);
-        }
-        return Ok(());
-    }
     match infrastructure::parse_edition_command() {
         Ok(Some(command)) => {
             if let Err(error) = infrastructure::run_edition_command(command) {
@@ -59,6 +61,21 @@ fn main() -> eframe::Result<()> {
             std::process::exit(1);
         }
     }
+
+    // Register before update checks, configuration and any GUI workers.
+    let _instance_guard = match infrastructure::register_app_instance() {
+        Ok(guard) => guard,
+        Err(error) => {
+            infrastructure::record_startup_error("instance-registration", &error);
+            eprintln!("[instance-registration] {error}");
+            rfd::MessageDialog::new()
+                .set_title("yt-dlp-gui")
+                .set_description(format!("Could not register this application instance: {error}"))
+                .set_level(rfd::MessageLevel::Error)
+                .show();
+            return Ok(());
+        }
+    };
 
     let runtime_edition = infrastructure::load_current_runtime_edition();
     infrastructure::set_runtime_edition(runtime_edition.clone());
@@ -76,7 +93,20 @@ fn main() -> eframe::Result<()> {
         eprintln!("[app-identity] Windows process identity unavailable: {error}");
     }
 
-    let (mut config, tool_paths) = AppConfig::load_runtime();
+    let (mut config, tool_paths) = match AppConfig::load_runtime_with_cache() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            infrastructure::record_startup_error("cache-initialization", &error);
+            eprintln!("[cache-initialization] {error}");
+            rfd::MessageDialog::new()
+                .set_title("yt-dlp-gui")
+                .set_description(error.as_str())
+                .set_level(rfd::MessageLevel::Error)
+                .show();
+            return Ok(());
+        }
+    };
+    infrastructure::run_startup_transient_cleanup(&config, &tool_paths);
     infrastructure::record_startup_checkpoint("config loaded");
     #[cfg(target_os = "windows")]
     match infrastructure::browser_native_messaging::synchronize_browser_integration(

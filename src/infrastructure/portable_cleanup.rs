@@ -1,22 +1,21 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::thread;
 use std::time::{Duration, SystemTime};
 
-use serde::Deserialize;
-
 use super::component_update::{
-    PendingAppUpdateManifest, PendingAppUpdateState, other_registered_app_instances,
+    PendingAppUpdateManifest, PendingAppUpdateState,
     pending_app_update_manifest,
 };
-use super::tool_install::portable_root_dir;
-use super::yaml_store::read_yaml_file;
+use super::runtime_paths::{
+    cache_metadata_is_link, legacy_cache_cleanup_root, managed_cache_cleanup_root, plain_cache_directory,
+};
+use super::{AppConfig, ToolPaths, resolve_output_dir, resolve_tool_path};
+use super::queue_store::{queue_snapshot_path, read_queue_snapshot};
+use crate::domain::queue_snapshot::QueueSnapshot;
 
 const TRANSIENT_STALE_AGE: Duration = Duration::from_secs(24 * 60 * 60);
-const AUDIO_CACHE_STALE_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const APP_UPDATE_BACKUP_STALE_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const YT_DLP_SIGFUNCS_STALE_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
-const STARTUP_CLEANUP_DELAY: Duration = Duration::from_secs(2);
 
 const CURRENT_CACHE_POLICIES: &[CacheCleanupPolicy] = &[
     CacheCleanupPolicy {
@@ -26,11 +25,6 @@ const CURRENT_CACHE_POLICIES: &[CacheCleanupPolicy] = &[
     },
     CacheCleanupPolicy {
         relative_path: &["temp", "cookie-rescue"],
-        action: CacheCleanupAction::StaleChildren,
-        stale_age: TRANSIENT_STALE_AGE,
-    },
-    CacheCleanupPolicy {
-        relative_path: &["temp", "runtime", "instances"],
         action: CacheCleanupAction::StaleChildren,
         stale_age: TRANSIENT_STALE_AGE,
     },
@@ -62,7 +56,8 @@ const CURRENT_CACHE_POLICIES: &[CacheCleanupPolicy] = &[
     CacheCleanupPolicy {
         relative_path: &["audio"],
         action: CacheCleanupAction::AudioStreamCache,
-        stale_age: AUDIO_CACHE_STALE_AGE,
+        // Audio retention is owned by audio_cache_policy, not this generic age.
+        stale_age: Duration::ZERO,
     },
 ];
 
@@ -74,11 +69,6 @@ const LEGACY_CACHE_POLICIES: &[CacheCleanupPolicy] = &[
     },
     CacheCleanupPolicy {
         relative_path: &["cookie-rescue"],
-        action: CacheCleanupAction::StaleChildren,
-        stale_age: TRANSIENT_STALE_AGE,
-    },
-    CacheCleanupPolicy {
-        relative_path: &["runtime", "instances"],
         action: CacheCleanupAction::StaleChildren,
         stale_age: TRANSIENT_STALE_AGE,
     },
@@ -124,12 +114,6 @@ enum CacheCleanupAction {
     AudioStreamCache,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
-struct AudioCacheCleanupManifest {
-    updated_unix_seconds: u64,
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct PortableCleanupSummary {
     pub removed_entries: u64,
@@ -143,46 +127,117 @@ impl PortableCleanupSummary {
     }
 }
 
-pub fn cleanup_startup_transient_files() -> PortableCleanupSummary {
+fn cleanup_startup_transient_files(config: &AppConfig, tools: &ToolPaths) -> PortableCleanupSummary {
     let mut summary = PortableCleanupSummary::default();
+    let Ok(_access) = super::app_instance_registry::try_cache_cleanup_access() else {
+        return summary;
+    };
+    let active_root = tools.effective_cache_root();
+    let cache_root = match managed_cache_cleanup_root(&active_root) {
+        Ok(Some(root)) => root,
+        Ok(None) => return summary,
+        Err(error) => {
+            summary.errors.push(error.to_string());
+            return summary;
+        }
+    };
 
-    if other_registered_app_instances() > 0 {
+    if let Err(error) = super::download_workspace_recovery::verify_replacement_recovery_outside_cleanup(std::slice::from_ref(&cache_root)) {
+        summary.errors.push(error);
+        return summary;
+    }
+    if let Err(error) = verify_startup_cleanup_paths(config, tools, &cache_root) {
+        summary.errors.push(error);
         return summary;
     }
 
-    let root = portable_root_dir();
-    let cache_root = root.join("cache");
-    if !cache_root.is_dir() {
-        return summary;
+    // Reclaim journal-only terminal workspaces, not payload or backups.
+    // The same cleanup gate and output guards cover this operation.
+    use super::download_workspace_recovery::{cleanup, verify_replacement_recovery_outside_cleanup};
+    match cleanup::disposable_workspaces(&cache_root, false) {
+        Ok(paths) => for path in paths {
+            if let Err(error) = verify_replacement_recovery_outside_cleanup(std::slice::from_ref(&path)) {
+                summary.errors.push(error);
+                continue;
+            }
+            match cleanup::reclaim_workspace(&path, false) {
+                Ok(Some(bytes)) => {
+                    summary.removed_entries = summary.removed_entries.saturating_add(1);
+                    summary.removed_bytes = summary.removed_bytes.saturating_add(bytes);
+                }
+                Ok(None) => {},
+                Err(error) => summary.errors.push(format!("Could not reclaim {}: {error}", path.display())),
+            }
+        },
+        Err(error) => summary.errors.push(format!("Could not inspect terminal download workspaces: {error}")),
     }
 
-    let pending_app_update = pending_app_update_manifest();
-    cleanup_current_transient_locations(&cache_root, pending_app_update.as_ref(), &mut summary);
-    cleanup_legacy_transient_locations(&cache_root, pending_app_update.as_ref(), &mut summary);
-    cleanup_obsolete_v2_json_files(&cache_root, &mut summary);
-
+    // Legacy update/installer policies refer to fixed historical paths in
+    // ROOT/cache, not arbitrary similarly named folders in another root.
+    if matches!(legacy_cache_cleanup_root(&active_root), Ok(Some(_))) {
+        let pending_app_update = pending_app_update_manifest();
+        cleanup_current_transient_locations(&cache_root, pending_app_update.as_ref(), &mut summary);
+        cleanup_legacy_transient_locations(&cache_root, pending_app_update.as_ref(), &mut summary);
+        cleanup_obsolete_v2_json_files(&cache_root, &mut summary);
+    } else {
+        // Windows and verified custom private roots use current regenerable policies,
+        // not legacy updater paths. Never scan their parent directories.
+        if let Some(audio) = existing_plain_policy_directory(&cache_root, &["audio"]) {
+            cleanup_audio_stream_cache(&audio, &mut summary);
+        }
+        if let Some(sigfuncs) = existing_plain_policy_directory(&cache_root, &["yt-dlp", "youtube-sigfuncs"]) {
+            cleanup_stale_children_older_than(&sigfuncs, YT_DLP_SIGFUNCS_STALE_AGE, &mut summary);
+        }
+    }
     summary
 }
 
-pub fn schedule_startup_transient_cleanup() {
-    let spawn_result = thread::Builder::new()
-        .name("startup-transient-cleanup".to_owned())
-        .spawn(|| {
-            thread::sleep(STARTUP_CLEANUP_DELAY);
-            let summary = cleanup_startup_transient_files();
-            if !summary.has_work() {
-                return;
-            }
-            eprintln!(
-                "[portable-cleanup] removed {} stale transient entries ({} bytes)",
-                summary.removed_entries, summary.removed_bytes
-            );
-            for error in summary.errors {
-                eprintln!("[portable-cleanup] {error}");
-            }
-        });
-    if let Err(error) = spawn_result {
-        eprintln!("[portable-cleanup] could not schedule startup cleanup: {error}");
+/// Startup cannot rely on AppState's runtime queue guards. Check the durable
+/// queue and configured output/tool paths before doing any recursive cleanup.
+/// Unknown/unreadable saved intent is a reason to skip maintenance, not to
+/// block launching v2 or to assume no protected output exists.
+fn verify_startup_cleanup_paths(config: &AppConfig, tools: &ToolPaths, root: &Path) -> Result<(), String> {
+    let saved = read_queue_snapshot::<QueueSnapshot>(&queue_snapshot_path())?;
+    let output_dirs = std::iter::once(config.download_dir.as_str())
+        .chain(saved.iter().flat_map(|snapshot| snapshot.download_output_dirs()));
+    for dir in output_dirs.filter(|dir| !dir.trim().is_empty()) {
+        let path = resolve_output_dir(dir)?;
+        verify_path_outside_cache(&path, root)?;
+    }
+    if let Some(path) = tools.reviewed_config_output_destination()? {
+        verify_path_outside_cache(&path, root)?;
+    }
+    for tool in [&tools.yt_dlp, &tools.gallery_dl, &tools.ffmpeg, &tools.aria2c, &tools.deno, &tools.yt_dlp_config, &tools.browser_cookie_file] {
+        if !tool.trim().is_empty() {
+            verify_path_outside_cache(&resolve_tool_path(tool), root)?;
+        }
+    }
+    Ok(())
+}
+
+fn verify_path_outside_cache(path: &Path, root: &Path) -> Result<(), String> {
+    match path.canonicalize() {
+        Ok(path) if path.starts_with(root) => Err(format!(
+            "Startup cache cleanup skipped: configured output or tool is in {}", root.display())),
+        Ok(_) => Ok(()),
+        // An absent path has no existing payload to protect.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("Startup cache cleanup could not verify {}: {error}", path.display())),
+    }
+}
+
+/// Run before GUI workers can start using cache files. Never race the
+/// delayed startup cleanup against downloads or thumbnail/audio workers.
+pub fn run_startup_transient_cleanup(config: &AppConfig, tools: &ToolPaths) {
+    let summary = cleanup_startup_transient_files(config, tools);
+    if summary.has_work() {
+        eprintln!(
+            "[portable-cleanup] removed {} stale transient entries ({} bytes)",
+            summary.removed_entries, summary.removed_bytes
+        );
+        for error in summary.errors {
+            eprintln!("[portable-cleanup] {error}");
+        }
     }
 }
 
@@ -219,7 +274,9 @@ fn cleanup_cache_policies(
     summary: &mut PortableCleanupSummary,
 ) {
     for policy in policies {
-        let root = policy_path(cache_root, policy.relative_path);
+        let Some(root) = existing_plain_policy_directory(cache_root, policy.relative_path) else {
+            continue;
+        };
         match policy.action {
             CacheCleanupAction::StaleChildren => {
                 cleanup_stale_children_older_than(&root, policy.stale_age, summary);
@@ -231,18 +288,23 @@ fn cleanup_cache_policies(
                 cleanup_app_update_backups(&root, pending_app_update, policy.stale_age, summary);
             }
             CacheCleanupAction::AudioStreamCache => {
-                cleanup_audio_stream_cache(&root, policy.stale_age, summary);
+                cleanup_audio_stream_cache(&root, summary);
             }
         }
     }
 }
 
-fn policy_path(cache_root: &Path, relative_path: &[&str]) -> PathBuf {
-    let mut path = cache_root.to_path_buf();
+// Check each path component, not only the leaf: a linked parent would
+// otherwise allow read_dir/remove_dir_all to operate outside the cache.
+fn existing_plain_policy_directory(root: &Path, relative_path: &[&str]) -> Option<PathBuf> {
+    let mut path = root.to_path_buf();
     for segment in relative_path {
         path.push(segment);
+        if !plain_cache_directory(&path) {
+            return None;
+        }
     }
-    path
+    Some(path)
 }
 
 fn cleanup_manifest_transients(
@@ -263,6 +325,9 @@ fn cleanup_stale_component_staging(
     stale_age: Duration,
     summary: &mut PortableCleanupSummary,
 ) {
+    if !plain_cache_directory(staged_root) {
+        return;
+    }
     let Ok(entries) = fs::read_dir(staged_root) else {
         return;
     };
@@ -300,6 +365,9 @@ fn cleanup_app_update_backups(
     stale_age: Duration,
     summary: &mut PortableCleanupSummary,
 ) {
+    if !plain_cache_directory(backup_root) {
+        return;
+    }
     let Ok(entries) = fs::read_dir(backup_root) else {
         return;
     };
@@ -332,43 +400,22 @@ fn active_pending_app_backup_path(manifest: &PendingAppUpdateManifest) -> Option
 
 fn cleanup_audio_stream_cache(
     audio_root: &Path,
-    stale_age: Duration,
     summary: &mut PortableCleanupSummary,
 ) {
+    if !plain_cache_directory(audio_root) {
+        return;
+    }
     let Ok(entries) = fs::read_dir(audio_root) else {
         return;
     };
 
     for entry in entries.flatten() {
         let path = entry.path();
-        if !path.is_dir() || audio_cache_reserved_dir(&path) {
-            continue;
-        }
-        if audio_cache_child_is_expired(&path, stale_age) {
+        if super::audio_cache_policy::audio_cache_directory_is_expired(&path) {
             remove_counted_path(&path, summary);
         }
     }
     remove_empty_dir(audio_root, summary);
-}
-
-fn audio_cache_reserved_dir(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|value| value.to_str())
-        .is_some_and(|name| matches!(name, "covers" | "lyrics"))
-}
-
-fn audio_cache_child_is_expired(path: &Path, stale_age: Duration) -> bool {
-    let manifest_path = path.join("manifest.yaml");
-    if let Some(manifest) = read_yaml_file::<AudioCacheCleanupManifest>(&manifest_path) {
-        return unix_timestamp_is_stale(manifest.updated_unix_seconds, stale_age);
-    }
-
-    let obsolete_json_manifest = path.join("manifest.json");
-    if obsolete_json_manifest.is_file() {
-        return path_is_stale(path, TRANSIENT_STALE_AGE);
-    }
-
-    path_is_stale(path, stale_age)
 }
 
 fn cleanup_stale_children_older_than(
@@ -376,6 +423,9 @@ fn cleanup_stale_children_older_than(
     stale_age: Duration,
     summary: &mut PortableCleanupSummary,
 ) {
+    if !plain_cache_directory(root) {
+        return;
+    }
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
@@ -391,7 +441,9 @@ fn remove_stale_child_older_than(
     stale_age: Duration,
     summary: &mut PortableCleanupSummary,
 ) {
-    if !path_is_stale(path, stale_age) {
+    if fs::symlink_metadata(path).map_or(true, |metadata| cache_metadata_is_link(&metadata))
+        || !path_is_stale(path, stale_age)
+    {
         return;
     }
 
@@ -407,22 +459,13 @@ fn path_is_stale(path: &Path, stale_age: Duration) -> bool {
         .is_some_and(|age| age >= stale_age)
 }
 
-fn unix_timestamp_is_stale(updated_unix_seconds: u64, stale_age: Duration) -> bool {
-    updated_unix_seconds == 0
-        || now_unix_seconds().saturating_sub(updated_unix_seconds) >= stale_age.as_secs()
-}
-
-fn now_unix_seconds() -> u64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or_default()
-}
-
 fn path_size_bytes(path: &Path) -> u64 {
     let Ok(metadata) = fs::symlink_metadata(path) else {
         return 0;
     };
+    if cache_metadata_is_link(&metadata) {
+        return 0;
+    }
     if metadata.is_file() {
         return metadata.len();
     }
@@ -441,6 +484,9 @@ fn path_size_bytes(path: &Path) -> u64 {
 
 fn remove_path(path: &Path) -> std::io::Result<()> {
     let metadata = fs::symlink_metadata(path)?;
+    if cache_metadata_is_link(&metadata) {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Refusing to remove linked cache entry."));
+    }
     if metadata.is_dir() {
         fs::remove_dir_all(path)
     } else {
@@ -466,6 +512,9 @@ fn remove_path_with_known_size(path: &Path, bytes: u64, summary: &mut PortableCl
 }
 
 fn remove_empty_dir(path: &Path, summary: &mut PortableCleanupSummary) {
+    if !plain_cache_directory(path) {
+        return;
+    }
     let Ok(mut entries) = fs::read_dir(path) else {
         return;
     };
@@ -485,8 +534,14 @@ fn remove_empty_dir(path: &Path, summary: &mut PortableCleanupSummary) {
 
 fn cleanup_obsolete_v2_json_files(cache_root: &Path, summary: &mut PortableCleanupSummary) {
     for relative_path in OBSOLETE_V2_CACHE_JSON_FILES {
-        let path = policy_path(cache_root, relative_path);
-        if path.is_file() {
+        let Some((name, parents)) = relative_path.split_last() else {
+            continue;
+        };
+        let Some(parent) = existing_plain_policy_directory(cache_root, parents) else {
+            continue;
+        };
+        let path = parent.join(name);
+        if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file() && !cache_metadata_is_link(&metadata)) {
             remove_counted_path(&path, summary);
         }
     }

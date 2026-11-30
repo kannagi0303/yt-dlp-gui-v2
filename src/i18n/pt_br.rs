@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "Os arquivos já existem",
+        "delivery_conflict.body" => "Mantenha os dois conjuntos com nomes diferentes ou cancele a entrega. Os arquivos existentes não serão sobrescritos.",
+        "delivery_conflict.keep_both" => "Manter ambos",
+        "delivery_conflict.replace" => "Substituir arquivos existentes",
+        "delivery_conflict.replace_body" => "Substitua os arquivos listados, mantenha ambos com nomes diferentes ou cancele. Os originais listados serão removidos após a entrega bem-sucedida.",
         "gallery.range.method" => "Método de seleção",
         "gallery.range.time" => "Por período",
         "gallery.range.posts" => "Por número de publicações",
@@ -327,10 +332,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "A implantação das dependências armazena yt-dlp, FFmpeg e Deno aqui."
         }
-        "prepare.req.deployment_temp.title" => "Temporário de implantação",
-        "prepare.req.deployment_temp.description" => {
-            "A extração do FFmpeg e do Deno usa esta pasta temporária."
-        }
+        "prepare.req.deployment_temp.title" => "Estado das atualizações",
+        "prepare.req.deployment_temp.description" => "Armazena atualizações pendentes e registros dos componentes instalados.",
         "prepare.req.download_cache.title" => "Cache de download",
         "prepare.req.download_cache.description" => {
             "O modo de cache do yt-dlp-gui armazena aqui o cache do yt-dlp."
@@ -449,12 +452,13 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache_location" => "Local do cache",
         "options.cache_location.default" => "Padrão",
         "options.cache_usage" => "Uso",
-        "options.cache_usage_detail" => "Total: {total} · Áudio: {audio} · Expirado: {expired}",
+        "options.cache_usage_detail" => "Total: {total} · Áudio: {audio} · Expirado: {expired} · Áreas de trabalho: {workspace}",
         "options.cache_cleanup" => "Limpeza",
         "options.cache_refresh" => "Atualizar",
         "options.cache_clear_expired" => "Limpar expirados",
         "options.cache_clear_audio" => "Limpar áudio",
         "options.cache_clear_all" => "Limpar tudo",
+        "options.cache_clear_all_help" => "Limpa caches regeneráveis e downloads cuja entrega foi cancelada explicitamente. Preserva entregas incertas e cópias dos originais.",
         "options.appearance_window" => "Aparência e janela",
         "options.notifications" => "Notificações",
         "options.enable" => "Ativar",

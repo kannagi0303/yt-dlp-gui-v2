@@ -14,6 +14,7 @@ pub(crate) mod gallery_metadata_mapping;
 mod media_probe;
 mod metadata;
 pub(crate) mod music_analysis;
+mod music_cache_io;
 mod music_mix_timeline;
 mod music_pcm_reservoir;
 mod music_segment_selector;

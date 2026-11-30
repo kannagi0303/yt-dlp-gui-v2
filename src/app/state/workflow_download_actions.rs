@@ -119,6 +119,7 @@ impl AppState {
 
     pub(super) fn unregister_active_workflow(&mut self, workflow_id: WorkflowRunId) {
         self.active_workflows.remove(&workflow_id);
+        self.prune_delivery_conflicts();
     }
 
     pub(super) fn active_workflow_cancel_requested(&self, workflow_id: WorkflowRunId) -> bool {
@@ -257,7 +258,6 @@ impl AppState {
         let settings = self.config.transcode_intent.clone();
         let tx = self.post_process_result_tx.clone();
         let input_path = input_path.to_owned();
-        let temp_root = self.transcode_temp_root_path();
         let child_handle = Arc::new(Mutex::new(None));
         let cancel_requested = Arc::new(AtomicBool::new(false));
         self.attach_active_download_process(
@@ -271,7 +271,6 @@ impl AppState {
                 tool_paths,
                 settings,
                 input_path,
-                temp_root,
                 item_id,
                 workflow_id,
                 tx,
@@ -382,6 +381,7 @@ impl AppState {
                 }
             });
         }
+        self.prune_delivery_conflicts();
         self.last_action = "Stopping download...".to_owned();
     }
 

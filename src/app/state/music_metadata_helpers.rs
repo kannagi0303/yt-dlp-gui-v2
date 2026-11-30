@@ -396,7 +396,7 @@ pub(super) fn complete_music_cache_media_path_in_root(
     let manifest_path = cache_dir.join("manifest.yaml");
     let manifest = read_yaml_file::<AudioCacheManifestSnapshot>(&manifest_path)?;
     if !audio_cache_manifest_is_fresh(&manifest) {
-        let _ = fs::remove_dir_all(&cache_dir);
+        // A lookup cannot know whether another worker still uses this cache.
         return None;
     }
     if !manifest.complete {
@@ -426,10 +426,13 @@ pub(super) fn music_cached_progress_for_item_in_root(item: &QueueItem, cache_roo
     }
     let cache_dir = cache_root.join(sanitize_music_cache_key(&item.music_cache_key));
     let manifest_path = cache_dir.join("manifest.yaml");
-    if let Some(ratio) =
-        music_cache_manifest_progress_ratio(&manifest_path, item.music_stream_expected_bytes)
-    {
-        return ratio;
+    if let Some(manifest) = read_yaml_file::<AudioCacheManifestSnapshot>(&manifest_path) {
+        if !audio_cache_manifest_is_fresh(&manifest) {
+            return 0.0;
+        }
+        if let Some(ratio) = music_cache_manifest_progress_ratio(&manifest, item.music_stream_expected_bytes) {
+            return ratio;
+        }
     }
     let path = cache_dir.join(format!(
         "audio.{}",
@@ -454,57 +457,88 @@ pub(super) fn cache_music_lyrics_with_yt_dlp(
     cache_root: &Path,
     job: MusicLyricsCacheJob,
 ) -> Result<(), String> {
-    let lyrics_dir = cache_root
-        .join("lyrics")
-        .join(sanitize_music_cache_key(&job.cache_key));
-    fs::create_dir_all(&lyrics_dir)
-        .map_err(|error| format!("Could not create lyrics cache folder: {error}"))?;
-    let target_path = lyrics_dir.join("lyrics.lrc");
-    if target_path.is_file() {
-        return Ok(());
-    }
-    let mut command = tool_paths.prepare_music_lyrics_cache_command(
-        &job.source_url,
-        &lyrics_dir,
-        &job.language_code,
-        job.use_cookies,
-    )?;
-    let output = run_tracked_command_output(&mut command, "yt-dlp lyrics cache")
-        .map_err(|error| format!("Could not start yt-dlp lyrics cache: {error}"))?;
-    if !output.status.success() {
-        let detail = String::from_utf8_lossy(&output.stderr)
-            .lines()
-            .rev()
-            .find(|line| !line.trim().is_empty())
-            .unwrap_or("unknown yt-dlp error")
-            .to_owned();
-        return Err(format!("yt-dlp lyrics cache failed: {detail}"));
-    }
-    let Some(candidate) = find_latest_file_in_dir(&lyrics_dir, "lrc") else {
-        return Err("yt-dlp finished, but no LRC lyrics file was produced.".to_owned());
-    };
-    if candidate != target_path {
-        if target_path.exists() {
-            let _ = fs::remove_file(&target_path);
-        }
-        fs::rename(&candidate, &target_path)
-            .or_else(|_| fs::copy(&candidate, &target_path).map(|_| ()))
-            .map_err(|error| format!("Could not move LRC lyrics into cache: {error}"))?;
-    }
-    cleanup_music_lyrics_cache_dir(&lyrics_dir, &target_path);
-    Ok(())
-}
+    use crate::infrastructure::download_workspace::{DeliveryConflictDecision, DownloadWorkspace};
+    use crate::infrastructure::runtime_paths::{cache_metadata_is_link, managed_cache_cleanup_root, plain_cache_directory};
+    use std::io::ErrorKind;
 
-pub(super) fn cleanup_music_lyrics_cache_dir(lyrics_dir: &Path, keep_path: &Path) {
-    let Ok(entries) = fs::read_dir(lyrics_dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path != keep_path && path.is_file() {
-            let _ = fs::remove_file(path);
+    // This detached worker is not represented by the GUI's download busy flag.
+    // Exclude manual cleanup from first cache access through final publication.
+    let _access = crate::infrastructure::app_instance_registry::lock_background_cache_access()
+        .map_err(|e| format!("Could not acquire lyrics cache access: {e}"))?;
+    let root = tool_paths.effective_cache_root();
+    if cache_root != root.join("audio").as_path() {
+        return Err("Lyrics cache does not match the effective cache root.".to_owned());
+    }
+    fs::create_dir_all(&root).map_err(|e| format!("Could not create cache root: {e}"))?;
+    managed_cache_cleanup_root(&root).map_err(|e| e.to_string())?
+        .ok_or("Lyrics cache root is unavailable.")?;
+    let lyrics_dir = cache_root.join("lyrics").join(sanitize_music_cache_key(&job.cache_key));
+    // Check each component before creating its child, including junctions.
+    for path in [cache_root.to_path_buf(), cache_root.join("lyrics"), lyrics_dir.clone()] {
+        match fs::create_dir(&path) {
+            Ok(()) => {},
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {},
+            Err(e) => return Err(format!("Could not create lyrics cache folder: {e}")),
+        }
+        if !plain_cache_directory(&path) {
+            return Err("Lyrics cache directory is not a plain directory.".to_owned());
         }
     }
+    // Same-key requests across threads/processes share the final LRC. Keep the
+    // lock file in the regenerable audio cache; never unlink a live lock name.
+    let lock_path = lyrics_dir.join(".lyrics.lock");
+    match fs::symlink_metadata(&lock_path) {
+        Ok(meta) if meta.is_file() && !cache_metadata_is_link(&meta) => {},
+        Err(e) if e.kind() == ErrorKind::NotFound => {},
+        _ => return Err("Unsafe lyrics cache lock.".to_owned()),
+    }
+    let key_lock = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false)
+        .open(&lock_path).map_err(|e| format!("Could not open lyrics cache lock: {e}"))?;
+    key_lock.lock().map_err(|e| format!("Could not lock lyrics cache: {e}"))?;
+    let target_path = lyrics_dir.join("lyrics.lrc");
+    match fs::symlink_metadata(&target_path) {
+        Ok(meta) if meta.is_file() && !cache_metadata_is_link(&meta) && meta.len() > 0 => return Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => {},
+        _ => return Err("Existing lyrics cache is not a nonempty ordinary file.".to_owned()),
+    }
+
+    let mut tool_paths = tool_paths.clone();
+    tool_paths.snapshot_managed_download_config()?;
+    let workspace = DownloadWorkspace::create_subtitle(&root, &target_path)?;
+    let result = (|| -> Result<(), String> {
+        let mut command = tool_paths.prepare_music_lyrics_cache_command(
+            &job.source_url, workspace.path(), &job.language_code, job.use_cookies,
+        )?;
+        let output = run_tracked_command_output(&mut command, "yt-dlp lyrics cache")
+            .map_err(|error| format!("Could not start yt-dlp lyrics cache: {error}"))?;
+        if !output.status.success() {
+            let detail = String::from_utf8_lossy(&output.stderr)
+                .lines().rev().find(|line| !line.trim().is_empty())
+                .unwrap_or("unknown yt-dlp error").to_owned();
+            return Err(format!("yt-dlp lyrics cache failed: {detail}"));
+        }
+        // Fresh private directory, successful child exit and actual LRC files:
+        // never choose a stale or unrelated file by modification timestamp.
+        let mut candidate = None;
+        for entry in fs::read_dir(workspace.path()).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let path = entry.path();
+            if !path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("lrc")) { continue; }
+            let verified = workspace.verified_media_source(&path)?;
+            if candidate.replace(verified).is_some() {
+                return Err("yt-dlp produced multiple LRC files for one lyrics cache key.".to_owned());
+            }
+        }
+        let candidate = candidate.ok_or("yt-dlp finished, but no LRC lyrics file was produced.")?;
+        if parse_lrc_file(&candidate)?.is_empty() {
+            return Err("yt-dlp produced no timed LRC lyric lines.".to_owned());
+        }
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        // Cache publication never replaces or renames an existing cache entry.
+        workspace.deliver_subtitle(&candidate, &cancel, |_, _| Ok(DeliveryConflictDecision::Cancel))?;
+        Ok(())
+    })();
+    result.map_err(|error| format!("{error} Lyrics workspace: {}", workspace.path().display()))
 }
 
 pub(super) fn parse_lrc_file(path: &Path) -> Result<Vec<LrcLine>, String> {

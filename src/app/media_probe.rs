@@ -52,6 +52,7 @@ pub(super) fn ffprobe_companion_path_for_ffmpeg(ffmpeg_path: &Path) -> PathBuf {
 pub(super) fn probe_media_with_ffprobe(
     ffprobe_path: &Path,
     input_path: &Path,
+    cache_root: &Path,
 ) -> Result<MediaProbeInfo, String> {
     if !ffprobe_path.is_file() {
         return Err(format!(
@@ -61,6 +62,7 @@ pub(super) fn probe_media_with_ffprobe(
     }
 
     let mut command = Command::new(ffprobe_path);
+    crate::infrastructure::runtime_paths::configure_external_tool_temp(&mut command, cache_root)?;
     configure_background_command(&mut command);
     let output = {
         command

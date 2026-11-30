@@ -7,6 +7,7 @@ impl AppState {
         self.poll_standard_backend_probe();
         self.poll_queue_reanalysis();
         self.poll_audio_url_preflight();
+        self.prune_delivery_conflicts();
 
         loop {
             match self.analyze_result_rx.try_recv() {
@@ -274,6 +275,11 @@ impl AppState {
 
         for _ in 0..BACKGROUND_DOWNLOAD_EVENT_BUDGET_PER_POLL {
             match self.download_result_rx.try_recv() {
+                Ok(DownloadEvent::DeliveryConflict { item_id, workflow_id, paths, can_replace, response }) => {
+                    self.enqueue_delivery_conflict(super::delivery_conflict_actions::DeliveryConflictPrompt {
+                        item_id, workflow_id, paths, can_replace, response,
+                    });
+                }
                 Ok(DownloadEvent::Metadata { item_id, json }) => {
                     self.apply_analysis_json(json, None, Some(item_id), None);
                 }
@@ -320,6 +326,22 @@ impl AppState {
                             item.workflows.iter_mut().find(|run| run.id == workflow_id)
                         {
                             run.detail = "gallery-finishing".to_owned();
+                        }
+                    }
+                }
+                Ok(DownloadEvent::GalleryArtifactPrepared { item_id, workflow_id, count }) => {
+                    if !self.is_current_download_progress_event(item_id, workflow_id) { continue; }
+                    if let Some(item) = self.queue_item_mut_by_id(item_id) {
+                        let QueueBackend::GalleryDl(gallery) = &item.backend else { continue; };
+                        let exact_total = gallery.analysis.as_ref().and_then(|analysis| {
+                            (crate::domain::gallery_source_scope(&analysis.root_extractor)
+                                == crate::domain::GallerySourceScope::SinglePost).then_some(analysis.media.len())
+                        });
+                        if let Some(run) = item.workflows.iter_mut().find(|run| run.id == workflow_id) {
+                            if let Some(total) = exact_total.filter(|total| *total > 0) {
+                                run.progress = monotonic_progress(run.progress, (count as f32 / total as f32 * 100.0).min(99.0));
+                                if run.detail != "gallery-finishing" { run.detail = format!("{count} / {total}"); }
+                            } else if run.detail != "gallery-finishing" { run.detail = format!("{count} / ?"); }
                         }
                     }
                 }
@@ -487,10 +509,57 @@ impl AppState {
                         }
                     }
                 }
+                Ok(DownloadEvent::ManagedPostProcessStarted { item_id, workflow_id }) => {
+                    if !self.is_current_download_progress_event(item_id, workflow_id) { continue; }
+                    if let Some(active) = self.active_workflows.get_mut(&workflow_id) {
+                        active.kind = WorkflowKind::PostProcess;
+                        active.tool = ToolKind::Ffmpeg;
+                    }
+                    if let Some(item) = self.queue_item_mut_by_id(item_id) {
+                        item.progress.video = 100.0;
+                        item.progress.audio = 100.0;
+                        item.progress.post_process = 0.0;
+                        if let Some(run) = item.workflows.iter_mut().find(|run| run.id == workflow_id) {
+                            // Keep the queue's original DownloadMedia run active until delivery.
+                            run.tool = ToolKind::Ffmpeg;
+                            run.progress = 0.0;
+                            run.detail = "Output conversion".to_owned();
+                        }
+                    }
+                    self.push_runtime_log("Managed post-process started".to_owned());
+                }
+                Ok(DownloadEvent::ManagedPostProcessStep(event)) => {
+                    match event {
+                        PostProcessEvent::Progress { item_id, workflow_id, percent } => {
+                            if !self.active_workflows.get(&workflow_id).is_some_and(|active| active.item_id == item_id && active.kind == WorkflowKind::PostProcess) { continue; }
+                            if let Some(item) = self.queue_item_mut_by_id(item_id) {
+                                item.progress.post_process = percent.clamp(0.0, 99.0);
+                                if let Some(run) = item.workflows.iter_mut().find(|run| run.id == workflow_id) {
+                                    run.progress = item.progress.post_process;
+                                }
+                            }
+                        }
+                        PostProcessEvent::ToolCommandFinished { workflow_id, tool, action, command_line, success, detail, .. } => {
+                            let action_id = self.workflow_tool_log_action(workflow_id, "origin", "post-process");
+                            self.push_tool_log_step_with_detail_without_failure_reveal(action_id,
+                                self.tool_log_status_for_workflow_step(workflow_id, success), tool, action, command_line, detail);
+                        }
+                        PostProcessEvent::RecoveryStep { workflow_id, action, detail, recover_previous_failure, resolved_success, .. } => {
+                            let action_id = self.workflow_tool_log_action(workflow_id, "origin", "post-process");
+                            if recover_previous_failure { self.mark_last_failed_tool_log_step_as_recoverable(action_id); }
+                            let status = if resolved_success { ToolLogStatus::Success } else { ToolLogStatus::Skipped };
+                            self.push_tool_log_step(action_id, status, "v2", action, detail);
+                        }
+                        // Only DownloadEvent::Finished can finish a managed download.
+                        PostProcessEvent::Finished(_) => {}
+                    }
+                }
                 Ok(DownloadEvent::Finished(mut message)) => {
-                    // Honor a stop/remove click racing with the worker's final
-                    // message, before starting any follow-up post-processing.
-                    if self.active_workflow_cancel_requested(message.workflow_id)
+                    // A committed managed output is already delivered. A late
+                    // stop cannot undo publication or turn it into a cancelled
+                    // job. Legacy results can still start a follow-up stage.
+                    if !message.delivery_committed
+                        && self.active_workflow_cancel_requested(message.workflow_id)
                         && message.result.is_ok()
                     {
                         message.result = Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
@@ -504,6 +573,8 @@ impl AppState {
                     let notification_result = message.result.clone();
                     let should_send_windows_toast =
                         message.workflow_kind == WorkflowKind::DownloadMedia;
+                    let managed_post_process = self.active_workflows.get(&message.workflow_id)
+                        .is_some_and(|active| active.kind == WorkflowKind::PostProcess);
                     self.unregister_active_workflow(message.workflow_id);
                     self.finish_workflow_tool_log(message.workflow_id);
                     let mut pending_post_process_input = None;
@@ -555,7 +626,11 @@ impl AppState {
                                     }
                                     item.last_output_path = Some(output_path.clone());
                                     item.last_error = None;
-                                    if matches!(&item.backend, QueueBackend::YtDlp)
+                                    if managed_post_process && message.delivery_committed {
+                                        item.progress.post_process = 100.0;
+                                    }
+                                    if !message.delivery_committed
+                                        && matches!(&item.backend, QueueBackend::YtDlp)
                                         && message.workflow_kind == WorkflowKind::DownloadMedia
                                         && message.target_kind == DownloadTargetKind::Normal
                                     {

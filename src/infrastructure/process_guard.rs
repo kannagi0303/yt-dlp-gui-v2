@@ -108,7 +108,7 @@ pub fn install_process_cleanup_panic_hook() {
 }
 
 #[cfg(target_os = "windows")]
-fn terminate_process_tree(pid: u32) {
+pub(crate) fn terminate_process_tree(pid: u32) {
     use std::os::windows::process::CommandExt;
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -122,7 +122,7 @@ fn terminate_process_tree(pid: u32) {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn terminate_process_tree(pid: u32) {
+pub(crate) fn terminate_process_tree(pid: u32) {
     let _ = Command::new("kill")
         .args(["-TERM", &pid.to_string()])
         .stdout(Stdio::null())

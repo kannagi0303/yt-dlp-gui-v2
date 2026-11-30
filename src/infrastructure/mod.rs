@@ -1,4 +1,6 @@
 pub(crate) mod app_identity;
+pub(crate) mod audio_cache_policy;
+pub(crate) mod app_instance_registry;
 pub(crate) mod aria2_progress;
 pub(crate) mod async_http;
 mod browser_cookie_persistence;
@@ -7,14 +9,19 @@ mod browser_gallery_path;
 mod browser_gallery_timeline;
 mod browser_native_cookies;
 pub(crate) mod browser_native_messaging;
+mod app_update_files;
 mod component_update;
+mod component_update_workspace;
 mod config;
 pub(crate) mod cookie_site_index;
 mod cookie_site_scope;
 pub(crate) mod edition;
+pub(crate) mod download_workspace;
+pub(crate) mod download_workspace_recovery;
 pub(crate) mod extractor_index;
 mod gallery_browser_stream;
 pub(crate) mod gallery_dl;
+pub(crate) mod gallery_workspace;
 pub(crate) mod gallery_xmp;
 pub(crate) mod gallery_xmp_packet;
 mod media_session;
@@ -32,6 +39,7 @@ mod sha256;
 pub(crate) mod startup_diagnostics;
 mod tool_install;
 mod tools;
+mod yt_dlp_managed_config;
 pub(crate) mod wgpu_api;
 pub(crate) mod xmp;
 pub(crate) mod yaml_store;
@@ -39,12 +47,13 @@ mod youtube_login_rescue;
 pub(crate) mod yt_dlp_chapters;
 mod yt_dlp_playlist_analysis;
 
+pub(crate) use app_instance_registry::register_app_instance;
 pub use component_update::{
-    AppInstanceGuard, ComponentOwnership, ComponentUpdateAction, ComponentUpdateEntry,
+    ComponentOwnership, ComponentUpdateAction, ComponentUpdateEntry,
     ComponentUpdateEvent, ComponentUpdateSnapshot, ComponentUpdateStatus, ManagedComponentId,
     apply_update_args_requested, cleanup_applied_update, component_update_startup_snapshot,
     launch_pending_app_update, parse_apply_update_args, probe_dependency_tool_version,
-    register_app_instance, resume_pending_app_update_on_launch, run_apply_update,
+    resume_pending_app_update_on_launch, run_apply_update,
     run_component_update_action,
 };
 pub use config::{
@@ -69,11 +78,12 @@ pub use output_actions::{
     open_external_url, open_output_file, open_output_folder, output_file_exists,
     output_parent_folder_exists,
 };
-pub use portable_cleanup::schedule_startup_transient_cleanup;
+pub use portable_cleanup::run_startup_transient_cleanup;
 pub use prepare_check::{
     PrepareReport, PrepareRequirement, PrepareStatus, collect_dependency_presence_report,
     collect_prepare_report,
 };
+pub(crate) use process_guard::terminate_process_tree;
 pub use process_guard::{
     force_cleanup_tracked_processes, install_process_cleanup_panic_hook,
     run_tracked_command_output, track_child_process,
@@ -86,6 +96,7 @@ pub use tool_install::{
     DependencyTool, dependency_tool_exists, dependency_tool_is_available,
     dependency_tool_path_is_managed, detect_dependency_tool,
 };
+pub(crate) use tools::MusicCacheCommands;
 pub use tools::{
     AnalyzeError, AnalyzeOutput, BrowserCookieProfileOption, BrowserCookieSourceOption,
     CacheLocationMode, DownloadRequest, DownloadTargetKind, FINAL_OUTPUT_PATH_PREFIX, FileTimeMode,

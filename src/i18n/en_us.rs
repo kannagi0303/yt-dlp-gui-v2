@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "Files already exist",
+        "delivery_conflict.body" => "Keep both sets with different names, or cancel delivery. Existing files will not be overwritten.",
+        "delivery_conflict.keep_both" => "Keep both",
+        "delivery_conflict.replace" => "Replace existing files",
+        "delivery_conflict.replace_body" => "Replace the listed files, keep both sets under different names, or cancel. Replacement removes the listed originals after successful delivery.",
         "gallery.range.method" => "Range method",
         "gallery.range.time" => "By time",
         "gallery.range.posts" => "By post count",
@@ -317,10 +322,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "Dependency deployment stores yt-dlp, FFmpeg, and Deno here."
         }
-        "prepare.req.deployment_temp.title" => "Deployment temp",
-        "prepare.req.deployment_temp.description" => {
-            "FFmpeg and Deno extraction uses this temp folder."
-        }
+        "prepare.req.deployment_temp.title" => "Update state",
+        "prepare.req.deployment_temp.description" => "Stores pending app updates and installed component records.",
         "prepare.req.download_cache.title" => "Download cache",
         "prepare.req.download_cache.description" => {
             "yt-dlp-gui cache mode stores yt-dlp cache here."
@@ -434,13 +437,16 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache" => "Cache",
         "options.cache_location" => "Cache location",
         "options.cache_location.default" => "Default",
+        "options.cache_location.restart_required" => "Restart required",
+        "options.cache_location.active_path" => "Active temporary directory: {path}",
         "options.cache_usage" => "Usage",
-        "options.cache_usage_detail" => "Total: {total} · Audio: {audio} · Expired: {expired}",
+        "options.cache_usage_detail" => "Total: {total} · Audio: {audio} · Expired: {expired} · Workspaces: {workspace}",
         "options.cache_cleanup" => "Cleanup",
         "options.cache_refresh" => "Refresh",
         "options.cache_clear_expired" => "Clear expired",
         "options.cache_clear_audio" => "Clear audio",
         "options.cache_clear_all" => "Clear all",
+        "options.cache_clear_all_help" => "Clear regenerable caches and explicitly cancelled download files. Keep uncertain deliveries and original backups.",
         "options.appearance_window" => "Appearance & Window",
         "options.notifications" => "Notifications",
         "options.enable" => "Enable",

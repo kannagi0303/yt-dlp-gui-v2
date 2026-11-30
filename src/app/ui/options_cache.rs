@@ -23,21 +23,28 @@ pub(super) fn render_cache_group(tui: &mut Tui, state: &mut AppState, label_widt
             label_width,
             state.ui_i18n_text_for_key("options.cache_location"),
             |ui| {
+                let configured = state.configured_cache_location_mode();
+                let mut selected = cache_location_mode_label(state, configured).to_owned();
+                if configured != state.tool_paths.cache_mode {
+                    selected.push_str(" — ");
+                    selected.push_str(state.ui_i18n_text_for_key("options.cache_location.restart_required"));
+                }
                 egui::ComboBox::from_id_salt("cache-location-mode")
-                    .selected_text(cache_location_mode_label(
-                        state,
-                        state.tool_paths.cache_mode,
-                    ))
+                    .selected_text(selected)
                     .show_ui(ui, |ui| {
                         for mode in state.available_cache_location_modes() {
                             let ui_text = cache_location_mode_label(state, mode);
-                            let response =
-                                ui.selectable_label(state.tool_paths.cache_mode == mode, ui_text);
-                            if response.clicked() {
+                            let response = ui.selectable_label(configured == mode, ui_text);
+                            if response.clicked() && configured != mode {
                                 state.set_cache_location_mode(mode);
                             }
                         }
-                    });
+                    })
+                    .response
+                    .on_hover_text(state.ui_i18n_text_with_replacements(
+                        "options.cache_location.active_path",
+                        &[("{path}", &state.cache_location_display())],
+                    ));
             },
         );
 
@@ -78,6 +85,7 @@ pub(super) fn render_cache_group(tui: &mut Tui, state: &mut AppState, label_widt
                     }
                     if ui
                         .button(state.ui_i18n_text_for_key("options.cache_clear_all"))
+                        .on_hover_text(state.ui_i18n_text_for_key("options.cache_clear_all_help"))
                         .clicked()
                     {
                         state.clear_app_cache();

@@ -4880,8 +4880,8 @@ impl AppState {
     }
 
     fn music_stage_cue_memory_path(&self) -> PathBuf {
-        self.app_cache_root_path()
-            .join("state")
+        crate::infrastructure::runtime_paths::application_root()
+            .join("data")
             .join("music-cue-memory.yaml")
     }
 
@@ -4890,8 +4890,17 @@ impl AppState {
             return;
         }
         let path = self.music_stage_cue_memory_path();
+        // Read the old location only when the new state file is absent.
+        // Do not delete the old copy or select it when the new file exists.
+        let source = if matches!(std::fs::symlink_metadata(&path), Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
+            crate::infrastructure::runtime_paths::configured_cache_root(&self.tool_paths.cache_dir)
+                .join("state")
+                .join("music-cue-memory.yaml")
+        } else {
+            path
+        };
         self.music.music_stage_cue_memory =
-            read_yaml_file::<MusicStageCueMemoryStore>(&path).unwrap_or_default();
+            read_yaml_file::<MusicStageCueMemoryStore>(&source).unwrap_or_default();
         self.music.music_stage_cue_memory.version = 1;
         self.music.music_stage_cue_memory_loaded = true;
     }

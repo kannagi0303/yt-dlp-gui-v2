@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "I file esistono già",
+        "delivery_conflict.body" => "Conserva entrambi i gruppi con nomi diversi oppure annulla la consegna. I file esistenti non verranno sovrascritti.",
+        "delivery_conflict.keep_both" => "Conserva entrambi",
+        "delivery_conflict.replace" => "Sostituisci i file esistenti",
+        "delivery_conflict.replace_body" => "Sostituisci i file elencati, conserva entrambi i gruppi con nomi diversi oppure annulla. Gli originali elencati verranno rimossi dopo il salvataggio riuscito.",
         "gallery.range.method" => "Metodo di selezione",
         "gallery.range.time" => "Per periodo",
         "gallery.range.posts" => "Per numero di post",
@@ -327,10 +332,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "La distribuzione delle dipendenze salva qui yt-dlp, FFmpeg e Deno."
         }
-        "prepare.req.deployment_temp.title" => "Temporanei di distribuzione",
-        "prepare.req.deployment_temp.description" => {
-            "L’estrazione di FFmpeg e Deno usa questa cartella temporanea."
-        }
+        "prepare.req.deployment_temp.title" => "Stato degli aggiornamenti",
+        "prepare.req.deployment_temp.description" => "Conserva gli aggiornamenti in attesa e i dati dei componenti installati.",
         "prepare.req.download_cache.title" => "Cache download",
         "prepare.req.download_cache.description" => {
             "La modalità cache di yt-dlp-gui salva qui la cache di yt-dlp."
@@ -455,12 +458,13 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache_location" => "Posizione cache",
         "options.cache_location.default" => "Predefinito",
         "options.cache_usage" => "Uso",
-        "options.cache_usage_detail" => "Totale: {total} · Audio: {audio} · Scaduti: {expired}",
+        "options.cache_usage_detail" => "Totale: {total} · Audio: {audio} · Scaduti: {expired} · Aree di lavoro: {workspace}",
         "options.cache_cleanup" => "Pulizia",
         "options.cache_refresh" => "Aggiorna",
         "options.cache_clear_expired" => "Cancella scaduti",
         "options.cache_clear_audio" => "Cancella audio",
         "options.cache_clear_all" => "Cancella tutto",
+        "options.cache_clear_all_help" => "Elimina le cache rigenerabili e i download la cui consegna è stata annullata esplicitamente. Conserva le consegne incerte e le copie degli originali.",
         "options.appearance_window" => "Aspetto e finestra",
         "options.notifications" => "Notifiche",
         "options.enable" => "Abilita",

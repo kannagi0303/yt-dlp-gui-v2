@@ -1,8 +1,10 @@
 use super::*;
 use crate::infrastructure::async_http::{self, ClientOptions};
+use crate::infrastructure::download_workspace::DownloadWorkspace;
+use crate::app::download_worker::wait_download_child;
 
 pub(super) fn run_music_download_worker(
-    tool_paths: ToolPaths,
+    mut tool_paths: ToolPaths,
     mut job: MusicDownloadJob,
     tx: Sender<MusicDownloadEvent>,
     child_handle: Arc<Mutex<Option<Child>>>,
@@ -16,7 +18,8 @@ pub(super) fn run_music_download_worker(
     }
     let has_cover =
         job.choice.embed_cover && job.cover_path.as_ref().is_some_and(|path| path.is_file());
-    let online_target_available = job.choice.target_format().is_some_and(|format| {
+    let config_admission = tool_paths.snapshot_managed_download_config();
+    let online_target_available = config_admission.is_ok() && job.choice.target_format().is_some_and(|format| {
         job.cache_media_path.as_ref().is_some_and(|path| {
             !music_cache_source_matches_target(format, path, &job.source_acodec)
         }) && online_music_target_source_available(&tool_paths, &job, format)
@@ -34,59 +37,84 @@ pub(super) fn run_music_download_worker(
         }
     };
 
-    let result = match source_kind {
-        MusicDownloadSourceKind::CacheCopy => {
-            copy_music_cache_output(&job, tx.clone(), &cancel_requested)
+    let result = (|| -> Result<(String, bool), String> {
+        if cancel_requested.load(Ordering::Relaxed) {
+            return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
         }
-        MusicDownloadSourceKind::CacheConvert => convert_music_cache_output(
-            &tool_paths,
-            &job,
-            tx.clone(),
-            &child_handle,
-            &cancel_requested,
-        ),
-        MusicDownloadSourceKind::YtDlpOnlineTarget | MusicDownloadSourceKind::YtDlpDownload => {
-            download_music_output_with_yt_dlp(
-                &tool_paths,
-                &job,
-                source_kind,
-                tx.clone(),
-                &child_handle,
-                &cancel_requested,
-            )
+        // Cached sources are owned by the playback cache, not the export.
+        // A private export attempt may read them but must never move them.
+        if matches!(source_kind, MusicDownloadSourceKind::YtDlpOnlineTarget | MusicDownloadSourceKind::YtDlpDownload) {
+            config_admission?;
+        } else if let Err(reason) = &config_admission {
+            eprintln!("[music-download] Using local cache without online format probe: {reason}");
         }
-    };
-
-    let result = result.map(|path_text| {
-        if job.choice.save_mode.splits_chapters() {
-            return path_text;
+        let workspace = Some(DownloadWorkspace::create_media(&tool_paths.effective_cache_root(), &job.output_dir)?);
+        if let Some(workspace) = workspace.as_ref() {
+            job.output_dir = workspace.path().to_path_buf();
         }
-        let output_path = PathBuf::from(&path_text);
-        match ensure_music_download_album_metadata_written(
-            &tool_paths,
-            &job,
-            output_path,
-            source_kind,
-            &tx,
-        ) {
-            Ok(path) => path.display().to_string(),
-            Err(error) => {
-                eprintln!("[music-download] album metadata pass skipped: {error}");
-                path_text
+        let work = (|| -> Result<(String, bool), String> {
+            let (path_text, chapters_split) = match source_kind {
+                MusicDownloadSourceKind::CacheCopy => copy_music_cache_output(&job, tx.clone(), &cancel_requested, workspace.as_ref()).map(|path| (path, false)),
+                MusicDownloadSourceKind::CacheConvert => convert_music_cache_output(
+                    &tool_paths, &job, tx.clone(), &child_handle, &cancel_requested).map(|path| (path, false)),
+                MusicDownloadSourceKind::YtDlpOnlineTarget | MusicDownloadSourceKind::YtDlpDownload =>
+                    download_music_output_with_yt_dlp(&tool_paths, &job, source_kind, tx.clone(), &child_handle, &cancel_requested, workspace.as_ref()),
+            }?;
+            // The managed split path has already delivered both the chapter
+            // folder and full-track artifacts before returning a directory.
+            if job.choice.save_mode.splits_chapters() && chapters_split {
+                return Ok((path_text, chapters_split));
             }
-        }
-    });
+            if cancel_requested.load(Ordering::Relaxed) {
+                return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
+            }
+            let output = PathBuf::from(&path_text);
+            if let Some(workspace) = workspace.as_ref() {
+                record_music_private_output(workspace, &output, "post_processing")?;
+            }
+            // Preserve the old no-chapter fallback (yt-dlp's tags/cover,
+            // without the separate full-track album metadata pass).
+            let output = if job.choice.save_mode.splits_chapters() {
+                output
+            } else {
+                match ensure_music_download_album_metadata_written(
+                    &tool_paths, &job, output.clone(), source_kind, &tx, &child_handle, &cancel_requested, workspace.as_ref(),
+                ) {
+                    Ok(path) => path,
+                    Err(error) => return Err(error),
+                }
+            };
+            if let Some(workspace) = workspace.as_ref() {
+                let primary = workspace.verified_media_source(&output)?;
+                let primaries = vec![primary];
+                let actual = workspace.discover_media_artifacts(&primaries, false)?;
+                return workspace.deliver_media_artifacts(&primaries, &actual, false, &cancel_requested, |source| {
+                    source.file_name().map(ToOwned::to_owned).ok_or_else(|| "Missing music artifact name.".to_owned())
+                }).map(|path| (path, false));
+            }
+            Ok((output.display().to_string(), false))
+        })();
+        work.map_err(|error| {
+            if let Some(workspace) = workspace.as_ref() {
+                eprintln!("[music-download] Workspace retained at {}: {error}", workspace.path().display());
+                if error != DOWNLOAD_CANCELLED_MESSAGE {
+                    return format!("{error} Workspace retained at {}", workspace.path().display());
+                }
+            }
+            error
+        })
+    })();
 
     let chapters_split = result
         .as_ref()
-        .is_ok_and(|path| job.choice.save_mode.splits_chapters() && Path::new(path).is_dir());
+        .is_ok_and(|(_, split)| *split);
     let _ = tx.send(MusicDownloadEvent::Finished {
         item_id: job.item_id,
         workflow_id: job.workflow_id,
         source_kind,
         split_chapters_requested: job.choice.save_mode.splits_chapters(),
         chapters_split,
-        result,
+        result: result.map(|(path, _)| path),
     });
 }
 
@@ -103,6 +131,11 @@ pub(super) fn ensure_music_download_cover_path(job: &MusicDownloadJob) -> Option
     if cached.is_some() && cached_music_cover_source_matches(dir, url) {
         return cached;
     }
+    // The detached flat-cover caller already holds this gate; export takes
+    // it only for the actual cover-cache operation (no nested tool probes).
+    let Ok(_cache_access) = crate::infrastructure::app_instance_registry::lock_background_cache_access() else {
+        return cached;
+    };
     download_music_cover_to_dir(url, dir).ok().or(cached)
 }
 
@@ -116,7 +149,8 @@ pub(super) fn first_music_cover_file_in_dir(dir: &Path) -> Option<PathBuf> {
     ]
     .into_iter()
     .map(|name| dir.join(name))
-    .find(|path| path.is_file())
+    .find(|path| fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0
+        && !crate::infrastructure::runtime_paths::cache_metadata_is_link(&meta)))
 }
 
 pub(super) fn music_cover_source_url_path(dir: &Path) -> PathBuf {
@@ -129,21 +163,24 @@ pub(super) fn cached_music_cover_source_matches(dir: &Path, url: &str) -> bool {
         .unwrap_or(false)
 }
 
-pub(super) fn remove_cached_music_cover_files(dir: &Path) {
-    for name in [
-        "cover.jpg",
-        "cover.jpeg",
-        "cover.png",
-        "cover.webp",
-        "cover.img",
-    ] {
-        let _ = fs::remove_file(dir.join(name));
-    }
-}
-
 pub(super) fn download_music_cover_to_dir(url: &str, dir: &Path) -> Result<PathBuf, String> {
-    fs::create_dir_all(dir)
-        .map_err(|error| format!("Could not create music cover cache: {error}"))?;
+    use crate::app::music_cache_io::{prepare_music_cache_directory, lock_music_cache_writer, verify_music_cache_file};
+    use crate::infrastructure::yaml_store::write_bytes_atomically;
+    let audio_root = dir.parent().and_then(Path::parent).ok_or("Missing flat cover cache root.")?;
+    prepare_music_cache_directory(audio_root, dir)?;
+    let _writer = lock_music_cache_writer(dir, ".cover.lock")?;
+    let names = ["cover.jpg", "cover.jpeg", "cover.png", "cover.webp", "cover.img"];
+    let marker = music_cover_source_url_path(dir);
+    verify_music_cache_file(&marker)?;
+    for name in names {
+        verify_music_cache_file(&dir.join(name))?;
+    }
+    // Recheck under the key lock; another worker may have finished while we waited.
+    if cached_music_cover_source_matches(dir, url) {
+        if let Some(path) = first_music_cover_file_in_dir(dir).filter(|path| fs::metadata(path).is_ok_and(|meta| meta.len() > 0)) {
+            return Ok(path);
+        }
+    }
     let client = async_http::build_client(ClientOptions::new("yt-dlp-gui-v2 music cover"))?;
     let data = async_http::block_on(async_http::get_bytes(&client, url, [], None))
         .map_err(|error| format!("Could not download music cover cache: {error}"))?;
@@ -152,10 +189,25 @@ pub(super) fn download_music_cover_to_dir(url: &str, dir: &Path) -> Result<PathB
     }
     let extension = music_cover_extension_from_bytes(&data);
     let path = dir.join(format!("cover.{extension}"));
-    remove_cached_music_cover_files(dir);
-    fs::write(&path, data)
-        .map_err(|error| format!("Could not write music cover cache: {error}"))?;
-    let _ = fs::write(music_cover_source_url_path(dir), url);
+    // Invalidate the URL marker first. If a later write fails, never claim
+    // that the old URL still identifies the new image. Keep the old image
+    // until the replacement is completely written and published.
+    match fs::remove_file(&marker) {
+        Ok(()) => {},
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+        Err(e) => return Err(format!("Could not invalidate cover source marker: {e}")),
+    }
+    write_bytes_atomically(&path, &data)?;
+    for name in names {
+        let old = dir.join(name);
+        if old == path { continue; }
+        match fs::remove_file(&old) {
+            Ok(()) => {},
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+            Err(e) => return Err(format!("Could not retire previous cover {}: {e}", old.display())),
+        }
+    }
+    write_bytes_atomically(&marker, url.as_bytes())?;
     Ok(path)
 }
 
@@ -197,6 +249,9 @@ pub(super) fn ensure_music_download_requested_extension(
     output_path: PathBuf,
     source_kind: MusicDownloadSourceKind,
     tx: &Sender<MusicDownloadEvent>,
+    child_handle: &Arc<Mutex<Option<Child>>>,
+    cancel_requested: &Arc<AtomicBool>,
+    workspace: Option<&DownloadWorkspace>,
 ) -> Result<PathBuf, String> {
     let Some(target_format) = job.choice.target_format() else {
         return Ok(output_path);
@@ -213,11 +268,27 @@ pub(super) fn ensure_music_download_requested_extension(
     // and direct music downloads still honor the user-facing format choice.
     let ffmpeg = resolve_tool_path(&tool_paths.ffmpeg);
     if !ffmpeg.is_file() || !output_path.is_file() {
+        if workspace.is_some() {
+            return Err("Requested music format needs FFmpeg and a valid source file.".to_owned());
+        }
         return Ok(output_path);
     }
-    let target_path =
-        unique_music_output_path(&job.output_dir, &job.title, target_format.extension());
+    let target_path = if workspace.is_some() {
+        output_path.with_extension(target_format.extension())
+    } else { unique_music_output_path(&job.output_dir, &job.title, target_format.extension()) };
+    let converted_path = if workspace.is_some() {
+        output_path.with_extension(format!("extension-pass.{}", target_format.extension()))
+    } else { target_path.clone() };
+    if let Some(workspace) = workspace {
+        workspace.begin_post_process(&output_path)?;
+        ensure_music_private_target_absent(&converted_path)?;
+        ensure_music_private_target_absent(&target_path)?;
+    }
     let mut command = Command::new(&ffmpeg);
+    crate::infrastructure::runtime_paths::configure_external_tool_temp(
+        &mut command,
+        &tool_paths.effective_cache_root(),
+    )?;
     configure_background_command(&mut command);
     command.arg("-y").arg("-i").arg(&output_path).args(
         resolve_music_audio_export_plan(
@@ -229,13 +300,13 @@ pub(super) fn ensure_music_download_requested_extension(
     if job.choice.write_tags {
         append_music_metadata_args(&mut command, job);
     }
-    command.arg(&target_path);
+    command.arg(&converted_path);
     let command_line = format_process_command_line(&command);
     command
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .stdin(Stdio::null());
-    let output = match run_tracked_command_output(&mut command, "ffmpeg music post pass") {
+    let output = match run_music_post_pass(&mut command, child_handle, cancel_requested) {
         Ok(output) => output,
         Err(error) => {
             send_music_tool_command_finished(
@@ -247,9 +318,13 @@ pub(super) fn ensure_music_download_requested_extension(
                 command_line,
                 false,
             );
-            return Err(format!("Could not start FFmpeg music output pass: {error}"));
+            return Err(error);
         }
     };
+    if cancel_requested.load(Ordering::Relaxed) {
+        send_music_tool_command_finished(tx, job, source_kind, "ffmpeg", "post process", command_line, false);
+        return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
+    }
     if !output.status.success() {
         send_music_tool_command_finished(
             tx,
@@ -260,7 +335,7 @@ pub(super) fn ensure_music_download_requested_extension(
             command_line.clone(),
             false,
         );
-        let _ = fs::remove_file(&target_path);
+        let _ = fs::remove_file(&converted_path);
         let detail = String::from_utf8_lossy(&output.stderr)
             .lines()
             .rev()
@@ -269,16 +344,13 @@ pub(super) fn ensure_music_download_requested_extension(
             .to_owned();
         return Err(format!("FFmpeg music output pass failed: {detail}"));
     }
-    send_music_tool_command_finished(
-        tx,
-        job,
-        source_kind,
-        "ffmpeg",
-        "extension pass",
-        command_line,
-        true,
-    );
-    let _ = fs::remove_file(&output_path);
+    if let Some(workspace) = workspace {
+        workspace.finish_post_process(&output_path, &converted_path, &target_path, cancel_requested)?;
+        record_music_private_output(workspace, &target_path, "post_processed")?;
+    } else {
+        let _ = fs::remove_file(&output_path);
+    }
+    send_music_tool_command_finished(tx, job, source_kind, "ffmpeg", "extension pass", command_line, true);
     Ok(target_path)
 }
 
@@ -288,6 +360,9 @@ pub(super) fn ensure_music_download_cover_embedded(
     output_path: PathBuf,
     source_kind: MusicDownloadSourceKind,
     tx: &Sender<MusicDownloadEvent>,
+    child_handle: &Arc<Mutex<Option<Child>>>,
+    cancel_requested: &Arc<AtomicBool>,
+    workspace: Option<&DownloadWorkspace>,
 ) -> Result<PathBuf, String> {
     if !job.choice.embed_cover || !music_output_path_supports_embedded_cover(&output_path) {
         return Ok(output_path);
@@ -304,7 +379,15 @@ pub(super) fn ensure_music_download_cover_embedded(
         .and_then(|value| value.to_str())
         .unwrap_or("m4a");
     let temp_path = output_path.with_extension(format!("cover-pass.{extension}"));
+    if let Some(workspace) = workspace {
+        workspace.begin_post_process(&output_path)?;
+        ensure_music_private_target_absent(&temp_path)?;
+    }
     let mut command = Command::new(&ffmpeg);
+    crate::infrastructure::runtime_paths::configure_external_tool_temp(
+        &mut command,
+        &tool_paths.effective_cache_root(),
+    )?;
     configure_background_command(&mut command);
     command
         .arg("-y")
@@ -332,7 +415,7 @@ pub(super) fn ensure_music_download_cover_embedded(
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .stdin(Stdio::null());
-    let output = match run_tracked_command_output(&mut command, "ffmpeg music post pass") {
+    let output = match run_music_post_pass(&mut command, child_handle, cancel_requested) {
         Ok(output) => output,
         Err(error) => {
             send_music_tool_command_finished(
@@ -344,9 +427,13 @@ pub(super) fn ensure_music_download_cover_embedded(
                 command_line,
                 false,
             );
-            return Err(format!("Could not start FFmpeg cover embed pass: {error}"));
+            return Err(error);
         }
     };
+    if cancel_requested.load(Ordering::Relaxed) {
+        send_music_tool_command_finished(tx, job, source_kind, "ffmpeg", "post process", command_line, false);
+        return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
+    }
     if !output.status.success() {
         send_music_tool_command_finished(
             tx,
@@ -366,11 +453,16 @@ pub(super) fn ensure_music_download_cover_embedded(
             .to_owned();
         return Err(format!("FFmpeg cover embed pass failed: {detail}"));
     }
-    fs::remove_file(&output_path).map_err(|error| {
-        format!("Could not replace music output after cover embed pass: {error}")
-    })?;
-    fs::rename(&temp_path, &output_path)
-        .map_err(|error| format!("Could not move music output after cover embed pass: {error}"))?;
+    if let Some(workspace) = workspace {
+        workspace.finish_post_process(&output_path, &temp_path, &output_path, cancel_requested)?;
+        record_music_private_output(workspace, &output_path, "post_processed")?;
+    } else {
+        fs::remove_file(&output_path).map_err(|error| {
+            format!("Could not replace music output after cover embed pass: {error}")
+        })?;
+        fs::rename(&temp_path, &output_path)
+            .map_err(|error| format!("Could not move music output after cover embed pass: {error}"))?;
+    }
     send_music_tool_command_finished(
         tx,
         job,
@@ -389,6 +481,9 @@ pub(super) fn ensure_music_download_album_metadata_written(
     output_path: PathBuf,
     source_kind: MusicDownloadSourceKind,
     tx: &Sender<MusicDownloadEvent>,
+    child_handle: &Arc<Mutex<Option<Child>>>,
+    cancel_requested: &Arc<AtomicBool>,
+    workspace: Option<&DownloadWorkspace>,
 ) -> Result<PathBuf, String> {
     if !job.choice.write_tags {
         return Ok(output_path);
@@ -409,7 +504,15 @@ pub(super) fn ensure_music_download_album_metadata_written(
         .and_then(|value| value.to_str())
         .unwrap_or("m4a");
     let temp_path = output_path.with_extension(format!("metadata-pass.{extension}"));
+    if let Some(workspace) = workspace {
+        workspace.begin_post_process(&output_path)?;
+        ensure_music_private_target_absent(&temp_path)?;
+    }
     let mut command = Command::new(&ffmpeg);
+    crate::infrastructure::runtime_paths::configure_external_tool_temp(
+        &mut command,
+        &tool_paths.effective_cache_root(),
+    )?;
     configure_background_command(&mut command);
     command
         .arg("-y")
@@ -423,7 +526,7 @@ pub(super) fn ensure_music_download_album_metadata_written(
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .stdin(Stdio::null());
-    let output = match run_tracked_command_output(&mut command, "ffmpeg music post pass") {
+    let output = match run_music_post_pass(&mut command, child_handle, cancel_requested) {
         Ok(output) => output,
         Err(error) => {
             send_music_tool_command_finished(
@@ -435,11 +538,13 @@ pub(super) fn ensure_music_download_album_metadata_written(
                 command_line,
                 false,
             );
-            return Err(format!(
-                "Could not start FFmpeg album metadata pass: {error}"
-            ));
+            return Err(error);
         }
     };
+    if cancel_requested.load(Ordering::Relaxed) {
+        send_music_tool_command_finished(tx, job, source_kind, "ffmpeg", "post process", command_line, false);
+        return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
+    }
     if !output.status.success() {
         send_music_tool_command_finished(
             tx,
@@ -459,10 +564,15 @@ pub(super) fn ensure_music_download_album_metadata_written(
             .to_owned();
         return Err(format!("FFmpeg album metadata pass failed: {detail}"));
     }
-    fs::remove_file(&output_path)
-        .map_err(|error| format!("Could not replace music output after metadata pass: {error}"))?;
-    fs::rename(&temp_path, &output_path)
-        .map_err(|error| format!("Could not move music output after metadata pass: {error}"))?;
+    if let Some(workspace) = workspace {
+        workspace.finish_post_process(&output_path, &temp_path, &output_path, cancel_requested)?;
+        record_music_private_output(workspace, &output_path, "post_processed")?;
+    } else {
+        fs::remove_file(&output_path)
+            .map_err(|error| format!("Could not replace music output after metadata pass: {error}"))?;
+        fs::rename(&temp_path, &output_path)
+            .map_err(|error| format!("Could not move music output after metadata pass: {error}"))?;
+    }
     send_music_tool_command_finished(
         tx,
         job,
@@ -479,6 +589,7 @@ pub(super) fn copy_music_cache_output(
     job: &MusicDownloadJob,
     tx: Sender<MusicDownloadEvent>,
     cancel_requested: &Arc<AtomicBool>,
+    workspace: Option<&DownloadWorkspace>,
 ) -> Result<String, String> {
     let Some(source) = job.cache_media_path.as_ref() else {
         return Err("Music cache file is missing.".to_owned());
@@ -495,8 +606,11 @@ pub(super) fn copy_music_cache_output(
     if cancel_requested.load(Ordering::Relaxed) {
         return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
     }
-    fs::copy(source, &output_path)
-        .map_err(|error| format!("Could not copy music cache: {error}"))?;
+    if let Some(workspace) = workspace {
+        workspace.stage_existing_media(source, &output_path, cancel_requested)?;
+    } else {
+        return Err("Music cache export requires a private workspace.".to_owned());
+    }
     let _ = tx.send(MusicDownloadEvent::Progress {
         item_id: job.item_id,
         workflow_id: job.workflow_id,
@@ -528,6 +642,10 @@ pub(super) fn convert_music_cache_output(
     }
 
     let mut command = Command::new(&ffmpeg);
+    crate::infrastructure::runtime_paths::configure_external_tool_temp(
+        &mut command,
+        &tool_paths.effective_cache_root(),
+    )?;
     configure_background_command(&mut command);
     command.arg("-y").arg("-i").arg(source);
     let has_cover = job.choice.embed_cover
@@ -581,99 +699,25 @@ pub(super) fn convert_music_cache_output(
         workflow_id: job.workflow_id,
         percent: 10.0,
     });
-    let mut child = command
-        .spawn()
-        .map_err(|error| format!("Could not start FFmpeg music conversion: {error}"))?;
-    let stderr = child.stderr.take();
-    if let Ok(mut guard) = child_handle.lock() {
-        *guard = Some(child);
-    }
-    let stderr_handle = stderr.map(|stderr| {
-        thread::spawn(move || {
-            let reader = BufReader::new(stderr);
-            reader.lines().map_while(Result::ok).collect::<Vec<_>>()
-        })
+    let result = run_music_post_pass(&mut command, child_handle, cancel_requested).and_then(|output| {
+        if !output.status.success() {
+            let detail = String::from_utf8_lossy(&output.stderr).lines().rev()
+                .find(|line| !line.trim().is_empty()).map(ToOwned::to_owned)
+                .unwrap_or_else(|| format!("exit code {:?}", output.status.code()));
+            return Err(format!("FFmpeg music conversion failed: {detail}"));
+        }
+        if !fs::metadata(&output_path).is_ok_and(|m| m.is_file() && m.len() > 0) {
+            return Err("FFmpeg did not produce a nonempty music output.".to_owned());
+        }
+        Ok(output_path.display().to_string())
     });
-    let status = wait_music_child(child_handle, cancel_requested);
-    let stderr_lines = stderr_handle
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
-    if cancel_requested.load(Ordering::Relaxed) {
+    send_music_tool_command_finished(&tx, job, MusicDownloadSourceKind::CacheConvert,
+        "ffmpeg", "convert", command_line, result.is_ok());
+    if result.as_ref().is_err_and(|error| error == DOWNLOAD_CANCELLED_MESSAGE) {
+        // This is an exclusively owned export path, not the playback cache.
         let _ = fs::remove_file(&output_path);
-        let _ = tx.send(MusicDownloadEvent::ToolCommandFinished {
-            item_id: job.item_id,
-            workflow_id: job.workflow_id,
-            source_kind: MusicDownloadSourceKind::CacheConvert,
-            tool: "ffmpeg".to_owned(),
-            action: "convert".to_owned(),
-            command_line,
-            success: false,
-        });
-        return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
     }
-    match status {
-        Some(Ok(status)) if status.success() => {
-            let _ = tx.send(MusicDownloadEvent::Progress {
-                item_id: job.item_id,
-                workflow_id: job.workflow_id,
-                percent: 100.0,
-            });
-            let _ = tx.send(MusicDownloadEvent::ToolCommandFinished {
-                item_id: job.item_id,
-                workflow_id: job.workflow_id,
-                source_kind: MusicDownloadSourceKind::CacheConvert,
-                tool: "ffmpeg".to_owned(),
-                action: "convert".to_owned(),
-                command_line,
-                success: true,
-            });
-            Ok(output_path.display().to_string())
-        }
-        Some(Ok(status)) => {
-            let _ = tx.send(MusicDownloadEvent::ToolCommandFinished {
-                item_id: job.item_id,
-                workflow_id: job.workflow_id,
-                source_kind: MusicDownloadSourceKind::CacheConvert,
-                tool: "ffmpeg".to_owned(),
-                action: "convert".to_owned(),
-                command_line: command_line.clone(),
-                success: false,
-            });
-            let detail = stderr_lines
-                .iter()
-                .rev()
-                .find(|line| !line.trim().is_empty())
-                .cloned()
-                .unwrap_or_else(|| format!("exit code {:?}", status.code()));
-            Err(format!("FFmpeg music conversion failed: {detail}"))
-        }
-        Some(Err(error)) => {
-            let _ = tx.send(MusicDownloadEvent::ToolCommandFinished {
-                item_id: job.item_id,
-                workflow_id: job.workflow_id,
-                source_kind: MusicDownloadSourceKind::CacheConvert,
-                tool: "ffmpeg".to_owned(),
-                action: "convert".to_owned(),
-                command_line: command_line.clone(),
-                success: false,
-            });
-            Err(format!(
-                "Could not wait for FFmpeg music conversion: {error}"
-            ))
-        }
-        None => {
-            let _ = tx.send(MusicDownloadEvent::ToolCommandFinished {
-                item_id: job.item_id,
-                workflow_id: job.workflow_id,
-                source_kind: MusicDownloadSourceKind::CacheConvert,
-                tool: "ffmpeg".to_owned(),
-                action: "convert".to_owned(),
-                command_line,
-                success: false,
-            });
-            Err("Could not wait for FFmpeg music conversion: child process missing".to_owned())
-        }
-    }
+    result
 }
 
 pub(super) fn download_music_output_with_yt_dlp(
@@ -683,12 +727,16 @@ pub(super) fn download_music_output_with_yt_dlp(
     tx: Sender<MusicDownloadEvent>,
     child_handle: &Arc<Mutex<Option<Child>>>,
     cancel_requested: &Arc<AtomicBool>,
-) -> Result<String, String> {
+    workspace: Option<&DownloadWorkspace>,
+) -> Result<(String, bool), String> {
     let chapter_output_dir = job
         .choice
         .save_mode
         .splits_chapters()
-        .then(|| unique_music_chapter_output_dir(&job.output_dir, &job.title));
+        .then(|| match workspace {
+            Some(workspace) => workspace.music_chapter_directory(),
+            None => unique_music_chapter_output_dir(&job.output_dir, &job.title),
+        });
     let prepared = tool_paths.prepare_music_audio_download_command(
         &job.source_url,
         &job.output_dir,
@@ -700,6 +748,7 @@ pub(super) fn download_music_output_with_yt_dlp(
         job.choice.write_tags,
         chapter_output_dir.as_deref(),
         job.use_cookies,
+        workspace.map(DownloadWorkspace::path),
     )?;
     println!(
         "[music-download] output: {}",
@@ -719,9 +768,7 @@ pub(super) fn download_music_output_with_yt_dlp(
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    if let Ok(mut guard) = child_handle.lock() {
-        *guard = Some(child);
-    }
+    *child_handle.lock().unwrap_or_else(|error| error.into_inner()) = Some(child);
 
     let item_id = job.item_id;
     let workflow_id = job.workflow_id;
@@ -734,15 +781,9 @@ pub(super) fn download_music_output_with_yt_dlp(
         thread::spawn(move || read_music_yt_dlp_stream(stderr, item_id, workflow_id, tx))
     });
 
-    let status = wait_music_child(child_handle, cancel_requested);
-    let mut lines = stdout_handle
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
-    lines.extend(
-        stderr_handle
-            .and_then(|handle| handle.join().ok())
-            .unwrap_or_default(),
-    );
+    let status = wait_download_child(child_handle, cancel_requested);
+    let stdout_lines = join_music_reader(stdout_handle, "yt-dlp stdout");
+    let stderr_lines = join_music_reader(stderr_handle, "yt-dlp stderr");
 
     if cancel_requested.load(Ordering::Relaxed) {
         let _ = tx.send(MusicDownloadEvent::ToolCommandFinished {
@@ -757,35 +798,12 @@ pub(super) fn download_music_output_with_yt_dlp(
         return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
     }
 
+    let stdout_lines = stdout_lines?;
+    let stderr_lines = stderr_lines?;
+    let lines: Vec<String> = stdout_lines.iter().chain(&stderr_lines).cloned().collect();
     match status {
         Some(Ok(status)) if status.success() => {
-            if let Some(chapter_output_dir) = chapter_output_dir.as_ref() {
-                if find_latest_music_download_output_for_choice(chapter_output_dir, job.choice)
-                    .is_some()
-                {
-                    let _ = tx.send(MusicDownloadEvent::ToolCommandFinished {
-                        item_id: job.item_id,
-                        workflow_id: job.workflow_id,
-                        source_kind,
-                        tool: "yt-dlp".to_owned(),
-                        action: "download".to_owned(),
-                        command_line: command_line.clone(),
-                        success: true,
-                    });
-                    let _ = tx.send(MusicDownloadEvent::Progress {
-                        item_id: job.item_id,
-                        workflow_id: job.workflow_id,
-                        percent: 100.0,
-                    });
-                    return Ok(chapter_output_dir.display().to_string());
-                }
-                let _ = fs::remove_dir(chapter_output_dir);
-            }
-            let output_path = reported_music_final_output_path(&lines)
-                .or_else(|| {
-                    find_latest_music_download_output_for_choice(&job.output_dir, job.choice)
-                })
-                .unwrap_or(output_path);
+            // Tool exit and pipe completion are distinct from delivery.
             let _ = tx.send(MusicDownloadEvent::ToolCommandFinished {
                 item_id: job.item_id,
                 workflow_id: job.workflow_id,
@@ -795,14 +813,64 @@ pub(super) fn download_music_output_with_yt_dlp(
                 command_line: command_line.clone(),
                 success: true,
             });
+            let mut confirmed_primaries = None;
+            if let (Some(workspace), Some(chapter_output_dir)) = (workspace, chapter_output_dir.as_ref()) {
+                let primaries = workspace.confirm_yt_dlp_media_outputs(&stdout_lines, &stderr_lines)?;
+                if primaries.len() != 1 {
+                    return Err("Expected one full music primary for chapter export; workspace retained.".to_owned());
+                }
+                let stem = sanitize_file_name_for_windows(&music_output_stem_for_title(&job.title));
+                let folder_name = if stem.trim().is_empty() { "chapters" } else { stem.trim() };
+                if let Some(delivered) = workspace.deliver_music_chapters(
+                    &primaries, chapter_output_dir, folder_name, cancel_requested,
+                )? {
+                    return Ok((delivered, true));
+                }
+                // An empty private chapter directory was removed. Continue
+                // through the existing full-track fallback and publication.
+                confirmed_primaries = Some(primaries);
+            } else if let Some(chapter_output_dir) = chapter_output_dir.as_ref() {
+                if find_latest_music_download_output_for_choice(chapter_output_dir, job.choice)
+                    .is_some()
+                {
+                    let _ = tx.send(MusicDownloadEvent::Progress {
+                        item_id: job.item_id,
+                        workflow_id: job.workflow_id,
+                        percent: 100.0,
+                    });
+                    return Ok((chapter_output_dir.display().to_string(), true));
+                }
+                let _ = fs::remove_dir(chapter_output_dir);
+            }
+            let output_path = if let Some(workspace) = workspace {
+                let paths = match confirmed_primaries {
+                    Some(paths) => paths,
+                    None => workspace.confirm_yt_dlp_media_outputs(&stdout_lines, &stderr_lines)?,
+                };
+                if paths.len() != 1 {
+                    return Err("Expected one full music primary; workspace retained.".to_owned());
+                }
+                let actual = workspace.discover_media_artifacts(&paths, false)?;
+                workspace.record_media_inventory("post_processing", &paths, &actual, paths.first().map(PathBuf::as_path))?;
+                paths.into_iter().next().ok_or("Missing music output.")?
+            } else {
+                reported_music_final_output_path(&lines)
+                    .or_else(|| find_latest_music_download_output_for_choice(&job.output_dir, job.choice))
+                    .unwrap_or(output_path)
+            };
+
             let output_path = match ensure_music_download_requested_extension(
                 &tool_paths,
                 job,
                 output_path.clone(),
                 source_kind,
                 &tx,
+                child_handle,
+                cancel_requested,
+                workspace,
             ) {
                 Ok(path) => path,
+                Err(error) if workspace.is_some() || cancel_requested.load(Ordering::Relaxed) => return Err(error),
                 Err(error) => {
                     eprintln!("[music-download] requested extension pass skipped: {error}");
                     output_path
@@ -814,8 +882,12 @@ pub(super) fn download_music_output_with_yt_dlp(
                 output_path.clone(),
                 source_kind,
                 &tx,
+                child_handle,
+                cancel_requested,
+                workspace,
             ) {
                 Ok(path) => path,
+                Err(error) if workspace.is_some() || cancel_requested.load(Ordering::Relaxed) => return Err(error),
                 Err(error) => {
                     eprintln!("[music-download] cover embed pass skipped: {error}");
                     output_path
@@ -826,7 +898,7 @@ pub(super) fn download_music_output_with_yt_dlp(
                 workflow_id: job.workflow_id,
                 percent: 100.0,
             });
-            Ok(output_path.display().to_string())
+            Ok((output_path.display().to_string(), false))
         }
         Some(Ok(status)) => {
             let _ = tx.send(MusicDownloadEvent::ToolCommandFinished {
@@ -878,7 +950,7 @@ pub(super) fn read_music_yt_dlp_stream<R: Read>(
     item_id: QueueItemId,
     workflow_id: WorkflowRunId,
     tx: Sender<MusicDownloadEvent>,
-) -> Vec<String> {
+) -> std::io::Result<Vec<String>> {
     let mut reader = BufReader::new(reader);
     let mut lines = Vec::new();
     let mut pending = Vec::new();
@@ -887,7 +959,8 @@ pub(super) fn read_music_yt_dlp_stream<R: Read>(
     loop {
         let bytes_read = match std::io::Read::read(&mut reader, &mut chunk) {
             Ok(size) => size,
-            Err(_) => break,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
         };
         if bytes_read == 0 {
             break;
@@ -907,7 +980,7 @@ pub(super) fn read_music_yt_dlp_stream<R: Read>(
         process_music_yt_dlp_line(&pending, item_id, workflow_id, &tx, &mut lines);
     }
 
-    lines
+    Ok(lines)
 }
 
 pub(super) fn process_music_yt_dlp_line(
@@ -975,38 +1048,53 @@ pub(super) fn reported_music_final_output_path(lines: &[String]) -> Option<PathB
     })
 }
 
-pub(super) fn wait_music_child(
+fn join_music_reader<T>(handle: Option<thread::JoinHandle<std::io::Result<T>>>, label: &str) -> Result<T, String> {
+    handle.ok_or_else(|| format!("Missing {label} pipe."))?
+        .join().map_err(|_| format!("{label} reader panicked."))?
+        .map_err(|error| format!("Could not read {label} to EOF: {error}"))
+}
+
+fn record_music_private_output(workspace: &DownloadWorkspace, output: &Path, state: &'static str) -> Result<(), String> {
+    let primary = workspace.verified_media_source(output)?;
+    let primaries = vec![primary];
+    let actual = workspace.discover_media_artifacts(&primaries, false)?;
+    workspace.record_media_inventory(state, &primaries, &actual, Some(output))
+}
+
+fn ensure_music_private_target_absent(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Ok(_) => Err(format!("Private post-process target already exists: {}", path.display())),
+        Err(error) => Err(format!("Could not inspect post-process target: {error}")),
+    }
+}
+
+// The same active child slot as download/convert lets the UI stop any
+// FFmpeg post-pass. Both pipes must finish and the actual process must exit.
+fn run_music_post_pass(
+    command: &mut Command,
     child_handle: &Arc<Mutex<Option<Child>>>,
     cancel_requested: &Arc<AtomicBool>,
-) -> Option<std::io::Result<std::process::ExitStatus>> {
-    loop {
-        if cancel_requested.load(Ordering::Relaxed) {
-            if let Ok(mut guard) = child_handle.lock() {
-                if let Some(child) = guard.as_mut() {
-                    let _ = child.kill();
-                }
-            }
-        }
-        if let Ok(mut guard) = child_handle.lock() {
-            let Some(child) = guard.as_mut() else {
-                return None;
-            };
-            match child.try_wait() {
-                Ok(Some(status)) => {
-                    *guard = None;
-                    return Some(Ok(status));
-                }
-                Ok(None) => {}
-                Err(error) => {
-                    *guard = None;
-                    return Some(Err(error));
-                }
-            }
-        } else {
-            return None;
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
+) -> Result<std::process::Output, String> {
+    if cancel_requested.load(Ordering::Relaxed) { return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned()); }
+    command.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
+    let mut child = command.spawn().map_err(|e| e.to_string())?;
+    let _process_guard = track_child_process(&child, "ffmpeg music post pass");
+    let stdout = child.stdout.take().map(|mut pipe| thread::spawn(move || -> std::io::Result<Vec<u8>> {
+        let mut bytes = Vec::new(); pipe.read_to_end(&mut bytes)?; Ok(bytes)
+    }));
+    let stderr = child.stderr.take().map(|mut pipe| thread::spawn(move || -> std::io::Result<Vec<u8>> {
+        let mut bytes = Vec::new(); pipe.read_to_end(&mut bytes)?; Ok(bytes)
+    }));
+    *child_handle.lock().unwrap_or_else(|error| error.into_inner()) = Some(child);
+    let status = wait_download_child(child_handle, cancel_requested);
+    let stdout = join_music_reader(stdout, "FFmpeg stdout");
+    let stderr = join_music_reader(stderr, "FFmpeg stderr");
+    if cancel_requested.load(Ordering::Relaxed) { return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned()); }
+    Ok(std::process::Output {
+        status: status.ok_or("Missing FFmpeg child.")?.map_err(|e| e.to_string())?,
+        stdout: stdout?, stderr: stderr?,
+    })
 }
 
 pub(super) fn unique_music_output_path(output_dir: &Path, title: &str, extension: &str) -> PathBuf {
@@ -1322,7 +1410,9 @@ pub(super) fn probe_music_audio_source_profile(
     let ffmpeg = resolve_tool_path(&tool_paths.ffmpeg);
     let ffprobe = ffprobe_companion_path_for_ffmpeg(&ffmpeg);
     let mut profile = MusicAudioSourceProfile::from_codec(fallback_acodec);
-    let Ok(info) = probe_media_with_ffprobe(&ffprobe, input_path) else {
+    let Ok(info) =
+        probe_media_with_ffprobe(&ffprobe, input_path, &tool_paths.effective_cache_root())
+    else {
         return profile;
     };
     let Some(audio) = info.audio else {
@@ -1407,9 +1497,7 @@ pub(super) fn unique_timestamp_suffix() -> u64 {
 }
 
 pub(super) fn music_cache_updated_is_fresh(updated_unix_seconds: u64) -> bool {
-    updated_unix_seconds > 0
-        && unique_timestamp_suffix().saturating_sub(updated_unix_seconds)
-            <= MUSIC_STREAM_CACHE_TTL_SECONDS
+    crate::infrastructure::audio_cache_policy::audio_cache_timestamp_is_fresh(updated_unix_seconds)
 }
 
 pub(super) fn audio_cache_manifest_is_fresh(manifest: &AudioCacheManifestSnapshot) -> bool {
@@ -1434,13 +1522,11 @@ pub(super) fn sanitize_music_cache_key(value: &str) -> String {
 }
 
 pub(super) fn music_cache_manifest_progress_ratio(
-    manifest_path: &Path,
+    manifest: &AudioCacheManifestSnapshot,
     fallback_expected_bytes: Option<u64>,
 ) -> Option<f32> {
-    let manifest = read_yaml_file::<AudioCacheManifestSnapshot>(manifest_path)?;
-    if !audio_cache_manifest_is_fresh(&manifest) {
-        return None;
-    }
+    // Caller validates freshness before using either the manifest or the
+    // live-file length fallback.
     if manifest.complete {
         return Some(1.0);
     }
@@ -1472,156 +1558,6 @@ pub(super) fn sanitize_music_cache_ext(value: &str) -> String {
     }
 }
 
-pub(super) fn calculate_cache_management_summary(root: &Path) -> CacheManagementSummary {
-    let total_bytes = dir_size_bytes(root);
-    let music_root = root.join("audio");
-    let music_bytes = dir_size_bytes(&music_root);
-    let expired_music_bytes = expired_music_cache_size_bytes(&music_root);
-    CacheManagementSummary {
-        total_bytes,
-        music_bytes,
-        expired_music_bytes,
-    }
-}
-
-pub(super) fn dir_size_bytes(path: &Path) -> u64 {
-    let Ok(metadata) = fs::symlink_metadata(path) else {
-        return 0;
-    };
-    if metadata.is_file() {
-        return metadata.len();
-    }
-    if !metadata.is_dir() {
-        return 0;
-    }
-
-    let Ok(entries) = fs::read_dir(path) else {
-        return 0;
-    };
-    entries
-        .filter_map(Result::ok)
-        .map(|entry| dir_size_bytes(&entry.path()))
-        .sum()
-}
-
-pub(super) fn expired_music_cache_size_bytes(root: &Path) -> u64 {
-    let Ok(entries) = fs::read_dir(root) else {
-        return 0;
-    };
-    entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| music_cache_dir_is_expired(path))
-        .map(|path| dir_size_bytes(&path))
-        .sum()
-}
-
-pub(super) fn remove_expired_music_cache_dirs(root: &Path) -> std::io::Result<CacheRemovalSummary> {
-    let mut summary = CacheRemovalSummary::default();
-    let Ok(entries) = fs::read_dir(root) else {
-        return Ok(summary);
-    };
-
-    for entry in entries.filter_map(Result::ok) {
-        let path = entry.path();
-        if !music_cache_dir_is_expired(&path) {
-            continue;
-        }
-        let bytes = dir_size_bytes(&path);
-        remove_path(&path)?;
-        summary.bytes = summary.bytes.saturating_add(bytes);
-        summary.entries = summary.entries.saturating_add(1);
-    }
-    Ok(summary)
-}
-
-pub(super) fn music_cache_dir_is_expired(path: &Path) -> bool {
-    if !path.is_dir() {
-        return false;
-    }
-    if path.file_name().and_then(|value| value.to_str()) == Some("covers") {
-        return false;
-    }
-
-    let manifest_path = path.join("manifest.yaml");
-    if let Some(manifest) = read_yaml_file::<AudioCacheManifestSnapshot>(&manifest_path) {
-        return !audio_cache_manifest_is_fresh(&manifest);
-    }
-
-    path_modified_age_seconds(path).is_some_and(|age| age > MUSIC_STREAM_CACHE_TTL_SECONDS)
-}
-
-pub(super) fn path_modified_age_seconds(path: &Path) -> Option<u64> {
-    let modified = fs::metadata(path).ok()?.modified().ok()?;
-    SystemTime::now()
-        .duration_since(modified)
-        .ok()
-        .map(|duration| duration.as_secs())
-}
-
-pub(super) fn remove_path_contents_or_dir(path: &Path) -> std::io::Result<CacheRemovalSummary> {
-    let summary = CacheRemovalSummary {
-        bytes: dir_size_bytes(path),
-        entries: if path.exists() { 1 } else { 0 },
-    };
-    if path.exists() {
-        remove_path(path)?;
-    }
-    Ok(summary)
-}
-
-pub(super) fn remove_safe_app_cache_contents(path: &Path) -> std::io::Result<CacheRemovalSummary> {
-    ensure_safe_app_cache_root(path)?;
-    remove_dir_contents_collecting_summary(path)
-}
-
-pub(super) fn ensure_safe_app_cache_root(path: &Path) -> std::io::Result<()> {
-    use std::io::{Error, ErrorKind};
-
-    let path = normalized_path_for_safety(path);
-    if path.parent().is_none() {
-        return Err(Error::new(
-            ErrorKind::InvalidInput,
-            "Refusing to clear a filesystem root as cache.",
-        ));
-    }
-
-    let mut protected_roots = Vec::new();
-    if let Ok(current_dir) = std::env::current_dir() {
-        protected_roots.push(normalized_path_for_safety(&current_dir));
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() {
-            protected_roots.push(normalized_path_for_safety(parent));
-        }
-    }
-    for var in ["USERPROFILE", "HOME"] {
-        if let Ok(home) = std::env::var(var) {
-            let home = normalized_path_for_safety(Path::new(&home));
-            protected_roots.push(home.clone());
-            for child in [
-                "Desktop",
-                "Downloads",
-                "Documents",
-                "Pictures",
-                "Videos",
-                "Music",
-            ] {
-                protected_roots.push(normalized_path_for_safety(&home.join(child)));
-            }
-        }
-    }
-
-    if protected_roots.iter().any(|protected| protected == &path) {
-        return Err(Error::new(
-            ErrorKind::InvalidInput,
-            "Refusing to clear a protected folder as cache. Choose an app-owned cache folder.",
-        ));
-    }
-
-    Ok(())
-}
-
 pub(super) fn app_portable_root_path() -> PathBuf {
     crate::infrastructure::runtime_paths::application_root()
 }
@@ -1635,33 +1571,6 @@ pub(super) fn normalized_path_for_safety(path: &Path) -> PathBuf {
             .join(path)
     };
     absolute.canonicalize().unwrap_or(absolute)
-}
-
-pub(super) fn remove_dir_contents_collecting_summary(
-    path: &Path,
-) -> std::io::Result<CacheRemovalSummary> {
-    let mut summary = CacheRemovalSummary::default();
-    let Ok(entries) = fs::read_dir(path) else {
-        return Ok(summary);
-    };
-
-    for entry in entries.filter_map(Result::ok) {
-        let path = entry.path();
-        let bytes = dir_size_bytes(&path);
-        remove_path(&path)?;
-        summary.bytes = summary.bytes.saturating_add(bytes);
-        summary.entries = summary.entries.saturating_add(1);
-    }
-    Ok(summary)
-}
-
-pub(super) fn remove_path(path: &Path) -> std::io::Result<()> {
-    let metadata = fs::symlink_metadata(path)?;
-    if metadata.is_dir() {
-        fs::remove_dir_all(path)
-    } else {
-        fs::remove_file(path)
-    }
 }
 
 pub(super) fn format_byte_size(bytes: u64) -> String {

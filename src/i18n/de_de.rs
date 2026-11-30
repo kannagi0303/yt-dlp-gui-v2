@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "Dateien existieren bereits",
+        "delivery_conflict.body" => "Beide Sätze unter verschiedenen Namen behalten oder die Ausgabe abbrechen. Vorhandene Dateien werden nicht überschrieben.",
+        "delivery_conflict.keep_both" => "Beide behalten",
+        "delivery_conflict.replace" => "Vorhandene Dateien ersetzen",
+        "delivery_conflict.replace_body" => "Die aufgeführten Dateien ersetzen, beide Sätze unter anderen Namen behalten oder abbrechen. Nach erfolgreicher Ausgabe werden die aufgeführten Originale entfernt.",
         "gallery.range.method" => "Bereichsmethode",
         "gallery.range.time" => "Nach Zeitraum",
         "gallery.range.posts" => "Nach Beitragszahl",
@@ -333,10 +338,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "Die Abhängigkeitsbereitstellung speichert hier yt-dlp, FFmpeg und Deno."
         }
-        "prepare.req.deployment_temp.title" => "Bereitstellungs-Temp",
-        "prepare.req.deployment_temp.description" => {
-            "Die Entpackung von FFmpeg und Deno verwendet diesen temporären Ordner."
-        }
+        "prepare.req.deployment_temp.title" => "Aktualisierungsstatus",
+        "prepare.req.deployment_temp.description" => "Speichert ausstehende App-Updates und Informationen zu installierten Komponenten.",
         "prepare.req.download_cache.title" => "Download-Cache",
         "prepare.req.download_cache.description" => {
             "Der Cache-Modus von yt-dlp-gui speichert hier den yt-dlp-Cache."
@@ -461,12 +464,13 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache_location" => "Cache-Speicherort",
         "options.cache_location.default" => "Standard",
         "options.cache_usage" => "Nutzung",
-        "options.cache_usage_detail" => "Gesamt: {total} · Audio: {audio} · Abgelaufen: {expired}",
+        "options.cache_usage_detail" => "Gesamt: {total} · Audio: {audio} · Abgelaufen: {expired} · Arbeitsbereiche: {workspace}",
         "options.cache_cleanup" => "Bereinigung",
         "options.cache_refresh" => "Aktualisieren",
         "options.cache_clear_expired" => "Abgelaufene löschen",
         "options.cache_clear_audio" => "Audio löschen",
         "options.cache_clear_all" => "Alles löschen",
+        "options.cache_clear_all_help" => "Löscht erneuerbare Caches und ausdrücklich abgebrochene Download-Übergaben. Unklare Übergaben und Originalsicherungen bleiben erhalten.",
         "options.appearance_window" => "Darstellung & Fenster",
         "options.notifications" => "Benachrichtigungen",
         "options.enable" => "Aktivieren",

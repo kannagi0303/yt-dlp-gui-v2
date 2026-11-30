@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use super::download_worker::{request_download_stop, wait_download_child};
+use crate::infrastructure::download_workspace::{DownloadWorkspace, DELIVERY_CANCELLED};
 
 use crate::app::media_probe::{
     MediaProbeInfo, ffprobe_companion_path_for_ffmpeg, probe_media_with_ffprobe,
@@ -392,7 +393,6 @@ pub(super) fn run_builtin_transcode_worker(
     tool_paths: ToolPaths,
     settings: TranscodeIntentSettings,
     input_path: String,
-    temp_root: PathBuf,
     item_id: QueueItemId,
     workflow_id: WorkflowRunId,
     tx: mpsc::Sender<PostProcessEvent>,
@@ -403,12 +403,12 @@ pub(super) fn run_builtin_transcode_worker(
         &tool_paths,
         &settings,
         &input_path,
-        &temp_root,
         item_id,
         workflow_id,
         tx.clone(),
         &child_handle,
         &cancel_requested,
+        None,
     );
 
     let _ = tx.send(PostProcessEvent::Finished(PostProcessResult {
@@ -422,12 +422,7 @@ pub(super) fn request_post_process_stop(
     child_handle: &Arc<Mutex<Option<Child>>>,
     cancel_requested: &Arc<AtomicBool>,
 ) {
-    cancel_requested.store(true, Ordering::Relaxed);
-    if let Ok(mut guard) = child_handle.lock() {
-        if let Some(child) = guard.as_mut() {
-            terminate_child_process_tree(child);
-        }
-    }
+    request_download_stop(child_handle, cancel_requested);
 }
 
 fn emit_post_process_tool_finished(
@@ -470,18 +465,24 @@ fn emit_post_process_recovery_step(
     });
 }
 
-fn run_output_conversion_attempt(
+pub(super) fn run_output_conversion_attempt(
     tool_paths: &ToolPaths,
     settings: &TranscodeIntentSettings,
     input_path: &str,
-    temp_root: &Path,
     item_id: QueueItemId,
     workflow_id: WorkflowRunId,
     tx: mpsc::Sender<PostProcessEvent>,
     child_handle: &Arc<Mutex<Option<Child>>>,
     cancel_requested: &Arc<AtomicBool>,
+    workspace: Option<&DownloadWorkspace>,
 ) -> Result<String, String> {
+    if cancel_requested.load(Ordering::Relaxed) {
+        return Err(POST_PROCESS_CANCELLED_MESSAGE.to_owned());
+    }
     let input_path = PathBuf::from(input_path);
+    if let Some(workspace) = workspace {
+        workspace.begin_post_process(&input_path)?;
+    }
     if !input_path.is_file() {
         return Err(format!(
             "Input media file was not found: {}",
@@ -490,7 +491,8 @@ fn run_output_conversion_attempt(
     }
 
     let ffmpeg = validate_ffmpeg_available(tool_paths)?;
-    let media_probe = probe_input_media(&ffmpeg, &input_path);
+    let cache_root = tool_paths.effective_cache_root();
+    let media_probe = probe_input_media(&ffmpeg, &input_path, &cache_root);
     let sidecar_subtitle = find_sidecar_subtitle(&input_path);
     let mut effective_settings = settings.clone();
     if settings.subtitle_policy == SubtitlePolicy::Burn
@@ -500,6 +502,9 @@ fn run_output_conversion_attempt(
         effective_settings.subtitle_policy = SubtitlePolicy::Preserve;
     }
     normalize_output_settings(&mut effective_settings, media_probe.as_ref());
+    if cancel_requested.load(Ordering::Relaxed) {
+        return Err(POST_PROCESS_CANCELLED_MESSAGE.to_owned());
+    }
 
     if !output_conversion_required(&effective_settings, &input_path) {
         let _ = tx.send(PostProcessEvent::Progress {
@@ -511,21 +516,22 @@ fn run_output_conversion_attempt(
     }
 
     let final_output = output_path_for(&input_path, effective_settings.container_policy);
-    let temp_output = transcode_temp_output_path(&final_output, temp_root, workflow_id);
-    if let Some(parent) = temp_output.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("Could not create post-process temp folder: {error}"))?;
-    }
-    let video_attempts = video_encoder_attempts(&ffmpeg, &effective_settings, &input_path);
+    let video_attempts =
+        video_encoder_attempts(&ffmpeg, &effective_settings, &input_path, &cache_root);
     if video_attempts.is_empty() {
         return Err("No usable FFmpeg video encoder was found for the selected output.".to_owned());
     }
 
     let mut failed_attempts = Vec::new();
     for encoder in video_attempts {
-        remove_existing_temp_output(&temp_output)?;
-        match run_ffmpeg_output_conversion(
+        if cancel_requested.load(Ordering::Relaxed) {
+            return Err(POST_PROCESS_CANCELLED_MESSAGE.to_owned());
+        }
+        let scratch_root = workspace.map_or(cache_root.as_path(), DownloadWorkspace::path);
+        let temp_output = reserve_transcode_temp_output(&final_output, scratch_root)?;
+        let conversion = run_ffmpeg_output_conversion(
             &ffmpeg,
+            &cache_root,
             &effective_settings,
             encoder,
             &input_path,
@@ -536,9 +542,40 @@ fn run_output_conversion_attempt(
             tx.clone(),
             child_handle,
             cancel_requested,
-        ) {
+        );
+        // If the OS wait failed without consuming the child, do not delete
+        // its output or launch another encoder over an unresolved process.
+        if child_handle.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+            return Err(format!("FFmpeg process exit was not confirmed; retained {}: {}",
+                temp_output.display(), conversion.err().unwrap_or_else(|| "Unknown process state".to_owned())));
+        }
+        match conversion {
             Ok(()) => {
-                replace_with_transcoded_output(&input_path, &temp_output, &final_output)?;
+                // The source is private in the managed workflow. Preserve it
+                // until the verified conversion is ready for safe replacement.
+                let replacement = if let Some(workspace) = workspace {
+                    if tool_paths.file_time_mode == crate::infrastructure::FileTimeMode::UseUploadDate {
+                        let modified = fs::metadata(&input_path).and_then(|m| m.modified()).map_err(|e| e.to_string())?;
+                        fs::OpenOptions::new().write(true).open(&temp_output)
+                            .and_then(|file| file.set_times(fs::FileTimes::new().set_modified(modified)))
+                            .map_err(|e| format!("Could not preserve media modification time: {e}"))?;
+                    }
+                    workspace.finish_post_process(&input_path, &temp_output, &final_output, cancel_requested)
+                } else {
+                    if cancel_requested.load(Ordering::Relaxed) {
+                        let _ = fs::remove_file(&temp_output);
+                        return Err(POST_PROCESS_CANCELLED_MESSAGE.to_owned());
+                    }
+                    replace_with_transcoded_output(&input_path, &temp_output, &final_output)
+                };
+                replacement.map_err(|error| {
+                        if error == DELIVERY_CANCELLED { return POST_PROCESS_CANCELLED_MESSAGE.to_owned(); }
+                        if temp_output.is_file() {
+                            format!("{error}; converted file remains at {}", temp_output.display())
+                        } else {
+                            error
+                        }
+                    })?;
                 let _ = tx.send(PostProcessEvent::Progress {
                     item_id,
                     workflow_id,
@@ -618,9 +655,9 @@ fn has_extension(path: &Path, expected: &str) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case(expected))
 }
 
-fn probe_input_media(ffmpeg: &Path, input_path: &Path) -> Option<MediaProbeInfo> {
+fn probe_input_media(ffmpeg: &Path, input_path: &Path, cache_root: &Path) -> Option<MediaProbeInfo> {
     let ffprobe = ffprobe_companion_path_for_ffmpeg(ffmpeg);
-    match probe_media_with_ffprobe(&ffprobe, input_path) {
+    match probe_media_with_ffprobe(&ffprobe, input_path, cache_root) {
         Ok(info) => Some(info),
         Err(error) => {
             eprintln!(
@@ -735,6 +772,7 @@ fn video_encoder_attempts(
     ffmpeg: &Path,
     settings: &TranscodeIntentSettings,
     input_path: &Path,
+    cache_root: &Path,
 ) -> Vec<VideoEncoderKind> {
     let all = match settings.video_codec_policy {
         VideoCodecPolicy::Auto if settings.subtitle_policy == SubtitlePolicy::Burn => {
@@ -762,7 +800,7 @@ fn video_encoder_attempts(
         ],
     };
 
-    filter_available_video_encoders(ffmpeg, all)
+    filter_available_video_encoders(ffmpeg, all, cache_root)
 }
 
 fn auto_burn_video_encoder_attempts(
@@ -798,8 +836,9 @@ fn auto_burn_video_encoder_attempts(
 fn filter_available_video_encoders(
     ffmpeg: &Path,
     encoders: Vec<VideoEncoderKind>,
+    cache_root: &Path,
 ) -> Vec<VideoEncoderKind> {
-    match available_ffmpeg_encoders(ffmpeg) {
+    match available_ffmpeg_encoders(ffmpeg, cache_root) {
         Some(available) => encoders
             .into_iter()
             .filter(|encoder| match encoder.ffmpeg_name() {
@@ -811,8 +850,10 @@ fn filter_available_video_encoders(
     }
 }
 
-fn available_ffmpeg_encoders(ffmpeg: &Path) -> Option<String> {
+fn available_ffmpeg_encoders(ffmpeg: &Path, cache_root: &Path) -> Option<String> {
     let mut command = Command::new(ffmpeg);
+    crate::infrastructure::runtime_paths::configure_external_tool_temp(&mut command, cache_root)
+        .ok()?;
     configure_background_command(&mut command);
     let output = {
         command
@@ -840,6 +881,7 @@ fn ffmpeg_encoder_is_available(encoders: &str, encoder_name: &str) -> bool {
 // raw technical text.
 fn run_ffmpeg_output_conversion(
     ffmpeg: &Path,
+    cache_root: &Path,
     settings: &TranscodeIntentSettings,
     encoder: VideoEncoderKind,
     input_path: &Path,
@@ -859,6 +901,7 @@ fn run_ffmpeg_output_conversion(
         temp_output,
         media_probe,
     );
+    crate::infrastructure::runtime_paths::configure_external_tool_temp(&mut command, cache_root)?;
 
     let command_line = output_conversion_command_line(
         ffmpeg,
@@ -879,7 +922,8 @@ fn run_ffmpeg_output_conversion(
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    if let Ok(mut guard) = child_handle.lock() {
+    {
+        let mut guard = child_handle.lock().unwrap_or_else(|error| error.into_inner());
         *guard = Some(child);
     }
 
@@ -890,14 +934,9 @@ fn run_ffmpeg_output_conversion(
         thread::spawn(move || read_ffmpeg_progress_stream(stderr, item_id, workflow_id, tx))
     });
 
-    let status = wait_post_process_child(child_handle, cancel_requested);
-
-    let _stdout_lines = stdout_handle
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
-    let stderr_lines = stderr_handle
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
+    let status = wait_download_child(child_handle, cancel_requested);
+    let stdout_result = join_ffmpeg_stream(stdout_handle, "stdout");
+    let stderr_result = join_ffmpeg_stream(stderr_handle, "stderr");
 
     if cancel_requested.load(Ordering::Relaxed) {
         emit_post_process_tool_finished(
@@ -913,8 +952,21 @@ fn run_ffmpeg_output_conversion(
         return Err(POST_PROCESS_CANCELLED_MESSAGE.to_owned());
     }
 
+    let stderr_lines = match (stdout_result, stderr_result) {
+        (Ok(_), Ok(stderr)) => stderr,
+        (Err(error), _) | (_, Err(error)) => {
+            emit_post_process_tool_finished(&tx, item_id, workflow_id, "ffmpeg", "convert", command_line, false, Some(error.clone()));
+            return Err(error);
+        }
+    };
     match status {
         Some(Ok(status)) if status.success() => {
+            let valid = fs::symlink_metadata(temp_output).is_ok_and(|m| m.is_file() && !crate::infrastructure::runtime_paths::cache_metadata_is_link(&m) && m.len() > 0);
+            if !valid {
+                let error = "FFmpeg exited successfully without a nonempty regular output file.".to_owned();
+                emit_post_process_tool_finished(&tx, item_id, workflow_id, "ffmpeg", "convert", command_line, false, Some(error.clone()));
+                return Err(error);
+            }
             emit_post_process_tool_finished(
                 &tx,
                 item_id,
@@ -1217,54 +1269,33 @@ fn container_extension(container: ContainerPolicy) -> Option<&'static str> {
     }
 }
 
-fn transcode_temp_output_path(
-    final_output: &Path,
-    temp_root: &Path,
-    workflow_id: WorkflowRunId,
-) -> PathBuf {
-    let stem = final_output
-        .file_stem()
-        .and_then(|value| value.to_str())
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or("post-process");
+/// Reserve a single output in the shared cache root. FFmpeg overwrites only
+/// this freshly created file, never a deterministic name from another run.
+fn reserve_transcode_temp_output(final_output: &Path, cache_root: &Path) -> Result<PathBuf, String> {
     let extension = final_output
         .extension()
         .and_then(|value| value.to_str())
         .filter(|value| !value.trim().is_empty())
         .unwrap_or("mkv");
-    temp_root.join(format!(
-        "{}.{}.post-process.tmp.{}",
-        sanitize_temp_file_stem(stem),
-        workflow_id,
-        extension
-    ))
-}
-
-fn sanitize_temp_file_stem(value: &str) -> String {
-    let cleaned = value
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') {
-                ch
-            } else {
-                '_'
+    fs::create_dir_all(cache_root)
+        .map_err(|error| format!("Could not create post-process temp folder: {error}"))?;
+    for _ in 0..8 {
+        let mut random = [0u8; 16];
+        getrandom::fill(&mut random)
+            .map_err(|error| format!("Could not generate post-process temporary name: {error}"))?;
+        let id = u128::from_le_bytes(random);
+        let path = cache_root.join(format!("v2-transcode-{id:032x}.tmp.{extension}"));
+        match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(_) => return Ok(path),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(format!(
+                    "Could not reserve post-process temp file {}: {error}", path.display()
+                ));
             }
-        })
-        .collect::<String>();
-    if cleaned.trim_matches(['.', '_', '-']).is_empty() {
-        "post-process".to_owned()
-    } else {
-        cleaned
+        }
     }
-}
-
-fn remove_existing_temp_output(temp_output: &Path) -> Result<(), String> {
-    if temp_output.exists() {
-        fs::remove_file(temp_output).map_err(|error| {
-            format!("Could not remove existing post-process temp file: {error}")
-        })?;
-    }
-    Ok(())
+    Err("Could not reserve a unique post-process temporary file.".to_owned())
 }
 
 fn replace_with_transcoded_output(
@@ -1332,7 +1363,7 @@ fn is_generic_ffmpeg_failure_tail(line: &str) -> bool {
 // i18n-exempt:
 // Preserve raw stdout/stderr lines from external tools. The UI may summarize a
 // failure in the selected language, but raw details must stay copy/search-safe.
-fn read_plain_process_stream(stream: impl std::io::Read, is_stderr: bool) -> Vec<String> {
+fn read_plain_process_stream(stream: impl std::io::Read, is_stderr: bool) -> std::io::Result<Vec<String>> {
     let mut lines = Vec::new();
     read_process_stream_lines(stream, |line| {
         if is_stderr {
@@ -1341,8 +1372,8 @@ fn read_plain_process_stream(stream: impl std::io::Read, is_stderr: bool) -> Vec
             println!("{line}");
         }
         lines.push(line.to_owned());
-    });
-    lines
+    })?;
+    Ok(lines)
 }
 
 // i18n-exempt:
@@ -1353,7 +1384,7 @@ fn read_ffmpeg_progress_stream(
     item_id: QueueItemId,
     workflow_id: WorkflowRunId,
     tx: mpsc::Sender<PostProcessEvent>,
-) -> Vec<String> {
+) -> std::io::Result<Vec<String>> {
     let mut duration_seconds = None;
     let mut lines = Vec::new();
     read_process_stream_lines(stream, |line| {
@@ -1373,11 +1404,17 @@ fn read_ffmpeg_progress_stream(
                 percent,
             });
         }
-    });
-    lines
+    })?;
+    Ok(lines)
 }
 
-fn read_process_stream_lines(stream: impl std::io::Read, mut on_line: impl FnMut(&str)) {
+fn join_ffmpeg_stream(handle: Option<thread::JoinHandle<std::io::Result<Vec<String>>>>, name: &str) -> Result<Vec<String>, String> {
+    handle.ok_or_else(|| format!("Missing FFmpeg {name} pipe."))?
+        .join().map_err(|_| format!("FFmpeg {name} reader panicked."))?
+        .map_err(|e| format!("Could not read FFmpeg {name} to EOF: {e}"))
+}
+
+fn read_process_stream_lines(stream: impl std::io::Read, mut on_line: impl FnMut(&str)) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream);
     let mut pending = Vec::new();
     let mut chunk = [0_u8; 4096];
@@ -1385,7 +1422,8 @@ fn read_process_stream_lines(stream: impl std::io::Read, mut on_line: impl FnMut
     loop {
         let bytes_read = match std::io::Read::read(&mut reader, &mut chunk) {
             Ok(size) => size,
-            Err(_) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
         };
         if bytes_read == 0 {
             break;
@@ -1401,6 +1439,7 @@ fn read_process_stream_lines(stream: impl std::io::Read, mut on_line: impl FnMut
     }
 
     process_pending_line(&mut pending, &mut on_line);
+    Ok(())
 }
 
 fn process_pending_line(pending: &mut Vec<u8>, on_line: &mut impl FnMut(&str)) {
@@ -1453,70 +1492,6 @@ fn parse_progress_timestamp_seconds(value: &str) -> Option<f32> {
     let minutes = parts[1].parse::<f32>().ok()?;
     let seconds = parts[2].parse::<f32>().ok()?;
     Some(hours * 3600.0 + minutes * 60.0 + seconds)
-}
-
-fn wait_post_process_child(
-    child_handle: &Arc<Mutex<Option<Child>>>,
-    cancel_requested: &Arc<AtomicBool>,
-) -> Option<std::io::Result<std::process::ExitStatus>> {
-    let mut stop_attempts = 0usize;
-
-    loop {
-        if cancel_requested.load(Ordering::Relaxed) {
-            if let Ok(mut guard) = child_handle.lock() {
-                if let Some(child) = guard.as_mut() {
-                    terminate_child_process_tree(child);
-                    stop_attempts += 1;
-                }
-            }
-        }
-
-        if let Ok(mut guard) = child_handle.lock() {
-            let Some(child) = guard.as_mut() else {
-                return None;
-            };
-            match child.try_wait() {
-                Ok(Some(status)) => {
-                    *guard = None;
-                    return Some(Ok(status));
-                }
-                Ok(None) => {}
-                Err(error) => {
-                    *guard = None;
-                    return Some(Err(error));
-                }
-            }
-        } else {
-            return None;
-        }
-
-        if stop_attempts > 40 {
-            if let Ok(mut guard) = child_handle.lock() {
-                if let Some(child) = guard.as_mut() {
-                    let _ = child.kill();
-                }
-            }
-        }
-
-        thread::sleep(Duration::from_millis(50));
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn terminate_child_process_tree(child: &mut Child) {
-    let mut command = std::process::Command::new("taskkill");
-    configure_background_command(&mut command);
-    let _ = command
-        .args(["/PID", &child.id().to_string(), "/T", "/F"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-    let _ = child.kill();
-}
-
-#[cfg(not(target_os = "windows"))]
-fn terminate_child_process_tree(child: &mut Child) {
-    let _ = child.kill();
 }
 
 // i18n-exempt:

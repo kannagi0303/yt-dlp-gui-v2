@@ -78,67 +78,44 @@ impl YoutubeLoginRescueSession {
     }
 
     pub fn close(&mut self) -> Result<(), String> {
-        let mut close_error = None;
-
-        if let Some(child) = self.child.as_mut() {
-            match child.try_wait() {
-                Ok(Some(_)) => {}
-                Ok(None) => {
-                    if let Some(ws_url) = self.cdp_websocket_url.as_deref() {
-                        let _ = cdp_call(ws_url, "Browser.close", None);
-                        for _ in 0..20 {
-                            match child.try_wait() {
-                                Ok(Some(_)) => break,
-                                Ok(None) => thread::sleep(Duration::from_millis(100)),
-                                Err(error) => {
-                                    close_error = Some(format!(
-                                        "Could not inspect login browser process: {error}"
-                                    ));
-                                    break;
-                                }
-                            }
-                        }
+        // `None` means close was already attempted. Drop must not remove a
+        // profile left behind when termination could not be confirmed.
+        let Some(mut child) = self.child.take() else {
+            return Ok(());
+        };
+        let termination = (|| -> Result<(), String> {
+            if child.try_wait().map_err(|error| format!("Could not inspect login browser process: {error}"))?.is_some() {
+                return Ok(());
+            }
+            if let Some(ws_url) = self.cdp_websocket_url.as_deref() {
+                let _ = cdp_call(ws_url, "Browser.close", None);
+                for _ in 0..20 {
+                    if child.try_wait().map_err(|error| format!("Could not inspect login browser process: {error}"))?.is_some() {
+                        return Ok(());
                     }
-
-                    match child.try_wait() {
-                        Ok(Some(_)) => {}
-                        Ok(None) => {
-                            if let Err(error) = child.kill() {
-                                close_error =
-                                    Some(format!("Could not close login browser: {error}"));
-                            } else {
-                                let _ = child.wait();
-                            }
-                        }
-                        Err(error) => {
-                            close_error =
-                                Some(format!("Could not inspect login browser process: {error}"));
-                        }
-                    }
-                }
-                Err(error) => {
-                    close_error = Some(format!("Could not inspect login browser process: {error}"));
+                    thread::sleep(Duration::from_millis(100));
                 }
             }
-        }
-        self.child = None;
-        self.process_guard = None;
-
-        if self.user_data_dir.exists() {
-            let _ = fs::remove_dir_all(&self.user_data_dir);
-        }
-
-        if let Some(error) = close_error {
-            Err(error)
-        } else {
+            // The browser may have exited between try_wait and kill.
+            if let Err(error) = child.kill() {
+                if child.try_wait().ok().flatten().is_none() {
+                    return Err(format!("Could not close login browser: {error}"));
+                }
+            }
+            child.wait().map_err(|error| format!("Could not confirm login browser exit: {error}"))?;
             Ok(())
-        }
+        })();
+        self.process_guard = None;
+        termination?;
+        remove_temp_profile_dir(&self.user_data_dir)
     }
 }
 
 impl Drop for YoutubeLoginRescueSession {
     fn drop(&mut self) {
-        let _ = self.close();
+        if let Err(error) = self.close() {
+            eprintln!("[cookie-rescue] {error}");
+        }
     }
 }
 
@@ -208,6 +185,8 @@ pub fn launch_youtube_login_rescue_session(
 
     let mut command = Command::new(&browser.exe_path);
     command
+        .env("TEMP", &profile_root_path)
+        .env("TMP", &profile_root_path)
         .arg(format!("--user-data-dir={}", user_data_dir.display()))
         .arg("--remote-debugging-address=127.0.0.1")
         .arg(format!("--remote-debugging-port={port}"))
@@ -220,7 +199,9 @@ pub fn launch_youtube_login_rescue_session(
         .stderr(Stdio::null());
 
     let child = command.spawn().map_err(|error| {
-        let _ = fs::remove_dir_all(&user_data_dir);
+        if let Err(cleanup_error) = remove_temp_profile_dir(&user_data_dir) {
+            eprintln!("[cookie-rescue] {cleanup_error}");
+        }
         format!("Could not launch {}: {error}", browser.display_name)
     })?;
     let process_id = child.id();
@@ -251,7 +232,9 @@ pub fn launch_youtube_login_rescue_session(
                 child: Some(child),
                 process_guard: Some(process_guard),
             };
-            let _ = session.close();
+            if let Err(cleanup_error) = session.close() {
+                eprintln!("[cookie-rescue] {cleanup_error}");
+            }
             Err(error)
         }
     }
@@ -316,7 +299,11 @@ fn run_youtube_login_rescue_cookie_export_inner(
     )?;
     drop(_cookie_store_lock);
     let exported_cookie_count = filtered.len();
-    let _ = session.close();
+    if let Err(error) = session.close() {
+        // Saved cookies are already committed; profile cleanup failure must
+        // not misreport the export as failed or trigger another export.
+        eprintln!("[cookie-rescue] {error}");
+    }
 
     let _ = tx.send(YoutubeLoginRescueEvent::CookieExported(
         YoutubeLoginRescueCookieExport {
@@ -1326,15 +1313,36 @@ fn find_free_local_port() -> Result<u16, String> {
 }
 
 fn create_temp_profile_dir(profile_root_path: &Path) -> Result<PathBuf, String> {
-    let pid = std::process::id();
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
-    let dir = profile_root_path.join(format!("session-{pid}-{nanos}"));
-    fs::create_dir_all(&dir)
-        .map_err(|error| format!("Could not create a temporary Cookie Rescue profile: {error}"))?;
-    Ok(dir)
+    fs::create_dir_all(profile_root_path)
+        .map_err(|error| format!("Could not create Cookie Rescue temporary root: {error}"))?;
+    if !super::runtime_paths::plain_cache_directory(profile_root_path) {
+        return Err("Cookie Rescue temporary root is not a plain directory.".to_owned());
+    }
+    // The browser requires its own profile directory, but the enclosing
+    // temp/cookie-rescue hierarchy is unnecessary. Claim each name exclusively.
+    for _ in 0..16 {
+        let mut bytes = [0u8; 16];
+        getrandom::fill(&mut bytes).map_err(|error| format!("Could not generate Cookie Rescue profile name: {error}"))?;
+        let id = u128::from_le_bytes(bytes);
+        let dir = profile_root_path.join(format!("v2-cookie-rescue-{id:032x}"));
+        match fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("Could not create a temporary Cookie Rescue profile: {error}")),
+        }
+    }
+    Err("Could not reserve a temporary Cookie Rescue profile.".to_owned())
+}
+
+fn remove_temp_profile_dir(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(format!("Could not inspect temporary Cookie Rescue profile: {error}")),
+        Ok(metadata) if metadata.is_dir() && !super::runtime_paths::cache_metadata_is_link(&metadata) => {},
+        Ok(_) => return Err("Refusing to remove a linked or non-directory Cookie Rescue profile.".to_owned()),
+    }
+    fs::remove_dir_all(path)
+        .map_err(|error| format!("Could not remove temporary Cookie Rescue profile {}: {error}", path.display()))
 }
 
 fn wait_for_cdp_version(version_url: &str) -> Result<(String, Option<String>), String> {

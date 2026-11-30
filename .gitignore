@@ -4,12 +4,14 @@
 
 # Private Codex workspace state and machine-first notes.
 /notes/
+/handoff.md
 /AGENTS.md
 /.agents/
 /.codex/
 
 # Local data / notice preparation tools; builds consume prepared inputs.
-/scripts/
+/scripts/*
+!/scripts/export-project-zip.ps1
 /assets/third-party/
 /resources/
 
@@ -17,6 +19,7 @@
 /docs/
 
 # Local runtime data.
+/.cache/
 /.codex-yt-dlp-temp/
 /cache/
 /data/

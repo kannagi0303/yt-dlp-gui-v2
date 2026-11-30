@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "Des fichiers existent déjà",
+        "delivery_conflict.body" => "Conservez les deux ensembles sous des noms différents ou annulez la livraison. Les fichiers existants ne seront pas écrasés.",
+        "delivery_conflict.keep_both" => "Conserver les deux",
+        "delivery_conflict.replace" => "Remplacer les fichiers existants",
+        "delivery_conflict.replace_body" => "Remplacez les fichiers listés, conservez les deux ensembles sous des noms différents ou annulez. Les originaux listés seront supprimés après la livraison réussie.",
         "gallery.range.method" => "Méthode de sélection",
         "gallery.range.time" => "Par période",
         "gallery.range.posts" => "Par nombre de publications",
@@ -335,10 +340,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "Le déploiement des dépendances y stocke yt-dlp, FFmpeg et Deno."
         }
-        "prepare.req.deployment_temp.title" => "Temporaire de déploiement",
-        "prepare.req.deployment_temp.description" => {
-            "L’extraction de FFmpeg et Deno utilise ce dossier temporaire."
-        }
+        "prepare.req.deployment_temp.title" => "État des mises à jour",
+        "prepare.req.deployment_temp.description" => "Conserve les mises à jour en attente et les informations sur les composants installés.",
         "prepare.req.download_cache.title" => "Cache de téléchargement",
         "prepare.req.download_cache.description" => {
             "Le mode cache de yt-dlp-gui y stocke le cache de yt-dlp."
@@ -469,12 +472,13 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache_location" => "Emplacement du cache",
         "options.cache_location.default" => "Par défaut",
         "options.cache_usage" => "Utilisation",
-        "options.cache_usage_detail" => "Total : {total} · Audio : {audio} · Expiré : {expired}",
+        "options.cache_usage_detail" => "Total : {total} · Audio : {audio} · Expiré : {expired} · Espaces de travail : {workspace}",
         "options.cache_cleanup" => "Nettoyage",
         "options.cache_refresh" => "Actualiser",
         "options.cache_clear_expired" => "Effacer les expirés",
         "options.cache_clear_audio" => "Effacer l’audio",
         "options.cache_clear_all" => "Tout effacer",
+        "options.cache_clear_all_help" => "Efface les caches régénérables et les téléchargements dont la livraison a été explicitement annulée. Conserve les livraisons incertaines et les sauvegardes originales.",
         "options.appearance_window" => "Apparence et fenêtre",
         "options.notifications" => "Notifications",
         "options.enable" => "Activer",

@@ -141,6 +141,11 @@ pub struct PreparedDownload {
     pub command_line: String,
 }
 
+pub(crate) struct MusicCacheCommands {
+    pub(crate) file: Command,
+    pub(crate) pipe: Option<Command>,
+}
+
 pub struct AnalyzeOutput {
     pub json: Value,
     pub command_line: String,
@@ -207,6 +212,7 @@ pub struct ToolPaths {
     pub download_sections: String,
     pub chapter_compatibility_mode: bool,
     pub file_time_mode: FileTimeMode,
+    pub(crate) managed_download_config: Option<super::yt_dlp_managed_config::ManagedDownloadConfig>,
 }
 
 impl Default for ToolPaths {
@@ -235,6 +241,7 @@ impl Default for ToolPaths {
             download_sections: String::new(),
             chapter_compatibility_mode: true,
             file_time_mode: FileTimeMode::None,
+            managed_download_config: None,
         }
     }
 }
@@ -268,7 +275,40 @@ fn apply_analysis_selection_args(
 }
 
 impl ToolPaths {
+    pub(crate) fn effective_cache_root(&self) -> PathBuf {
+        super::runtime_paths::effective_cache_root(self.cache_mode, &self.cache_dir)
+    }
+
+    /// Freeze the reviewed subset at task start; never silently drop unknown options.
+    pub(crate) fn snapshot_managed_download_config(&mut self) -> Result<(), String> {
+        self.managed_download_config = None;
+        let snapshot = self.load_reviewed_download_config()?;
+        self.managed_download_config = Some(snapshot);
+        Ok(())
+    }
+
+    fn load_reviewed_download_config(&self) -> Result<super::yt_dlp_managed_config::ManagedDownloadConfig, String> {
+        // Do not treat an explicitly selected but missing configuration as an
+        // empty one. The user must know which settings actually apply.
+        let explicit = !self.yt_dlp_config.trim().is_empty();
+        let path = if explicit {
+            Some(self.explicit_config_path().ok_or_else(||
+                "The selected yt-dlp configuration does not exist or is not a file. Choose a valid configuration or disable it.".to_owned())?)
+        } else {
+            self.portable_config_path()
+        };
+        super::yt_dlp_managed_config::ManagedDownloadConfig::load(path.as_deref(), explicit)
+            .map_err(|reason| format!("Cannot safely manage this yt-dlp configuration: {reason} Review the configuration or select a supported one."))
+    }
+
+    pub(crate) fn uses_managed_download_config(&self) -> bool {
+        self.managed_download_config.is_some()
+    }
+
     pub fn has_explicit_config(&self) -> bool {
+        if let Some(snapshot) = &self.managed_download_config {
+            return snapshot.explicit;
+        }
         !self.yt_dlp_config.trim().is_empty() && resolve_support_path(&self.yt_dlp_config).is_file()
     }
 
@@ -277,37 +317,62 @@ impl ToolPaths {
             .or_else(|| self.portable_config_path())
     }
 
+    /// Read-only inspection for cache cleanup, which must also protect a
+    /// reviewed config's own destination (not just the GUI's download_dir).
+    /// Unknown configuration intent is not evidence of an absent destination.
+    pub(crate) fn reviewed_config_output_destination(&self) -> Result<Option<PathBuf>, String> {
+        Ok(self.load_reviewed_download_config()?.output_destination(&super::runtime_paths::application_root()))
+    }
+
     pub fn effective_config_owns_output(&self) -> bool {
+        if let Some(snapshot) = &self.managed_download_config {
+            return snapshot.owns_output();
+        }
         self.effective_config_path()
             .as_deref()
             .is_some_and(config_contains_output_arg)
     }
 
     pub fn effective_config_owns_format(&self) -> bool {
+        if let Some(snapshot) = &self.managed_download_config {
+            return snapshot.has_any(&["--format"]);
+        }
         self.effective_config_path()
             .as_deref()
             .is_some_and(config_contains_format_arg)
     }
 
     pub fn effective_config_owns_limit_rate(&self) -> bool {
+        if let Some(snapshot) = &self.managed_download_config {
+            return snapshot.has_any(&["--limit-rate"]);
+        }
         self.effective_config_path()
             .as_deref()
             .is_some_and(config_contains_limit_rate_arg)
     }
 
     pub fn effective_config_owns_download_sections(&self) -> bool {
+        if self.uses_managed_download_config() {
+            return false;
+        }
         self.effective_config_path()
             .as_deref()
             .is_some_and(config_contains_download_sections_arg)
     }
 
     pub fn effective_config_owns_live_from_start(&self) -> bool {
+        if let Some(snapshot) = &self.managed_download_config {
+            return snapshot.has_any(&["--live-from-start", "--no-live-from-start"]);
+        }
         self.effective_config_path()
             .as_deref()
             .is_some_and(config_contains_live_from_start_arg)
     }
 
     pub fn effective_config_owns_mtime(&self) -> bool {
+        if let Some(snapshot) = &self.managed_download_config {
+            return snapshot.has_any(&["--mtime", "--no-mtime"]);
+        }
         self.effective_config_path()
             .as_deref()
             .is_some_and(config_contains_mtime_arg)
@@ -387,7 +452,7 @@ impl ToolPaths {
 
         let mut command = Command::new(&tool_path);
         configure_background_command(&mut command);
-        self.apply_common_yt_dlp_args(&mut command);
+        self.apply_common_yt_dlp_args(&mut command)?;
         self.apply_cookie_args(&mut command, use_cookies, Some(url))?;
         command
             .arg("--flat-playlist")
@@ -420,7 +485,7 @@ impl ToolPaths {
 
         let mut command = Command::new(&tool_path);
         configure_background_command(&mut command);
-        self.apply_common_yt_dlp_args(&mut command);
+        self.apply_common_yt_dlp_args(&mut command)?;
         self.apply_cookie_args(&mut command, use_cookies, Some(url))?;
         command
             .arg("--flat-playlist")
@@ -466,7 +531,7 @@ impl ToolPaths {
         let tool_path = self.validate_yt_dlp_available()?;
         let mut command = Command::new(&tool_path);
         configure_background_command(&mut command);
-        self.apply_common_yt_dlp_args(&mut command);
+        self.apply_common_yt_dlp_args(&mut command)?;
         self.apply_cookie_args(&mut command, use_cookies, Some(url))?;
         self.apply_youtube_extractor_args(&mut command);
         command
@@ -608,55 +673,59 @@ impl ToolPaths {
         )
     }
 
-    pub fn prepare_music_stream_cache_command(
+    pub(crate) fn prepare_music_stream_cache_command(
         &self,
         url: &str,
         output_path: &Path,
         format_selector: &str,
         use_cookies: bool,
-    ) -> Result<Command, String> {
+    ) -> Result<MusicCacheCommands, String> {
         let tool_path = self.validate_yt_dlp_available()?;
         if let Some(parent) = output_path.parent() {
             std::fs::create_dir_all(parent)
                 .map_err(|error| format!("Could not create music cache folder: {error}"))?;
         }
 
-        let mut command = Command::new(&tool_path);
-        configure_background_command(&mut command);
-        self.apply_common_yt_dlp_args(&mut command);
-        command
-            .arg("--no-playlist")
-            .arg("--no-simulate")
-            .arg("--no-part")
-            .arg("--force-overwrites")
-            .arg("--windows-filenames")
-            .arg("--newline")
-            .arg("--progress")
-            .arg("--output")
-            .arg(output_path);
-
         let selector = format_selector.trim();
-        if !self.effective_config_owns_format() {
-            command.arg("--format").arg(if selector.is_empty() {
-                MUSIC_STREAM_FORMAT_SELECTOR
-            } else {
-                selector
-            });
-        }
-
-        self.apply_cookie_args(&mut command, use_cookies, Some(url))?;
-        self.apply_youtube_extractor_args(&mut command);
-        command.arg(url);
-
-        let command_line = format_command_line(&tool_path, &command);
-        command
-            .env("PYTHONIOENCODING", "utf-8")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .stdin(Stdio::null());
-
-        eprintln!("[music-cache] command: {command_line}");
-        Ok(command)
+        let use_pipe = self.managed_download_config.is_none() && self.effective_config_path().is_none()
+            && !selector.is_empty()
+            && output_path.extension().and_then(|ext| ext.to_str())
+                .is_some_and(|ext| matches!(ext, "webm" | "opus" | "ogg" | "mp3" | "flac"));
+        let prepare = |pipe_audio| -> Result<Command, String> {
+            let mut command = Command::new(&tool_path);
+            configure_background_command(&mut command);
+            self.apply_common_yt_dlp_args(&mut command)?;
+            command
+                .arg("--no-playlist")
+                .arg("--no-simulate")
+                .arg("--no-part")
+                .arg("--force-overwrites")
+                .arg("--windows-filenames")
+                .arg("--newline")
+                .arg(if pipe_audio { "--no-progress" } else { "--progress" })
+                .arg("--output")
+                .arg(if pipe_audio { Path::new("-") } else { output_path });
+            if pipe_audio {
+                command.arg("--quiet");
+            }
+            if !self.effective_config_owns_format() {
+                command.arg("--format").arg(if selector.is_empty() {
+                    MUSIC_STREAM_FORMAT_SELECTOR
+                } else {
+                    selector
+                });
+            }
+            self.apply_cookie_args(&mut command, use_cookies, Some(url))?;
+            self.apply_youtube_extractor_args(&mut command);
+            command.arg(url)
+                .env("PYTHONIOENCODING", "utf-8")
+                .stdin(Stdio::null());
+            Ok(command)
+        };
+        Ok(MusicCacheCommands {
+            file: prepare(false)?,
+            pipe: use_pipe.then(|| prepare(true)).transpose()?,
+        })
     }
 
     pub fn prepare_music_audio_download_command(
@@ -669,16 +738,19 @@ impl ToolPaths {
         write_tags: bool,
         chapter_output_dir: Option<&Path>,
         use_cookies: bool,
+        workspace: Option<&Path>,
     ) -> Result<PreparedDownload, String> {
+        if workspace.is_none() || !self.uses_managed_download_config() {
+            return Err("Music download requires a managed workspace and reviewed configuration.".to_owned());
+        }
         let tool_path = self.validate_yt_dlp_available()?;
         fs::create_dir_all(output_dir)
             .map_err(|error| format!("Could not create music download folder: {error}"))?;
 
         let target_format = audio_format.and_then(normalized_extension);
-        let output_template = output_dir
-            .join("%(artist)s - %(title)s.%(ext)s")
-            .display()
-            .to_string();
+        let output_template = if workspace.is_some() {
+            "%(artist)s - %(title)s.%(ext)s".to_owned()
+        } else { output_dir.join("%(artist)s - %(title)s.%(ext)s").display().to_string() };
         let expected_output = target_format
             .as_ref()
             .map(|format| output_dir.join(format!("%(artist)s - %(title)s.{format}")))
@@ -691,11 +763,11 @@ impl ToolPaths {
 
         let mut command = Command::new(&tool_path);
         configure_background_command(&mut command);
-        self.apply_common_yt_dlp_args(&mut command);
+        self.apply_common_yt_dlp_args_for_workspace(&mut command, workspace)?;
         command
             .arg("--no-playlist")
             .arg("--continue")
-            .arg("--force-overwrites")
+            .arg(if workspace.is_some() { "--no-overwrites" } else { "--force-overwrites" })
             .arg("--windows-filenames")
             .arg("--progress")
             .arg("--newline")
@@ -733,7 +805,14 @@ impl ToolPaths {
                 .arg("jpg");
         }
 
-        apply_music_chapter_split_args(&mut command, chapter_output_dir);
+        // The private cwd is the only output root. Do not pass an absolute
+        // template containing environment-variable syntax from the cache path.
+        let chapter_template_dir = match (workspace, chapter_output_dir) {
+            (Some(root), Some(dir)) => Some(dir.strip_prefix(root)
+                .map_err(|_| "Chapter output is outside its music workspace.")?),
+            (_, dir) => dir,
+        };
+        apply_music_chapter_split_args(&mut command, chapter_template_dir);
 
         command
             .arg("--print")
@@ -774,22 +853,18 @@ impl ToolPaths {
     pub fn prepare_music_lyrics_cache_command(
         &self,
         url: &str,
-        lyrics_dir: &Path,
+        workspace: &Path,
         language_code: &str,
         use_cookies: bool,
     ) -> Result<Command, String> {
         let tool_path = self.validate_yt_dlp_available()?;
-        fs::create_dir_all(lyrics_dir)
-            .map_err(|error| format!("Could not create lyrics cache folder: {error}"))?;
-
-        let output_template = lyrics_dir.join("lyrics.%(ext)s").display().to_string();
         let mut command = Command::new(&tool_path);
         configure_background_command(&mut command);
-        self.apply_common_yt_dlp_args(&mut command);
+        self.apply_common_yt_dlp_args_for_workspace(&mut command, Some(workspace))?;
         command
             .arg("--no-playlist")
             .arg("--skip-download")
-            .arg("--force-overwrites")
+            .arg("--no-overwrites")
             .arg("--windows-filenames")
             .arg("--write-subs")
             .arg("--sub-langs")
@@ -799,7 +874,7 @@ impl ToolPaths {
             .arg("--convert-subs")
             .arg("lrc")
             .arg("--output")
-            .arg(output_template);
+            .arg("lyrics.%(ext)s");
 
         self.apply_cookie_args(&mut command, use_cookies, Some(url))?;
         self.apply_youtube_extractor_args(&mut command);
@@ -818,17 +893,137 @@ impl ToolPaths {
         Ok(command)
     }
 
-    pub fn prepare_download(&self, request: &DownloadRequest) -> Result<PreparedDownload, String> {
+    /// GUI subtitle export with a reviewed configuration snapshot.
+    /// The user-selected destination is never sent to yt-dlp.
+    pub(crate) fn prepare_subtitle_workspace_download(
+        &self,
+        request: &DownloadRequest,
+        workspace: &Path,
+    ) -> Result<PreparedDownload, String> {
+        if request.target_kind != DownloadTargetKind::Subtitle || !self.uses_managed_download_config() {
+            return Err("Managed subtitle export requires GUI-owned yt-dlp options.".to_owned());
+        }
         let tool_path = self.validate_yt_dlp_available()?;
+        let extension = normalized_extension(&request.subtitle_ext)
+            .filter(|ext| matches!(ext.as_str(), "srt" | "vtt" | "ass" | "ssa" | "lrc" | "ttml" | "dfxp" | "srv1" | "srv2" | "srv3" | "json3"))
+            .ok_or_else(|| "Invalid subtitle output extension.".to_owned())?;
+        let file_name = format!("subtitle.{extension}");
+        let plan = OutputPlan {
+            output_argument: format!("subtitle:{file_name}"),
+            final_output_path: workspace.join(file_name),
+            remux_extension: None,
+            extract_audio: false,
+            audio_format: None,
+        };
+        self.prepare_download_with_plan(&tool_path, request, plan, workspace)
+    }
 
-        let output_plan = build_output_plan(request)?;
+    /// Config-owned default output applies to ordinary desktop media only;
+    /// explicit Save As, subtitle, Native Host and Music retain their own
+    /// existing destination precedence. The Native Host uses its own staged
+    /// template and explicitly opts out of config-owned default output.
+    pub(crate) fn managed_desktop_media_destination(&self, request: &DownloadRequest) -> Result<PathBuf, String> {
+        if let Some(path) = request.output_path.as_deref() {
+            return Ok(Path::new(path).parent().filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new(".")).to_path_buf());
+        }
+        if let Some(destination) = self.managed_download_config.as_ref()
+            .and_then(|snapshot| snapshot.output_destination(&super::runtime_paths::application_root())) {
+            return Ok(destination);
+        }
+        resolve_output_dir(&request.output_dir)
+    }
 
-        let mut command = Command::new(&tool_path);
+    fn managed_config_output_template(&self, request: &DownloadRequest) -> Option<&str> {
+        if request.output_path.is_some() || request.target_kind == DownloadTargetKind::Subtitle { return None; }
+        self.managed_download_config.as_ref().and_then(|snapshot| snapshot.output_template())
+    }
+
+    /// Keep literal GUI names out of yt-dlp's path/template expansion. Use
+    /// a fixed workspace stem for named downloads, or the tool's sanitized
+    /// metadata title when the GUI has not supplied a name.
+    pub(crate) fn prepare_media_workspace_download(
+        &self, request: &DownloadRequest, workspace: &Path, honor_config_output: bool,
+    ) -> Result<PreparedDownload, String> {
+        if request.target_kind == DownloadTargetKind::Subtitle || !self.uses_managed_download_config() {
+            return Err("Managed media download requires GUI-owned yt-dlp options.".to_owned());
+        }
+        let tool_path = self.validate_yt_dlp_available()?;
+        let config_template = if honor_config_output { self.managed_config_output_template(request) } else { None };
+        let requested_name = if config_template.is_some() { None } else { managed_media_requested_name(request)? };
+        // The expected extension originates in extractor metadata. Never let
+        // it introduce another template or path component into the command.
+        let expected_extension = determine_expected_container(request);
+        if expected_extension.is_empty() || !expected_extension.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return Err("Invalid media container extension for managed download.".to_owned());
+        }
+        let mut staged = request.clone();
+        let mut plan = if request.output_path.is_some() {
+            let name = requested_name.ok_or("Media export has no valid file name.")?;
+            let (_, extension) = split_file_name_parts(name);
+            let staged_name = extension.map_or_else(|| "media".to_owned(), |ext| format!("media.{ext}"));
+            build_explicit_output_plan(&staged, &staged_name)?
+        } else {
+            if requested_name.is_some() { staged.file_name = "media".to_owned(); }
+            if config_template.is_some() { staged.file_name.clear(); }
+            build_directory_output_plan(&staged, Path::new(""))
+        };
+        if self.effective_config_owns_format() && request.target_kind != DownloadTargetKind::Audio {
+            // The custom selector can choose a different container from the
+            // GUI's analyzed format. Let yt-dlp report the real extension.
+            let stem = if requested_name.is_some() { "media" } else { "%(title)s" };
+            let stem = output_base_name_with_section_number(stem, request.download_section_args.len());
+            plan.output_argument = format!("{stem}.%(ext)s");
+        }
+        if let Some(template) = config_template {
+            let stem = template.strip_suffix(".%(ext)s").ok_or("Invalid reviewed output template.")?;
+            let stem = output_base_name_with_section_number(stem, request.download_section_args.len());
+            plan.output_argument = format!("{stem}.%(ext)s");
+            plan.final_output_path = PathBuf::from(&plan.output_argument);
+        }
+        plan.final_output_path = workspace.join(&plan.final_output_path);
+        self.prepare_download_with_plan(&tool_path, request, plan, workspace)
+    }
+
+    /// Rename the actual staged family as a unit. `media` is a literal
+    /// workspace-local prefix; a random workspace ID is the task identity.
+    /// The rest of each actual name is opaque (including compound suffixes).
+    pub(crate) fn media_workspace_artifact_name(
+        &self, request: &DownloadRequest, source: &Path,
+    ) -> Result<std::ffi::OsString, String> {
+        let source_name = source.file_name().and_then(|name| name.to_str())
+            .ok_or("Missing or invalid workspace artifact name.")?;
+        if self.managed_config_output_template(request).is_some() {
+            return Ok(source_name.into());
+        }
+        let Some(name) = managed_media_requested_name(request)? else {
+            return Ok(source_name.into());
+        };
+        let suffix = source_name.strip_prefix("media")
+            .filter(|suffix| suffix.starts_with('.') || suffix.starts_with(" - "))
+            .ok_or("Artifact does not belong to the staged media family.")?;
+        // Match the existing GUI naming rules without creating a directory
+        // or predicting the actual container/sidecar suffix.
+        let (stem, _) = if request.output_path.is_none() && request.target_kind == DownloadTargetKind::Normal {
+            split_normal_download_file_name_parts(name)
+        } else { split_file_name_parts(name) };
+        if stem.is_empty() { return Err("Missing destination stem.".to_owned()); }
+        Ok(format!("{stem}{suffix}").into())
+    }
+
+    fn prepare_download_with_plan(
+        &self,
+        tool_path: &Path,
+        request: &DownloadRequest,
+        output_plan: OutputPlan,
+        workspace: &Path,
+    ) -> Result<PreparedDownload, String> {
+        let mut command = Command::new(tool_path);
         configure_background_command(&mut command);
-        self.apply_common_yt_dlp_args(&mut command);
+        self.apply_common_yt_dlp_args_for_workspace(&mut command, Some(workspace))?;
         command
             .arg("--no-playlist")
-            .arg("--force-overwrites")
+            .arg(if request.target_kind != DownloadTargetKind::Subtitle { "--no-overwrites" } else { "--force-overwrites" })
             .arg("--windows-filenames")
             .arg("--progress")
             .arg("--newline")
@@ -843,9 +1038,7 @@ impl ToolPaths {
                 .arg(format!("after_move:{FINAL_OUTPUT_PATH_PREFIX}%(filepath)j"));
         }
 
-        if !self.effective_config_owns_output() || request.output_path.is_some() {
-            command.arg("--output").arg(&output_plan.output_argument);
-        }
+        command.arg("--output").arg(&output_plan.output_argument);
 
         if request.target_kind != DownloadTargetKind::Subtitle
             && !request.use_aria2
@@ -997,7 +1190,7 @@ impl ToolPaths {
 
         command.arg(&request.url);
 
-        let command_line = format_command_line(&tool_path, &command);
+        let command_line = format_command_line(tool_path, &command);
         command
             .env("PYTHONIOENCODING", "utf-8")
             .stdout(Stdio::piped())
@@ -1147,8 +1340,28 @@ impl ToolPaths {
         }
     }
 
-    fn apply_common_yt_dlp_args(&self, command: &mut Command) {
-        if let Some(config_path) = self.effective_config_path() {
+    fn apply_common_yt_dlp_args(&self, command: &mut Command) -> Result<(), String> {
+        self.apply_common_yt_dlp_args_for_workspace(command, None)
+    }
+
+    fn apply_common_yt_dlp_args_for_workspace(
+        &self,
+        command: &mut Command,
+        workspace: Option<&Path>,
+    ) -> Result<(), String> {
+        if let Some(path) = workspace {
+            // Relative output templates are resolved in this exclusive workspace.
+            // Keep all downloader/intermediate outputs together; internal cache
+            // and Deno/TEMP/TMP remain in the shared configured root.
+            let snapshot = self.managed_download_config.as_ref()
+                .ok_or("Managed yt-dlp download has no reviewed configuration snapshot.")?;
+            command.current_dir(path).arg("--ignore-config");
+            command.args(&snapshot.args);
+        } else if let Some(snapshot) = self.managed_download_config.as_ref() {
+            // Task-local format probing must not reload a mutable config or
+            // its nested configurations after admission.
+            command.arg("--ignore-config").args(&snapshot.args);
+        } else if let Some(config_path) = self.effective_config_path() {
             command.arg("--config-location").arg(config_path);
         } else {
             command.arg("--ignore-config");
@@ -1178,25 +1391,15 @@ impl ToolPaths {
                 .arg(format!("deno:{}", deno_path.display()));
         }
 
-        match self.cache_mode {
-            CacheLocationMode::YtDlpDefault => {}
-            CacheLocationMode::V2Cache => {
-                let cache_root = resolve_support_path(&self.cache_dir);
-                let yt_dlp_cache_dir = cache_root.join("yt-dlp");
-                let yt_dlp_temp_dir = cache_root.join("yt-dlp-temp");
-                command.arg("--cache-dir").arg(&yt_dlp_cache_dir);
-                command
-                    .arg("-P")
-                    .arg(format!("temp:{}", yt_dlp_temp_dir.display()));
-            }
-            CacheLocationMode::WindowsTemp => {
-                let temp_dir = std::env::temp_dir();
-                command.arg("--cache-dir").arg(&temp_dir);
-                command
-                    .arg("-P")
-                    .arg(format!("temp:{}", temp_dir.display()));
-            }
+        let cache_root = self.effective_cache_root();
+        super::runtime_paths::configure_external_tool_temp(command, &cache_root)?;
+        // yt-dlp --rm-cache-dir recursively deletes its cache root. Keep its
+        // own namespace separate from the shared v2 temporary files.
+        command.arg("--cache-dir").arg(cache_root.join("yt-dlp"));
+        if workspace.is_none() {
+            command.arg("-P").arg(format!("temp:{}", cache_root.join("yt-dlp-temp").display()));
         }
+        Ok(())
     }
 
     fn explicit_config_path(&self) -> Option<PathBuf> {
@@ -1229,7 +1432,8 @@ impl ToolPaths {
     ) -> Result<AnalyzeOutput, AnalyzeError> {
         let mut command = Command::new(tool_path);
         configure_background_command(&mut command);
-        self.apply_common_yt_dlp_args(&mut command);
+        self.apply_common_yt_dlp_args(&mut command)
+            .map_err(|error| AnalyzeError::new(error, None))?;
         command.arg("--dump-single-json").arg("--no-warnings");
 
         apply_analysis_selection_args(&mut command, playlist_item_limit, format_selector);
@@ -1924,20 +2128,17 @@ pub fn playlist_entry_url(entry: &Value) -> Option<String> {
         })
 }
 
-fn build_output_plan(request: &DownloadRequest) -> Result<OutputPlan, String> {
-    if let Some(output_path) = request
-        .output_path
-        .as_deref()
-        .map(str::trim)
-        .filter(|path| !path.is_empty())
-    {
-        return build_explicit_output_plan(request, output_path);
+fn managed_media_requested_name(request: &DownloadRequest) -> Result<Option<&str>, String> {
+    let name = if let Some(path) = request.output_path.as_deref() {
+        Path::new(path).file_name().and_then(|name| name.to_str())
+            .ok_or("Media export has no valid file name.")?
+    } else { request.file_name.trim() };
+    if name.is_empty() { return Ok(None); }
+    if Path::new(name).file_name().and_then(|v| v.to_str()) != Some(name)
+        || name.contains(['/', '\\', ':']) {
+        return Err("Managed download file name must not contain a path.".to_owned());
     }
-
-    let output_dir = resolve_output_dir(&request.output_dir)?;
-    fs::create_dir_all(&output_dir)
-        .map_err(|error| format!("Could not create download folder: {error}"))?;
-    Ok(build_directory_output_plan(request, &output_dir))
+    Ok(Some(name))
 }
 
 fn build_directory_output_plan(request: &DownloadRequest, output_dir: &Path) -> OutputPlan {
@@ -2141,9 +2342,11 @@ fn build_explicit_output_plan(
     }
 }
 
-fn output_base_name_with_section_number(base_name: &str, section_count: usize) -> String {
+pub(super) fn output_base_name_with_section_number(base_name: &str, section_count: usize) -> String {
     if section_count > 1 {
-        format!("{base_name} - %(section_number)02d")
+        // Arbitrary time ranges have no chapter number. yt-dlp increments
+        // autonumber per download, so those sections still get distinct names.
+        format!("{base_name} - %(section_number,autonumber)02d")
     } else {
         base_name.to_owned()
     }

@@ -3,7 +3,7 @@
 //! it does not modify dependency selection, ownership, or update targets.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
@@ -16,6 +16,7 @@ use crate::infrastructure::{DependencyTool, probe_dependency_tool_version};
 struct ProbeKey {
     tool: DependencyTool,
     selected_path: String,
+    cache_root: PathBuf,
     modified: Option<SystemTime>,
     length: Option<u64>,
 }
@@ -27,6 +28,7 @@ pub(super) fn selected_version(
     ctx: &Context,
     tool: DependencyTool,
     configured_path: &str,
+    cache_root: &Path,
 ) -> Option<String> {
     if configured_path.trim().is_empty() {
         return None;
@@ -46,6 +48,7 @@ pub(super) fn selected_version(
     let key = ProbeKey {
         tool,
         selected_path: resolved.display().to_string(),
+        cache_root: cache_root.to_path_buf(),
         modified: metadata.modified().ok(),
         length: Some(metadata.len()),
     };
@@ -64,7 +67,7 @@ pub(super) fn selected_version(
     let context = ctx.clone();
     let configured = key.selected_path.clone();
     std::thread::spawn(move || {
-        let version = probe_dependency_tool_version(tool, &configured);
+        let version = probe_dependency_tool_version(tool, &configured, &key.cache_root);
         if let Some(cache) = VERSIONS.get()
             && let Ok(mut cache) = cache.lock()
         {

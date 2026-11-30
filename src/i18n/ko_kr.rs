@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "파일이 이미 존재합니다",
+        "delivery_conflict.body" => "다른 이름으로 두 세트를 모두 저장하거나 저장을 취소하세요. 기존 파일은 덮어쓰지 않습니다.",
+        "delivery_conflict.keep_both" => "둘 다 저장",
+        "delivery_conflict.replace" => "기존 파일 덮어쓰기",
+        "delivery_conflict.replace_body" => "목록의 파일을 덮어쓰거나 다른 이름으로 둘 다 저장하거나 취소하세요. 저장이 완료되면 목록의 원본 파일이 삭제됩니다.",
         "gallery.range.method" => "범위 지정 방법",
         "gallery.range.time" => "기간별",
         "gallery.range.posts" => "게시물 수별",
@@ -313,10 +318,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "의존성 배포 시 yt-dlp, FFmpeg, Deno가 여기에 저장됩니다."
         }
-        "prepare.req.deployment_temp.title" => "배포 임시 폴더",
-        "prepare.req.deployment_temp.description" => {
-            "FFmpeg와 Deno 압축 해제에 이 임시 폴더를 사용합니다."
-        }
+        "prepare.req.deployment_temp.title" => "업데이트 상태",
+        "prepare.req.deployment_temp.description" => "설치 대기 중인 앱 업데이트와 설치된 구성 요소의 기록을 저장합니다.",
         "prepare.req.download_cache.title" => "다운로드 캐시",
         "prepare.req.download_cache.description" => {
             "yt-dlp-gui 캐시 모드는 yt-dlp 캐시를 여기에 저장합니다."
@@ -433,12 +436,13 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache_location" => "캐시 위치",
         "options.cache_location.default" => "기본값",
         "options.cache_usage" => "사용량",
-        "options.cache_usage_detail" => "전체: {total} · 오디오: {audio} · 만료됨: {expired}",
+        "options.cache_usage_detail" => "전체: {total} · 오디오: {audio} · 만료됨: {expired} · 작업 공간: {workspace}",
         "options.cache_cleanup" => "정리",
         "options.cache_refresh" => "새로 고침",
         "options.cache_clear_expired" => "만료 항목 지우기",
         "options.cache_clear_audio" => "오디오 지우기",
         "options.cache_clear_all" => "모두 지우기",
+        "options.cache_clear_all_help" => "재생성 가능한 캐시와 명시적으로 전달이 취소된 다운로드를 삭제합니다. 전달 결과가 불명확한 데이터와 원본 백업은 보존합니다.",
         "options.appearance_window" => "모양 및 창",
         "options.notifications" => "알림",
         "options.enable" => "사용",

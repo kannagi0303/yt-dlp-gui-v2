@@ -497,6 +497,13 @@ impl AppState {
         }
         let url = url.to_owned();
         thread::spawn(move || {
+            let _cache_access = match crate::infrastructure::app_instance_registry::lock_background_cache_access() {
+                Ok(access) => access,
+                Err(error) => {
+                    eprintln!("[music-stream] flat cover cache access skipped: {error}");
+                    return;
+                }
+            };
             if let Err(error) = download_music_cover_to_dir(&url, &dir) {
                 eprintln!("[music-stream] flat cover cache skipped: {error}");
             }

@@ -9,15 +9,24 @@ impl AppState {
         ]
     }
 
+    pub fn configured_cache_location_mode(&self) -> CacheLocationMode {
+        self.config.cache_location_mode.into_runtime()
+    }
+
     pub fn set_cache_location_mode(&mut self, mode: CacheLocationMode) {
-        self.tool_paths.cache_mode = mode;
+        // Cache consumers hold paths and open objects across frames/workers.
+        // Keep the active ToolPaths immutable with respect to cache location
+        // until the next launch; changing only some consumers is unsafe.
+        let previous = self.config.cache_location_mode;
         self.config.cache_location_mode = match mode {
             CacheLocationMode::YtDlpDefault => SerializableCacheLocationMode::YtDlpDefault,
             CacheLocationMode::V2Cache => SerializableCacheLocationMode::V2Cache,
             CacheLocationMode::WindowsTemp => SerializableCacheLocationMode::WindowsTemp,
         };
-        let _ = self.config.save();
-        self.refresh_prepare_report();
+        if let Err(error) = self.config.save() {
+            self.config.cache_location_mode = previous;
+            self.last_action = format!("Could not save cache location: {error}");
+        }
     }
 
     pub fn should_show_prepare_tab(&self) -> bool {
@@ -108,7 +117,7 @@ impl AppState {
                 && item.status == PrepareStatus::Failed
                 && (matches!(
                     item.id.as_str(),
-                    "app-root" | "config-file" | "manifest-temp"
+                    "app-root" | "config-file" | "manifest-temp" | "yt-dlp-cache"
                 ) || (needs_tools_dir && item.id == "tools-dir"))
         })?;
 
@@ -347,6 +356,7 @@ impl AppState {
         run_component_update_worker(
             ComponentUpdateAction::CheckAll,
             proxy_url,
+            self.tool_paths.effective_cache_root(),
             self.component_update_result_tx.clone(),
         );
     }
@@ -377,6 +387,7 @@ impl AppState {
         run_component_update_worker(
             ComponentUpdateAction::UpdateMany(targets),
             proxy_url,
+            self.tool_paths.effective_cache_root(),
             self.component_update_result_tx.clone(),
         );
     }
@@ -410,6 +421,7 @@ impl AppState {
         run_component_update_worker(
             ComponentUpdateAction::UpdateMany(ids),
             proxy_url,
+            self.tool_paths.effective_cache_root(),
             self.component_update_result_tx.clone(),
         );
     }
@@ -440,11 +452,18 @@ impl AppState {
         run_component_update_worker(
             ComponentUpdateAction::UpdateOne(id),
             proxy_url,
+            self.tool_paths.effective_cache_root(),
             self.component_update_result_tx.clone(),
         );
     }
 
     pub fn restart_to_apply_app_update(&mut self) -> Result<(), String> {
+        if self.has_active_work() || self.gallery_route_pending || self.audio_url_preflight_pending
+            || self.music.music_prefetch_control.is_some()
+            || self.music.music_chorus_preview_job.is_some()
+        {
+            return Err("Wait for active downloads, playback and other work before restarting to apply the update.".to_owned());
+        }
         launch_pending_app_update(true)
     }
 

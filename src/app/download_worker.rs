@@ -10,18 +10,34 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
+use super::post_process_worker::{PostProcessEvent, POST_PROCESS_CANCELLED_MESSAGE, run_output_conversion_attempt};
+use crate::infrastructure::TranscodeIntentSettings;
 use super::download_resilience::{
     DownloadAttemptContext, DownloadAttemptFailure, DownloadErrorKind, DownloadResiliencePolicy,
     RecoveryDecision,
 };
 use crate::domain::GalleryDownloadArtifact;
+use crate::infrastructure::download_workspace::{DownloadWorkspace, DeliveryConflictDecision, DELIVERY_CANCELLED};
 use crate::domain::{QueueItemId, WorkflowKind, WorkflowRunId};
 use crate::infrastructure::{
     DownloadRequest, DownloadTargetKind, FINAL_OUTPUT_PATH_PREFIX, FileTimeMode, PreparedDownload,
     ToolPaths, configure_background_command, humanize_yt_dlp_error, track_child_process,
 };
 
-pub(super) const DOWNLOAD_CANCELLED_MESSAGE: &str = "Download cancelled.";
+pub(super) const DOWNLOAD_CANCELLED_MESSAGE: &str = DELIVERY_CANCELLED;
+
+// Keep all actual primary events until delivery; the existing queue UI still
+// stores a representative path, not an inferred inventory.
+struct DownloadAttemptOutput {
+    representative: String,
+    primary_paths: Vec<PathBuf>,
+}
+
+impl DownloadAttemptOutput {
+    fn legacy(representative: String) -> Self {
+        Self { representative, primary_paths: Vec::new() }
+    }
+}
 
 pub(super) struct DownloadResult {
     pub item_id: QueueItemId,
@@ -29,12 +45,19 @@ pub(super) struct DownloadResult {
     pub workflow_kind: WorkflowKind,
     pub target_kind: DownloadTargetKind,
     pub result: Result<String, String>,
+    /// True only when the managed delivery has already committed its output.
+    pub delivery_committed: bool,
 }
 
 pub(super) enum DownloadEvent {
     Metadata {
         item_id: QueueItemId,
         json: Value,
+    },
+    GalleryArtifactPrepared {
+        item_id: QueueItemId,
+        workflow_id: WorkflowRunId,
+        count: usize,
     },
     GalleryArtifact {
         item_id: QueueItemId,
@@ -73,6 +96,15 @@ pub(super) enum DownloadEvent {
         percent: f32,
         detail: Option<DownloadProgressDetail>,
     },
+    DeliveryConflict {
+        item_id: QueueItemId,
+        workflow_id: WorkflowRunId,
+        paths: Vec<PathBuf>,
+        can_replace: bool,
+        response: mpsc::Sender<DeliveryConflictDecision>,
+    },
+    ManagedPostProcessStarted { item_id: QueueItemId, workflow_id: WorkflowRunId },
+    ManagedPostProcessStep(PostProcessEvent),
     Finished(DownloadResult),
 }
 
@@ -117,15 +149,43 @@ fn emit_download_tool_finished(
 }
 
 pub(super) fn run_download_worker(
-    tool_paths: ToolPaths,
+    mut tool_paths: ToolPaths,
     request: DownloadRequest,
     item_id: QueueItemId,
     workflow_id: WorkflowRunId,
     workflow_kind: WorkflowKind,
+    managed_post_process_settings: Option<TranscodeIntentSettings>,
     tx: mpsc::Sender<DownloadEvent>,
     child_handle: Arc<Mutex<Option<Child>>>,
     cancel_requested: Arc<AtomicBool>,
 ) {
+    let workspace_result = tool_paths.snapshot_managed_download_config().and_then(|()| {
+        if request.target_kind == DownloadTargetKind::Subtitle {
+            request.output_path.as_deref()
+                .ok_or_else(|| "Subtitle export has no destination.".to_owned())
+                .and_then(|destination| DownloadWorkspace::create_subtitle(
+                    &tool_paths.effective_cache_root(), Path::new(destination),
+                )).map(Some)
+        } else {
+            let destination_dir = tool_paths.managed_desktop_media_destination(&request);
+            destination_dir.and_then(|destination| DownloadWorkspace::create_media(
+                &tool_paths.effective_cache_root(), &destination,
+            )).map(Some)
+        }
+    });
+    let mut workspace = match workspace_result {
+        Ok(workspace) => workspace,
+        Err(error) => {
+            let _ = tx.send(DownloadEvent::Finished(DownloadResult {
+                item_id, workflow_id, workflow_kind,
+                target_kind: request.target_kind, result: Err(error), delivery_committed: false,
+            }));
+            return;
+        }
+    };
+    if let Some(workspace) = &workspace {
+        eprintln!("[download] Managed workspace: {}", workspace.path().display());
+    }
     let policy = DownloadResiliencePolicy::default();
     let mut context = DownloadAttemptContext::new();
     let mut current_request = request.clone();
@@ -134,6 +194,7 @@ pub(super) fn run_download_worker(
         let attempt = run_download_attempt(
             &tool_paths,
             &current_request,
+            workspace.as_ref(),
             item_id,
             workflow_id,
             tx.clone(),
@@ -159,7 +220,7 @@ pub(super) fn run_download_worker(
             &context,
             request_has_thumbnail(&current_request),
             failure.recovered_output_path.is_some(),
-            format_fallback_request(&current_request).is_some(),
+            !tool_paths.effective_config_owns_format() && format_fallback_request(&current_request).is_some(),
         );
 
         match decision {
@@ -218,7 +279,7 @@ pub(super) fn run_download_worker(
                     true,
                     true,
                 );
-                break Ok(output_path);
+                break Ok(DownloadAttemptOutput::legacy(output_path));
             }
             RecoveryDecision::LogOnly { action, detail } => {
                 emit_recovery_step(
@@ -235,15 +296,144 @@ pub(super) fn run_download_worker(
             }
             RecoveryDecision::DoNotRecover => break Err(failure.message),
         }
+        if let Some(previous) = workspace.as_ref().filter(|_| request.target_kind != DownloadTargetKind::Subtitle) {
+            if child_handle.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+                break Err("Cannot retry while previous download process exit is unconfirmed.".to_owned());
+            }
+            if cancel_requested.load(Ordering::Relaxed) {
+                break Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
+            }
+            match previous.fresh_media_attempt() {
+                Ok(next) => {
+                    eprintln!("[download] Previous attempt retained: {}", previous.path().display());
+                    workspace = Some(next);
+                }
+                Err(error) => break Err(error),
+            }
+        }
     };
 
+    let result = match (workspace.as_ref(), result) {
+        (Some(workspace), Ok(output)) => {
+            if cancel_requested.load(Ordering::Relaxed) {
+                eprintln!("[download] Cancelled; workspace retained: {}", workspace.path().display());
+                Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned())
+            } else {
+                let delivery = if request.target_kind == DownloadTargetKind::Subtitle {
+                    workspace.deliver_subtitle(Path::new(&output.representative), &cancel_requested, |paths, can_replace| {
+                        request_delivery_conflict_decision(item_id, workflow_id, &tx, &cancel_requested, paths, can_replace)
+                    })
+                } else {
+                    complete_managed_media(&tool_paths, &current_request, managed_post_process_settings.as_ref(),
+                        workspace, output.primary_paths, item_id, workflow_id, &tx, &child_handle, &cancel_requested)
+                };
+                if delivery.is_err() {
+                    eprintln!("[download] Delivery did not fully commit; workspace retained: {}", workspace.path().display());
+                }
+                delivery.map_err(|error| {
+                    if error == DOWNLOAD_CANCELLED_MESSAGE || error.contains("Workspace retained at") { error }
+                    else { format!("{error} Workspace retained at {}", workspace.path().display()) }
+                })
+            }
+        }
+        (Some(workspace), Err(error)) => {
+            eprintln!("[download] Workspace retained: {}", workspace.path().display());
+            if error == DOWNLOAD_CANCELLED_MESSAGE { Err(error) }
+            else { Err(format!("{error} Workspace retained at {}", workspace.path().display())) }
+        }
+        (None, result) => result.map(|output| output.representative),
+    };
+    let delivery_committed = workspace.is_some() && result.is_ok();
     let _ = tx.send(DownloadEvent::Finished(DownloadResult {
         item_id,
         workflow_id,
         workflow_kind,
         target_kind: request.target_kind,
         result,
+        delivery_committed,
     }));
+}
+
+/// Inspect actual files after successful yt-dlp exit and reader joins. All
+/// primary conversions are completed before any destination is published.
+fn complete_managed_media(
+    tool_paths: &ToolPaths, request: &DownloadRequest, settings: Option<&TranscodeIntentSettings>,
+    workspace: &DownloadWorkspace, mut primary_paths: Vec<PathBuf>,
+    item_id: QueueItemId, workflow_id: WorkflowRunId, tx: &mpsc::Sender<DownloadEvent>,
+    child_handle: &Arc<Mutex<Option<Child>>>, cancel: &Arc<AtomicBool>,
+) -> Result<String, String> {
+    let sections = request.download_section_args.len() > 1;
+    let mut actual = workspace.discover_media_artifacts(&primary_paths, sections)?;
+    workspace.record_media_inventory("media_ready", &primary_paths, &actual, None)?;
+    if let Some(settings) = settings {
+        let _ = tx.send(DownloadEvent::ManagedPostProcessStarted { item_id, workflow_id });
+        let total = primary_paths.len();
+        for index in 0..total {
+            let input = primary_paths[index].clone();
+            workspace.record_media_inventory("post_processing", &primary_paths, &actual, Some(&input))?;
+            let converted = run_managed_post_process(tool_paths, settings, workspace,
+                &input.display().to_string(), item_id, workflow_id, tx, child_handle, cancel, index, total)?;
+            primary_paths[index] = PathBuf::from(converted);
+            // A conversion may replace its input and change extension. It
+            // must not add/remove anything else, including other primaries.
+            let position = actual.iter().position(|path| path == &input)
+                .ok_or("Post-process input absent from artifact inventory.")?;
+            actual[position] = primary_paths[index].clone();
+            let observed = workspace.discover_media_artifacts(&primary_paths, sections)?;
+            actual.sort();
+            if actual != observed {
+                return Err("Post-processing changed unexpected workspace files; delivery stopped.".to_owned());
+            }
+            workspace.record_media_inventory("post_processed", &primary_paths, &actual, None)?;
+        }
+    }
+    // Build targets from the names that actually exist, preserving compound
+    // suffixes (language, chapter, section, etc.), not requested extensions.
+    workspace.deliver_media_artifacts_with_conflict_decision(&primary_paths, &actual, sections, cancel, |source| {
+        tool_paths.media_workspace_artifact_name(request, source)
+    }, |paths, can_replace| request_delivery_conflict_decision(item_id, workflow_id, tx, cancel, paths, can_replace))
+}
+
+/// The GUI owns the response sender. Closing the app, cancelling the workflow
+/// or dropping a stale event disconnects the channel; no timed worker polling.
+fn request_delivery_conflict_decision(
+    item_id: QueueItemId, workflow_id: WorkflowRunId, tx: &mpsc::Sender<DownloadEvent>,
+    cancel: &AtomicBool, paths: &[PathBuf], can_replace: bool,
+) -> Result<DeliveryConflictDecision, String> {
+    if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
+    let (response, decision) = mpsc::channel();
+    tx.send(DownloadEvent::DeliveryConflict { item_id, workflow_id, paths: paths.to_vec(), can_replace, response })
+        .map_err(|_| DELIVERY_CANCELLED.to_owned())?;
+    match decision.recv() {
+        Ok(decision) if !cancel.load(Ordering::Relaxed) && decision != DeliveryConflictDecision::Cancel => Ok(decision),
+        _ => Err(DELIVERY_CANCELLED.to_owned()),
+    }
+}
+
+/// Bridge only nonterminal FFmpeg events to the download channel. Joining
+/// the bridge before final delivery ensures no progress/log event can arrive
+/// after the terminal download event, even when the GUI polls slowly.
+fn run_managed_post_process(
+    tool_paths: &ToolPaths, settings: &TranscodeIntentSettings, workspace: &DownloadWorkspace,
+    source: &str, item_id: QueueItemId, workflow_id: WorkflowRunId,
+    tx: &mpsc::Sender<DownloadEvent>, child_handle: &Arc<Mutex<Option<Child>>>,
+    cancel: &Arc<AtomicBool>, index: usize, total: usize,
+) -> Result<String, String> {
+    let (step_tx, step_rx) = mpsc::channel::<PostProcessEvent>();
+    let result_tx = tx.clone();
+    let bridge = thread::spawn(move || {
+        for mut event in step_rx {
+            if matches!(&event, PostProcessEvent::Finished(_)) { continue; }
+            if let PostProcessEvent::Progress { percent, .. } = &mut event {
+                *percent = (index as f32 * 100.0 + (*percent).clamp(0.0, 100.0)) / total as f32;
+            }
+            let _ = result_tx.send(DownloadEvent::ManagedPostProcessStep(event));
+        }
+    });
+    let result = run_output_conversion_attempt(tool_paths, settings, source, item_id, workflow_id,
+        step_tx, child_handle, cancel, Some(workspace));
+    bridge.join().map_err(|_| "Post-process event bridge panicked.".to_owned())?;
+    result.map_err(|error| if error == POST_PROCESS_CANCELLED_MESSAGE { DELIVERY_CANCELLED.to_owned() } else { error })
 }
 
 fn emit_recovery_step(
@@ -372,15 +562,22 @@ fn first_error_line(error: &str) -> String {
 fn run_download_attempt(
     tool_paths: &ToolPaths,
     request: &DownloadRequest,
+    workspace: Option<&DownloadWorkspace>,
     item_id: QueueItemId,
     workflow_id: WorkflowRunId,
     tx: mpsc::Sender<DownloadEvent>,
     child_handle: &Arc<Mutex<Option<Child>>>,
     cancel_requested: &Arc<AtomicBool>,
-) -> Result<String, DownloadAttemptFailure> {
-    let prepared = tool_paths
-        .prepare_download(request)
-        .map_err(DownloadAttemptFailure::from_tool_setup_error)?;
+) -> Result<DownloadAttemptOutput, DownloadAttemptFailure> {
+    if cancel_requested.load(Ordering::Relaxed) {
+        return Err(DownloadAttemptFailure::new(DownloadErrorKind::Cancelled, DOWNLOAD_CANCELLED_MESSAGE));
+    }
+    let prepared = match workspace {
+        Some(workspace) if request.target_kind == DownloadTargetKind::Subtitle =>
+            tool_paths.prepare_subtitle_workspace_download(request, workspace.path()),
+        Some(workspace) => tool_paths.prepare_media_workspace_download(request, workspace.path(), true),
+        None => Err("Download requires a managed workspace.".to_owned()),
+    }.map_err(DownloadAttemptFailure::from_tool_setup_error)?;
 
     println!("[yt-dlp] output: {}", prepared.output_path.display());
     println!("[yt-dlp] command: {}", prepared.command_line);
@@ -402,7 +599,8 @@ fn run_download_attempt(
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    if let Ok(mut guard) = child_handle.lock() {
+    {
+        let mut guard = child_handle.lock().unwrap_or_else(|error| error.into_inner());
         *guard = Some(child);
     }
     let progress_context = DownloadProgressContext::new(request);
@@ -427,12 +625,10 @@ fn run_download_attempt(
 
     let status = wait_download_child(child_handle, cancel_requested);
 
-    let stdout_lines = stdout_handle
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
-    let stderr_lines = stderr_handle
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
+    // Both reader threads must finish at EOF. A read error or panic is not
+    // equivalent to a complete output stream, even when the child exits 0.
+    let stdout_result = join_download_stream(stdout_handle, "stdout");
+    let stderr_result = join_download_stream(stderr_handle, "stderr");
 
     if cancel_requested.load(Ordering::Relaxed) {
         emit_download_tool_finished(
@@ -450,9 +646,23 @@ fn run_download_attempt(
         ));
     }
 
+    let (stdout_lines, stderr_lines) = match (stdout_result, stderr_result) {
+        (Ok(stdout), Ok(stderr)) => (stdout, stderr),
+        (Err(error), _) | (_, Err(error)) => {
+            emit_download_tool_finished(&tx, item_id, workflow_id, request.target_kind,
+                command_line, false, Some(error.clone()));
+            return Err(DownloadAttemptFailure::new(DownloadErrorKind::Unknown, error));
+        }
+    };
+
     match status {
         Some(Ok(status)) if status.success() => {
-            let result = finalize_download_output(tool_paths, request, &output_path, &stdout_lines);
+            let result = match workspace {
+                Some(workspace) if request.target_kind != DownloadTargetKind::Subtitle =>
+                    finalize_managed_media(tool_paths, request, workspace, &stdout_lines, &stderr_lines),
+                _ => finalize_download_output(tool_paths, request, &output_path, &stdout_lines)
+                    .map(DownloadAttemptOutput::legacy),
+            };
             let success = result.is_ok();
             emit_download_tool_finished(
                 &tx,
@@ -464,6 +674,9 @@ fn run_download_attempt(
                 result.as_ref().err().cloned(),
             );
             result.map_err(|error| {
+                if workspace.is_some() {
+                    return DownloadAttemptFailure::new(DownloadErrorKind::Unknown, error);
+                }
                 let failure = DownloadAttemptFailure::from_attempt_output(
                     &stdout_lines,
                     &stderr_lines,
@@ -498,6 +711,9 @@ fn run_download_attempt(
             );
             let failure =
                 DownloadAttemptFailure::from_attempt_output(&stdout_lines, &stderr_lines, message);
+            if workspace.is_some() {
+                return Err(failure);
+            }
             Err(attach_recovered_output_path(
                 tool_paths,
                 request,
@@ -568,10 +784,18 @@ pub(super) fn request_download_stop(
     cancel_requested: &Arc<AtomicBool>,
 ) {
     cancel_requested.store(true, Ordering::Relaxed);
-    if let Ok(mut guard) = child_handle.lock() {
-        if let Some(child) = guard.as_mut() {
-            terminate_child_process_tree(child);
-        }
+    let mut guard = child_handle.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some(child) = guard.as_mut() {
+        stop_live_download_child(child);
+    }
+}
+
+fn stop_live_download_child(child: &mut Child) {
+    // Do not use taskkill on a PID already observed to have exited.
+    match child.try_wait() {
+        Ok(None) => terminate_child_process_tree(child),
+        Ok(Some(_)) => {},
+        Err(error) => eprintln!("[download] Could not inspect child before cancellation: {error}"),
     }
 }
 
@@ -579,45 +803,49 @@ pub(super) fn wait_download_child(
     child_handle: &Arc<Mutex<Option<Child>>>,
     cancel_requested: &Arc<AtomicBool>,
 ) -> Option<std::io::Result<std::process::ExitStatus>> {
-    let mut stop_attempts = 0usize;
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::{AsHandle, AsRawHandle};
+        use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+        use windows_sys::Win32::System::Threading::WaitForSingleObject;
+        // Own a duplicate so no mutex is held during the actual process
+        // wait; the UI stop worker can still lock and terminate the child.
+        let handle = {
+            let mut guard = child_handle.lock().unwrap_or_else(|error| error.into_inner());
+            let child = guard.as_mut()?;
+            // Stop might have been requested before the child was published.
+            if cancel_requested.load(Ordering::Relaxed) { stop_live_download_child(child); }
+            child.as_handle().try_clone_to_owned()
+        };
+        match handle {
+            Ok(handle) => {
+                // INFINITE: the kernel signals the process handle on exit.
+                // No elapsed-time assumption, no periodic completion probe.
+                if unsafe { WaitForSingleObject(handle.as_raw_handle() as _, u32::MAX) } == WAIT_OBJECT_0 {
+                    let mut guard = child_handle.lock().unwrap_or_else(|error| error.into_inner());
+                    let mut child = guard.take()?;
+                    return Some(child.wait());
+                }
+                eprintln!("[download] Process signal wait failed: {}", std::io::Error::last_os_error());
+            }
+            Err(error) => eprintln!("[download] Could not duplicate process handle: {error}"),
+        }
+    }
 
+    // Non-Windows (and exceptional Windows API failure) fallback. Poll
+    // actual exit status only, never treat elapsed time as completion.
     loop {
-        if cancel_requested.load(Ordering::Relaxed) {
-            if let Ok(mut guard) = child_handle.lock() {
-                if let Some(child) = guard.as_mut() {
-                    terminate_child_process_tree(child);
-                    stop_attempts += 1;
-                }
-            }
-        }
-
-        if let Ok(mut guard) = child_handle.lock() {
-            let Some(child) = guard.as_mut() else {
-                return None;
-            };
+        {
+            let mut guard = child_handle.lock().unwrap_or_else(|error| error.into_inner());
+            let child = guard.as_mut()?;
             match child.try_wait() {
-                Ok(Some(status)) => {
-                    *guard = None;
-                    return Some(Ok(status));
+                Ok(Some(status)) => { *guard = None; return Some(Ok(status)); }
+                Ok(None) => {
+                    if cancel_requested.load(Ordering::Relaxed) { stop_live_download_child(child); }
                 }
-                Ok(None) => {}
-                Err(error) => {
-                    *guard = None;
-                    return Some(Err(error));
-                }
-            }
-        } else {
-            return None;
-        }
-
-        if stop_attempts > 40 {
-            if let Ok(mut guard) = child_handle.lock() {
-                if let Some(child) = guard.as_mut() {
-                    let _ = child.kill();
-                }
+                Err(error) => return Some(Err(error)),
             }
         }
-
         thread::sleep(Duration::from_millis(50));
     }
 }
@@ -637,6 +865,23 @@ fn terminate_child_process_tree(child: &mut Child) {
 #[cfg(not(target_os = "windows"))]
 fn terminate_child_process_tree(child: &mut Child) {
     let _ = child.kill();
+}
+
+/// Actual after_move events identify the primary media; sidecars are
+/// discovered from the isolated directory, only after successful exit/EOF.
+fn finalize_managed_media(
+    tool_paths: &ToolPaths,
+    request: &DownloadRequest,
+    workspace: &DownloadWorkspace,
+    stdout_lines: &[String],
+    stderr_lines: &[String],
+) -> Result<DownloadAttemptOutput, String> {
+    let paths = workspace.confirm_yt_dlp_media_outputs(stdout_lines, stderr_lines)?;
+    let representative = paths.last().ok_or("No confirmed media output event.")?.display().to_string();
+    for source in &paths {
+        apply_file_time_mode(tool_paths, request, source, stdout_lines);
+    }
+    Ok(DownloadAttemptOutput { representative, primary_paths: paths })
 }
 
 fn finalize_download_output(
@@ -1122,7 +1367,7 @@ fn read_download_stream(
     tx: mpsc::Sender<DownloadEvent>,
     context: DownloadProgressContext,
     current_slot: Arc<Mutex<DownloadProgressSlot>>,
-) -> Vec<String> {
+) -> std::io::Result<Vec<String>> {
     let mut reader = BufReader::new(stream);
     let mut progress_state = DownloadProgressEmitState::default();
     let mut lines = Vec::new();
@@ -1132,7 +1377,8 @@ fn read_download_stream(
     loop {
         let bytes_read = match std::io::Read::read(&mut reader, &mut chunk) {
             Ok(size) => size,
-            Err(_) => break,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
         };
         if bytes_read == 0 {
             break;
@@ -1172,7 +1418,16 @@ fn read_download_stream(
         );
     }
 
-    lines
+    Ok(lines)
+}
+
+fn join_download_stream(
+    handle: Option<thread::JoinHandle<std::io::Result<Vec<String>>>>,
+    name: &str,
+) -> Result<Vec<String>, String> {
+    let handle = handle.ok_or_else(|| format!("Missing yt-dlp {name} pipe."))?;
+    handle.join().map_err(|_| format!("yt-dlp {name} reader panicked."))?
+        .map_err(|error| format!("Could not read yt-dlp {name} to EOF: {error}"))
 }
 
 fn request_has_thumbnail(request: &DownloadRequest) -> bool {

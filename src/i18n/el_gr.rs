@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "Τα αρχεία υπάρχουν ήδη",
+        "delivery_conflict.body" => "Διατηρήστε και τα δύο σύνολα με διαφορετικά ονόματα ή ακυρώστε την αποθήκευση. Τα υπάρχοντα αρχεία δεν θα αντικατασταθούν.",
+        "delivery_conflict.keep_both" => "Διατήρηση και των δύο",
+        "delivery_conflict.replace" => "Αντικατάσταση υπαρχόντων αρχείων",
+        "delivery_conflict.replace_body" => "Αντικαταστήστε τα αρχεία της λίστας, διατηρήστε και τα δύο σύνολα με διαφορετικά ονόματα ή ακυρώστε. Τα αρχικά αρχεία της λίστας θα αφαιρεθούν μετά την επιτυχή αποθήκευση.",
         "gallery.range.method" => "Μέθοδος επιλογής εύρους",
         "gallery.range.time" => "Κατά χρόνο",
         "gallery.range.posts" => "Κατά πλήθος αναρτήσεων",
@@ -327,10 +332,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "Η εγκατάσταση εξαρτήσεων αποθηκεύει εδώ τα yt-dlp, FFmpeg και Deno."
         }
-        "prepare.req.deployment_temp.title" => "Προσωρινός φάκελος εγκατάστασης",
-        "prepare.req.deployment_temp.description" => {
-            "Η εξαγωγή των FFmpeg και Deno χρησιμοποιεί αυτόν τον προσωρινό φάκελο."
-        }
+        "prepare.req.deployment_temp.title" => "Κατάσταση ενημερώσεων",
+        "prepare.req.deployment_temp.description" => "Αποθηκεύει εκκρεμείς ενημερώσεις και στοιχεία εγκατεστημένων στοιχείων.",
         "prepare.req.download_cache.title" => "Κρυφή μνήμη λήψεων",
         "prepare.req.download_cache.description" => {
             "Η λειτουργία cache του yt-dlp-gui αποθηκεύει εδώ την cache του yt-dlp."
@@ -459,12 +462,13 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache_location" => "Θέση cache",
         "options.cache_location.default" => "Προεπιλογή",
         "options.cache_usage" => "Χρήση",
-        "options.cache_usage_detail" => "Σύνολο: {total} · Ήχος: {audio} · Ληγμένα: {expired}",
+        "options.cache_usage_detail" => "Σύνολο: {total} · Ήχος: {audio} · Ληγμένα: {expired} · Χώροι εργασίας: {workspace}",
         "options.cache_cleanup" => "Εκκαθάριση",
         "options.cache_refresh" => "Ανανέωση",
         "options.cache_clear_expired" => "Εκκαθάριση ληγμένων",
         "options.cache_clear_audio" => "Εκκαθάριση ήχου",
         "options.cache_clear_all" => "Εκκαθάριση όλων",
+        "options.cache_clear_all_help" => "Διαγράφει αναδημιουργήσιμες κρυφές μνήμες και λήψεις των οποίων η παράδοση ακυρώθηκε ρητά. Διατηρεί αβέβαιες παραδόσεις και αντίγραφα των αρχικών αρχείων.",
         "options.appearance_window" => "Εμφάνιση & παράθυρο",
         "options.notifications" => "Ειδοποιήσεις",
         "options.enable" => "Ενεργοποίηση",

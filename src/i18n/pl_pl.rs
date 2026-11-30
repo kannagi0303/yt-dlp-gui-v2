@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "Pliki już istnieją",
+        "delivery_conflict.body" => "Zachowaj oba zestawy pod różnymi nazwami lub anuluj zapis. Istniejące pliki nie zostaną nadpisane.",
+        "delivery_conflict.keep_both" => "Zachowaj oba",
+        "delivery_conflict.replace" => "Zastąp istniejące pliki",
+        "delivery_conflict.replace_body" => "Zastąp wymienione pliki, zachowaj oba zestawy pod różnymi nazwami lub anuluj. Po udanym zapisie wymienione oryginały zostaną usunięte.",
         "gallery.range.method" => "Sposób wyboru zakresu",
         "gallery.range.time" => "Według czasu",
         "gallery.range.posts" => "Według liczby wpisów",
@@ -321,10 +326,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "Wdrażanie zależności zapisuje tutaj yt-dlp, FFmpeg i Deno."
         }
-        "prepare.req.deployment_temp.title" => "Tymczasowy folder wdrażania",
-        "prepare.req.deployment_temp.description" => {
-            "Rozpakowywanie FFmpeg i Deno używa tego folderu tymczasowego."
-        }
+        "prepare.req.deployment_temp.title" => "Stan aktualizacji",
+        "prepare.req.deployment_temp.description" => "Przechowuje oczekujące aktualizacje aplikacji i dane zainstalowanych komponentów.",
         "prepare.req.download_cache.title" => "Pamięć podręczna pobierania",
         "prepare.req.download_cache.description" => {
             "Tryb pamięci podręcznej yt-dlp-gui zapisuje tutaj cache yt-dlp."
@@ -445,12 +448,13 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache_location" => "Lokalizacja pamięci podręcznej",
         "options.cache_location.default" => "Domyślne",
         "options.cache_usage" => "Użycie",
-        "options.cache_usage_detail" => "Razem: {total} · Audio: {audio} · Wygasłe: {expired}",
+        "options.cache_usage_detail" => "Razem: {total} · Audio: {audio} · Wygasłe: {expired} · Obszary robocze: {workspace}",
         "options.cache_cleanup" => "Czyszczenie",
         "options.cache_refresh" => "Odśwież",
         "options.cache_clear_expired" => "Wyczyść wygasłe",
         "options.cache_clear_audio" => "Wyczyść audio",
         "options.cache_clear_all" => "Wyczyść wszystko",
+        "options.cache_clear_all_help" => "Usuwa odtwarzalne pamięci podręczne i pobrania, których przekazanie jawnie anulowano. Zachowuje niepewne wyniki i kopie oryginałów.",
         "options.appearance_window" => "Wygląd i okno",
         "options.notifications" => "Powiadomienia",
         "options.enable" => "Włącz",

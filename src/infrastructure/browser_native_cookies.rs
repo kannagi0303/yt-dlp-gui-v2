@@ -1,97 +1,65 @@
 use serde_json::Value;
 use std::{
-    fs::{self, OpenOptions},
-    io::Write,
-    path::PathBuf,
+    fs,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use super::cookie_site_scope::{domain_is_in_site, site_domain_for_url};
 
-pub(super) struct NativeCookies {
-    path: PathBuf,
-    cookie_count: usize,
-}
-
-impl NativeCookies {
-    pub(super) fn from_request(request: &Value) -> Result<Option<Self>, String> {
-        let Some(cookies) = request.get("browserCookies").and_then(Value::as_array) else {
-            return Ok(None);
+/// The persistence path consumes this snapshot immediately. It does not need
+/// an intermediate on-disk Cookie file or a cleanup guard.
+pub(super) fn serialize_browser_cookie_snapshot(request: &Value) -> Result<Option<String>, String> {
+    let Some(cookies) = request.get("browserCookies").and_then(Value::as_array) else {
+        return Ok(None);
+    };
+    if cookies.is_empty() {
+        return Ok(None);
+    }
+    if cookies.len() > 512 {
+        return Err("Too many browser cookies.".into());
+    }
+    let site = site_domain_for_url(request["url"].as_str().unwrap_or(""))?;
+    let mut text = String::from("# Netscape HTTP Cookie File\n");
+    for cookie in cookies {
+        let field = |key: &str| -> Result<&str, String> {
+            let value = cookie[key].as_str().ok_or("Invalid browser cookie.")?;
+            if value.chars().any(char::is_control) {
+                return Err("Invalid browser cookie.".into());
+            }
+            Ok(value)
         };
-        if cookies.is_empty() {
-            return Ok(None);
+        let domain = field("domain")?;
+        let bare = domain.trim_start_matches('.').to_ascii_lowercase();
+        let host_only = cookie["hostOnly"].as_bool().unwrap_or(true);
+        if bare.is_empty() || !domain_is_in_site(&bare, &site) {
+            return Err("Browser cookie domain does not match the website.".into());
         }
-        if cookies.len() > 512 {
-            return Err("Too many browser cookies.".into());
+        let path = field("path")?;
+        if !path.starts_with('/') {
+            return Err("Invalid browser cookie path.".into());
         }
-        let site = site_domain_for_url(request["url"].as_str().unwrap_or(""))?;
-        let mut text = String::from("# Netscape HTTP Cookie File\n");
-        for cookie in cookies {
-            let field = |key: &str| -> Result<&str, String> {
-                let value = cookie[key].as_str().ok_or("Invalid browser cookie.")?;
-                if value.chars().any(char::is_control) {
-                    return Err("Invalid browser cookie.".into());
-                }
-                Ok(value)
-            };
-            let domain = field("domain")?;
-            let bare = domain.trim_start_matches('.').to_ascii_lowercase();
-            let host_only = cookie["hostOnly"].as_bool().unwrap_or(true);
-            if bare.is_empty() || !domain_is_in_site(&bare, &site) {
-                return Err("Browser cookie domain does not match the website.".into());
-            }
-            let path = field("path")?;
-            if !path.starts_with('/') {
-                return Err("Invalid browser cookie path.".into());
-            }
-            let expiry = cookie["expirationDate"].as_f64().unwrap_or(0.0).max(0.0) as u64;
-            let name = field("name")?;
-            text.push_str(&format!(
-                "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
-                domain,
-                if host_only { "FALSE" } else { "TRUE" },
-                path,
-                if cookie["secure"].as_bool().unwrap_or(false) {
-                    "TRUE"
-                } else {
-                    "FALSE"
-                },
-                expiry,
-                name,
-                field("value")?
-            ));
-        }
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| "Clock unavailable.")?
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!(
-            "yt-dlp-native-{}-{stamp}.cookies",
-            std::process::id()
-        ));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .map_err(|_| "Could not create temporary browser cookies.")?;
-        let guard = Self {
+        let expiry = cookie["expirationDate"].as_f64().unwrap_or(0.0).max(0.0) as u64;
+        let name = field("name")?;
+        text.push_str(&format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            domain,
+            if host_only { "FALSE" } else { "TRUE" },
             path,
-            cookie_count: cookies.len(),
-        };
-        file.write_all(text.as_bytes())
-            .map_err(|_| "Could not write temporary browser cookies.")?;
-        file.flush()
-            .map_err(|_| "Could not flush temporary browser cookies.")?;
-        super::operation_diagnostics::record(
-            "cookies.resolved",
-            serde_json::json!({"cookieCount": guard.cookie_count, "source": "browser-storage-snapshot"}),
-        );
-        Ok(Some(guard))
+            if cookie["secure"].as_bool().unwrap_or(false) {
+                "TRUE"
+            } else {
+                "FALSE"
+            },
+            expiry,
+            name,
+            field("value")?
+        ));
     }
-
-    pub(super) fn path(&self) -> PathBuf {
-        self.path.clone()
-    }
+    super::operation_diagnostics::record(
+        "cookies.resolved",
+        serde_json::json!({"cookieCount": cookies.len(), "source": "browser-storage-snapshot"}),
+    );
+    Ok(Some(text))
 }
 
 /// Browser-only anonymous client coverage must inspect the selected saved
@@ -142,10 +110,4 @@ pub(super) fn shared_source_allows_anonymous_youtube_clients(
         );
     }
     Ok(!(login_info && sapisid))
-}
-
-impl Drop for NativeCookies {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-    }
 }

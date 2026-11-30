@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "成品文件已存在",
+        "delivery_conflict.body" => "保留两份并使用不同文件名，或取消交付。现有文件不会被覆盖。",
+        "delivery_conflict.keep_both" => "保留两份",
+        "delivery_conflict.replace" => "覆盖现有文件",
+        "delivery_conflict.replace_body" => "覆盖列出的文件、使用不同文件名保留两份，或取消。成功交付后将移除列出的原文件。",
         "gallery.range.method" => "范围方式",
         "gallery.range.time" => "按时间",
         "gallery.range.posts" => "按篇数",
@@ -296,8 +301,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "依赖工具会将 yt-dlp、FFmpeg 和 Deno 部署到这里。"
         }
-        "prepare.req.deployment_temp.title" => "部署临时文件夹",
-        "prepare.req.deployment_temp.description" => "FFmpeg 和 Deno 解压时会使用这个临时文件夹。",
+        "prepare.req.deployment_temp.title" => "更新状态",
+        "prepare.req.deployment_temp.description" => "保存待安装的程序更新及已安装组件记录。",
         "prepare.req.download_cache.title" => "下载缓存",
         "prepare.req.download_cache.description" => {
             "yt-dlp-gui 缓存模式会把 yt-dlp 缓存存放在这里。"
@@ -389,13 +394,16 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache" => "缓存",
         "options.cache_location" => "缓存位置",
         "options.cache_location.default" => "默认",
+        "options.cache_location.restart_required" => "需要重启",
+        "options.cache_location.active_path" => "当前临时目录：{path}",
         "options.cache_usage" => "使用量",
-        "options.cache_usage_detail" => "总计：{total} · 音频：{audio} · 过期：{expired}",
+        "options.cache_usage_detail" => "总计：{total} · 音频：{audio} · 过期：{expired} · 工作区：{workspace}",
         "options.cache_cleanup" => "清理",
         "options.cache_refresh" => "刷新",
         "options.cache_clear_expired" => "清理过期",
         "options.cache_clear_audio" => "清理音频",
         "options.cache_clear_all" => "清理全部",
+        "options.cache_clear_all_help" => "清理可重新生成的缓存及已明确取消交付的下载文件，保留交付结果不明的数据与原始备份。",
         "options.appearance_window" => "外观与窗口",
         "options.notifications" => "通知",
         "options.enable" => "启用",

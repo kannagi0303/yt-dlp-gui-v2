@@ -558,9 +558,11 @@ pub(super) struct MusicLyricsCacheJob {
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct CacheManagementSummary {
+    pub(super) available: bool,
     pub(super) total_bytes: u64,
     pub(super) music_bytes: u64,
     pub(super) expired_music_bytes: u64,
+    pub(super) workspace_bytes: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default)]

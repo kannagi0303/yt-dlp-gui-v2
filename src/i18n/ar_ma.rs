@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "الملفات موجودة بالفعل",
+        "delivery_conflict.body" => "احتفظ بالمجموعتين بأسماء مختلفة أو ألغِ الحفظ. لن يتم استبدال الملفات الموجودة.",
+        "delivery_conflict.keep_both" => "الاحتفاظ بالاثنين",
+        "delivery_conflict.replace" => "استبدال الملفات الموجودة",
+        "delivery_conflict.replace_body" => "استبدل الملفات المدرجة أو احتفظ بالمجموعتين بأسماء مختلفة أو ألغِ الحفظ. ستُحذف الملفات الأصلية المدرجة بعد نجاح الحفظ.",
         "gallery.range.method" => "طريقة تحديد النطاق",
         "gallery.range.time" => "حسب الوقت",
         "gallery.range.posts" => "حسب عدد المنشورات",
@@ -311,10 +316,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "يتم تخزين yt-dlp وFFmpeg وDeno هنا عند نشر الأدوات المطلوبة."
         }
-        "prepare.req.deployment_temp.title" => "مجلد مؤقت للنشر",
-        "prepare.req.deployment_temp.description" => {
-            "يستخدم استخراج FFmpeg وDeno هذا المجلد المؤقت."
-        }
+        "prepare.req.deployment_temp.title" => "حالة التحديث",
+        "prepare.req.deployment_temp.description" => "يحفظ تحديثات التطبيق المعلقة وسجلات المكونات المثبتة.",
         "prepare.req.download_cache.title" => "ذاكرة التخزين المؤقت للتنزيل",
         "prepare.req.download_cache.description" => {
             "يحفظ وضع التخزين المؤقت في yt-dlp-gui ذاكرة yt-dlp المؤقتة هنا."
@@ -427,12 +430,13 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache_location" => "موقع الذاكرة المؤقتة",
         "options.cache_location.default" => "افتراضي",
         "options.cache_usage" => "الاستخدام",
-        "options.cache_usage_detail" => "الإجمالي: {total} · الصوت: {audio} · المنتهي: {expired}",
+        "options.cache_usage_detail" => "الإجمالي: {total} · الصوت: {audio} · المنتهي: {expired} · مساحات العمل: {workspace}",
         "options.cache_cleanup" => "تنظيف",
         "options.cache_refresh" => "تحديث",
         "options.cache_clear_expired" => "مسح المنتهية",
         "options.cache_clear_audio" => "مسح الصوت",
         "options.cache_clear_all" => "مسح الكل",
+        "options.cache_clear_all_help" => "يمسح ذاكرات التخزين المؤقت القابلة لإعادة الإنشاء والتنزيلات التي أُلغي تسليمها صراحةً. يحتفظ بالتسليمات غير المؤكدة والنسخ الاحتياطية الأصلية.",
         "options.appearance_window" => "المظهر والنافذة",
         "options.notifications" => "الإشعارات",
         "options.enable" => "تمكين",

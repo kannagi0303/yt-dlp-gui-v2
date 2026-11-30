@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "Файли вже існують",
+        "delivery_conflict.body" => "Збережіть обидва набори під різними назвами або скасуйте збереження. Наявні файли не буде перезаписано.",
+        "delivery_conflict.keep_both" => "Зберегти обидва",
+        "delivery_conflict.replace" => "Замінити наявні файли",
+        "delivery_conflict.replace_body" => "Замініть перелічені файли, збережіть обидва набори під різними назвами або скасуйте. Після успішного збереження перелічені оригінали буде видалено.",
         "gallery.range.method" => "Спосіб вибору діапазону",
         "gallery.range.time" => "За часом",
         "gallery.range.posts" => "За кількістю дописів",
@@ -327,10 +332,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "Розгортання залежностей зберігає тут yt-dlp, FFmpeg і Deno."
         }
-        "prepare.req.deployment_temp.title" => "Тимчасова папка розгортання",
-        "prepare.req.deployment_temp.description" => {
-            "Для розпакування FFmpeg і Deno використовується ця тимчасова папка."
-        }
+        "prepare.req.deployment_temp.title" => "Стан оновлень",
+        "prepare.req.deployment_temp.description" => "Зберігає оновлення програми, що очікують встановлення, та дані встановлених компонентів.",
         "prepare.req.download_cache.title" => "Кеш завантажень",
         "prepare.req.download_cache.description" => {
             "Режим кешу yt-dlp-gui зберігає тут кеш yt-dlp."
@@ -451,12 +454,13 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache_location" => "Розташування кешу",
         "options.cache_location.default" => "За замовчуванням",
         "options.cache_usage" => "Використання",
-        "options.cache_usage_detail" => "Усього: {total} · Аудіо: {audio} · Прострочено: {expired}",
+        "options.cache_usage_detail" => "Усього: {total} · Аудіо: {audio} · Прострочено: {expired} · Робочі області: {workspace}",
         "options.cache_cleanup" => "Очищення",
         "options.cache_refresh" => "Оновити",
         "options.cache_clear_expired" => "Очистити прострочені",
         "options.cache_clear_audio" => "Очистити аудіо",
         "options.cache_clear_all" => "Очистити все",
+        "options.cache_clear_all_help" => "Видаляє відновлювані кеші та завантаження, передавання яких явно скасовано. Зберігає невизначені результати та резервні копії оригіналів.",
         "options.appearance_window" => "Вигляд і вікно",
         "options.notifications" => "Сповіщення",
         "options.enable" => "Увімкнути",

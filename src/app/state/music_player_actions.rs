@@ -554,7 +554,12 @@ impl AppState {
             {
                 self.music.music_chorus_pending_start = None;
             }
-            self.cancel_music_prefetch();
+            if self.music.music_prefetch_active_item_id == Some(item_id) {
+                // Keep the actual transfer available for playback adoption.
+                self.music.music_prefetch_for_current_item_id = None;
+            } else {
+                self.cancel_music_prefetch();
+            }
         }
         if self
             .music
@@ -715,8 +720,11 @@ impl AppState {
             cache_cookie_free_retry_command,
             volume: self.music_chorus_initial_volume_for_item(item_id),
         };
-        let control =
-            music_stream::spawn_music_stream_playback(stream, self.music_playback_event_tx.clone());
+        let control = music_stream::spawn_music_stream_playback(
+            stream,
+            self.music_playback_event_tx.clone(),
+            self.music.music_prefetch_control.as_ref(),
+        );
         self.music.music_playback = Some(control);
         self.music.music_player_current_item_id = Some(item_id);
         self.mark_music_playback_state(item_id, CompactMusicState::Buffering);

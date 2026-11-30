@@ -1,5 +1,10 @@
 pub fn text<'a>(key: &'a str) -> &'a str {
     match key {
+        "delivery_conflict.title" => "Los archivos ya existen",
+        "delivery_conflict.body" => "Conserva ambos conjuntos con nombres distintos o cancela la entrega. No se sobrescribirán los archivos existentes.",
+        "delivery_conflict.keep_both" => "Conservar ambos",
+        "delivery_conflict.replace" => "Reemplazar archivos existentes",
+        "delivery_conflict.replace_body" => "Reemplaza los archivos indicados, conserva ambos conjuntos con nombres distintos o cancela. Los originales indicados se eliminarán tras guardar correctamente.",
         "gallery.range.method" => "Método de rango",
         "gallery.range.time" => "Por tiempo",
         "gallery.range.posts" => "Por número de publicaciones",
@@ -331,10 +336,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "prepare.req.tools_folder.description" => {
             "La instalación de dependencias guarda aquí yt-dlp, FFmpeg y Deno."
         }
-        "prepare.req.deployment_temp.title" => "Temporal de instalación",
-        "prepare.req.deployment_temp.description" => {
-            "La extracción de FFmpeg y Deno usa esta carpeta temporal."
-        }
+        "prepare.req.deployment_temp.title" => "Estado de actualización",
+        "prepare.req.deployment_temp.description" => "Guarda las actualizaciones pendientes y los registros de componentes instalados.",
         "prepare.req.download_cache.title" => "Caché de descarga",
         "prepare.req.download_cache.description" => {
             "El modo de caché de yt-dlp-gui guarda aquí la caché de yt-dlp."
@@ -463,12 +466,13 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache_location" => "Ubicación de caché",
         "options.cache_location.default" => "Predeterminado",
         "options.cache_usage" => "Uso",
-        "options.cache_usage_detail" => "Total: {total} · Audio: {audio} · Caducado: {expired}",
+        "options.cache_usage_detail" => "Total: {total} · Audio: {audio} · Caducado: {expired} · Espacios de trabajo: {workspace}",
         "options.cache_cleanup" => "Limpieza",
         "options.cache_refresh" => "Actualizar",
         "options.cache_clear_expired" => "Borrar caducados",
         "options.cache_clear_audio" => "Borrar audio",
         "options.cache_clear_all" => "Borrar todo",
+        "options.cache_clear_all_help" => "Borra las cachés regenerables y las descargas cuya entrega se canceló explícitamente. Conserva las entregas inciertas y las copias de los originales.",
         "options.appearance_window" => "Apariencia y ventana",
         "options.notifications" => "Notificaciones",
         "options.enable" => "Activar",

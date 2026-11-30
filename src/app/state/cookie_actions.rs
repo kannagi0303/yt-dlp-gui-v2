@@ -33,12 +33,18 @@ impl AppState {
     }
 
     pub fn open_youtube_login_rescue_prompt(&mut self) {
+        if self.cookie_rescue.is_running() {
+            return;
+        }
         self.cookie_rescue.reset_prompt_for_current_target();
         self.prefill_youtube_login_rescue_target_url();
         self.open_youtube_login_rescue_prompt_with_current_target();
     }
 
     pub fn open_youtube_login_rescue_prompt_for_url(&mut self, target_url: String) {
+        if self.cookie_rescue.is_running() {
+            return;
+        }
         self.cookie_rescue.reset_prompt_for_target(target_url);
         self.open_youtube_login_rescue_prompt_with_current_target();
     }
@@ -105,8 +111,6 @@ impl AppState {
 
     fn cookie_rescue_profile_root_path(&self) -> PathBuf {
         self.app_cache_root_path()
-            .join("temp")
-            .join("cookie-rescue")
     }
 
     pub fn start_youtube_login_rescue(&mut self) {
@@ -153,6 +157,10 @@ impl AppState {
     }
 
     pub fn close_youtube_login_rescue_browser(&mut self) {
+        // The running dialog has no close action: do not detach its worker.
+        if self.cookie_rescue.is_running() {
+            return;
+        }
         self.cookie_rescue.mark_closed();
         self.last_action = "Cookie Rescue closed.".to_owned();
     }

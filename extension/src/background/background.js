@@ -582,15 +582,19 @@ async function cancelDownload() {
     return { ok: false, message: t('downloadNotRunning') };
   }
   if (activeTask.state === 'running') {
+    const taskId = activeTask.id;
     downloadQueue = [];
     await publishTask({ state: 'stopping', message: t('downloadStopping') });
+    if (activeTask.id !== taskId || activeTask.state !== 'stopping') {
+      return { ok: true, message: activeTask.message, data: { task: activeTask } };
+    }
     if (nativePort) {
       const port = nativePort;
       try {
         port.postMessage({ action: 'cancelDownload' });
       } catch {
         try { port.disconnect(); } catch {}
-        await finishStoppedTask(activeTask.id);
+        await failTask(t('nativeDownloadFailed'));
       }
     } else {
       await finishStoppedTask(activeTask.id);
@@ -620,13 +624,27 @@ async function runNextDownload(taskId) {
     message: t('downloadPreparing'),
   });
 
+  // A cancellation can arrive while the preparing state is being saved.
+  if (activeTask.id !== taskId || activeTask.state !== 'running') return;
   const port = chrome.runtime.connectNative(HOST);
   nativePort = port;
-  port.onMessage.addListener(async response => {
+  // Preserve Native Host message order even when storage/badge updates await
+  // asynchronously. A disconnect is processed after preceding terminal frames.
+  let nativeEvents = Promise.resolve();
+  const enqueueNativeEvent = handler => {
+    nativeEvents = nativeEvents.then(handler).catch(async error => {
+      if (activeTask.id === taskId && nativePort === port) {
+        await failTask(String(error?.message || error || t('nativeDownloadFailed')));
+        try { port.disconnect(); } catch {}
+      }
+    });
+  };
+  port.onMessage.addListener(response => enqueueNativeEvent(async () => {
     if (activeTask.id !== taskId || nativePort !== port) return;
     if (!response?.ok) {
-      if (activeTask.state === 'stopping') await finishStoppedTask(taskId);
-      else await failTask(response?.message || t('nativeDownloadFailed'));
+      // Cancellation is not proof of a stopped job: partial delivery can
+      // fail after some files have committed. Preserve the actual error.
+      await failTask(response?.message || t('nativeDownloadFailed'));
       port.disconnect();
       return;
     }
@@ -638,12 +656,24 @@ async function runNextDownload(taskId) {
       return;
     }
     if (activeTask.state === 'stopping') {
-      if (data.event === 'complete' && data.outputPath) completedOutputPaths.push(data.outputPath);
-      await finishStoppedTask(taskId);
-      return;
+      // Ignore nonterminal progress after a cancellation request; wait for
+      // the host to confirm stopped, failed, or an already committed output.
+      if (data.event !== 'complete') return;
+      if (activeTask.completedItems + 1 < activeTask.itemCount) {
+        if (data.outputPath) completedOutputPaths.push(data.outputPath);
+        await publishTask({
+          completedItems: activeTask.completedItems + 1,
+          completedSourceItemKeys: request.sourceItemKey
+            ? [...activeTask.completedSourceItemKeys, request.sourceItemKey]
+            : activeTask.completedSourceItemKeys,
+        });
+        await finishStoppedTask(taskId);
+        return;
+      }
+      // Last item already committed: fall through to normal completion.
     }
     if (data.event === 'progress') {
-      const itemPercent = Number.isFinite(data.percent) ? data.percent : 0;
+      const itemPercent = Number.isFinite(data.percent) ? Math.max(0, Math.min(99, data.percent)) : 0;
       const percent = ((activeTask.completedItems + itemPercent / 100) / activeTask.itemCount) * 100;
       await publishTask({
         state: 'running',
@@ -686,14 +716,15 @@ async function runNextDownload(taskId) {
         completedOutputPaths = [];
       }
     }
-  });
-  port.onDisconnect.addListener(async () => {
+  }));
+  port.onDisconnect.addListener(() => {
     const error = chrome.runtime.lastError?.message;
-    if (activeTask.id !== taskId || nativePort !== port) return;
-    if (activeTask.state === 'stopping') await finishStoppedTask(taskId);
-    else if (activeTask.state === 'running') {
-      await failTask(nativeConnectionFailure(error, 'nativeDisconnected'));
-    }
+    enqueueNativeEvent(async () => {
+      if (activeTask.id !== taskId || nativePort !== port) return;
+      if (['running', 'stopping'].includes(activeTask.state)) {
+        await failTask(nativeConnectionFailure(error, 'nativeDisconnected'));
+      }
+    });
   });
   port.postMessage(request);
 }

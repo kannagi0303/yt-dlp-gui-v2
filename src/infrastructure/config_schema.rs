@@ -15,12 +15,12 @@ pub(super) const FIELDS: &[Field] = &[
     Field {
         source: "cache_location_mode",
         path: "storage.cache.mode",
-        comment: "Cache location: v2_cache | yt_dlp_default | windows_temp.",
+        comment: "Temporary location: v2_cache (configured dir) | yt_dlp_default (application cache) | windows_temp (private system temp). Changes apply at next launch.",
     },
     Field {
         source: "cache_dir",
         path: "storage.cache.dir",
-        comment: "Cache directory used by the selected cache mode.",
+        comment: "Temporary directory for v2_cache mode. Relative paths use the application root.",
     },
     Field {
         source: "yt_dlp_path",
