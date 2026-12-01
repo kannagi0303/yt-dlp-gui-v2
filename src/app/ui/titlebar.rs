@@ -371,6 +371,9 @@ fn titlebar_menu_item(ui: &mut Ui, state: &mut AppState, tab: AppTab, label_key:
         if tab == AppTab::Log {
             state.enter_log_tab();
         } else {
+            if tab == AppTab::Options {
+                state.refresh_auto_update_dependencies();
+            }
             state.active_tab = tab;
         }
         ui.close();

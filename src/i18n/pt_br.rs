@@ -424,6 +424,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "Ação ao adicionar",
         "options.download_directly" => "Baixar diretamente",
         "options.clipboard_change" => "Alteração da área de transferência",
+        "options.dependency_updates" => "Atualizações de dependências",
+        "options.auto_update_yt_dlp" => "Atualizar yt-dlp automaticamente",
         "options.run_immediately" => "Executar imediatamente",
         "options.tabs" => "Abas",
         "options.log_tab" => "Aba de registro",

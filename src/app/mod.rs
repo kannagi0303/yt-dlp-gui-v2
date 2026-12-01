@@ -197,6 +197,7 @@ impl NgDlpApp {
 
 impl Drop for NgDlpApp {
     fn drop(&mut self) {
+        crate::infrastructure::passive_use_events::close_desktop_checks();
         self.state.stop_music_playback();
         self.state.cleanup_active_download_processes();
     }
@@ -454,6 +455,7 @@ impl eframe::App for NgDlpApp {
     }
 
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        crate::infrastructure::passive_use_events::close_desktop_checks();
         self.state.save_persisted_ui_view_state();
         self.ui_render_resources.destroy(gl);
     }

@@ -225,8 +225,7 @@ impl AppState {
         for item in &mut self.queue_items {
             item.selection.output_dir = path.clone();
         }
-        self.config.set_download_dir(path);
-        let _ = self.config.save();
+        let _ = self.config.save_selected_download_dir(&path);
         self.refresh_prepare_report();
     }
     pub fn set_origin_save_as_target(
@@ -311,6 +310,20 @@ impl AppState {
         self.config.file_time_mode = mode;
         self.tool_paths.file_time_mode = mode;
         let _ = self.config.save();
+    }
+    pub(crate) fn set_auto_update_dependencies(&mut self, enabled: bool) {
+        if let Err(error) = self.config.save_auto_update_dependencies(enabled) {
+            self.set_last_action_message(format!("Could not save dependency update preference: {error}"));
+            return;
+        }
+        if !enabled {
+            crate::infrastructure::passive_use_events::discard_pending_desktop_checks();
+        }
+    }
+    pub(crate) fn refresh_auto_update_dependencies(&mut self) {
+        if let Err(error) = self.config.refresh_auto_update_dependencies() {
+            self.set_last_action_message(format!("Could not read dependency update preference: {error}"));
+        }
     }
     pub fn set_auto_analyze(&mut self, enabled: bool) {
         self.config.auto_analyze = enabled;

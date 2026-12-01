@@ -440,6 +440,10 @@ struct GithubReleaseAsset {
     browser_download_url: String,
     size: Option<u64>,
     updated_at: Option<String>,
+    // GitHub supplies a digest for modern assets. Older releases may require
+    // the exact named checksum manifest. The manual provider remains unchanged.
+    #[serde(default)]
+    digest: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -1055,14 +1059,43 @@ fn update_component_to_entry_with_progress(
                 entry.progress = Some(0);
                 entry.message = tool_apply_stage_message(&downloaded).to_owned();
                 progress(entry.clone());
-                apply_tool_update(id, &downloaded, &workspace, cache_root, |apply_percent| {
-                    entry.status = ComponentUpdateStatus::Applying;
-                    entry.progress = apply_percent;
-                    entry.message = tool_apply_stage_message(&downloaded).to_owned();
-                    progress(entry.clone());
-                })?;
-                write_installed_component_record(id, &remote, &asset, cache_root)?;
-                entry.local_version = local_component_version(id, cache_root);
+                let published = if id == ManagedComponentId::YtDlp {
+                    if !asset.name.eq_ignore_ascii_case(YT_DLP_ASSET_NAME) {
+                        return Err("Unexpected yt-dlp release asset".to_owned());
+                    }
+                    // Direct-latest fallback can carry an inferred *local*
+                    // tag. Only a concrete release asset has an expected tag.
+                    let expected_tag = (asset.url != YT_DLP_DIRECT_ASSET_URL)
+                        .then_some(remote.tag.as_str());
+                    let candidate = super::yt_dlp_publication::StagedYtDlp::prepare(
+                        &downloaded.path, cache_root, asset.checksum_sha256.as_deref(), expected_tag,
+                    )?;
+                    Some(candidate.publish(|| Ok(()))?)
+                } else {
+                    apply_tool_update(id, &downloaded, &workspace, cache_root, |apply_percent| {
+                        entry.status = ComponentUpdateStatus::Applying;
+                        entry.progress = apply_percent;
+                        entry.message = tool_apply_stage_message(&downloaded).to_owned();
+                        progress(entry.clone());
+                    })?;
+                    None
+                };
+                // Action lock still held. Reuse the already validated version
+                // instead of probing the published executable again.
+                let verified_version = published.as_ref().map(|published| published.version.as_str());
+                if let Some(version) = verified_version {
+                    entry.local_version = Some(version.to_owned());
+                    if asset.url == YT_DLP_DIRECT_ASSET_URL {
+                        entry.latest_version = Some(version.to_owned());
+                    }
+                }
+                write_installed_component_record(id, &remote, &asset, cache_root, verified_version)
+                    .map_err(|error| if published.is_some() {
+                        format!("yt-dlp was published and validated, but its installed record could not be saved: {error}")
+                    } else { error })?;
+                if published.is_none() {
+                    entry.local_version = local_component_version(id, cache_root);
+                }
                 entry.status = ComponentUpdateStatus::Installed;
                 entry.progress = Some(100);
                 entry.message = "installed".to_owned();
@@ -1208,6 +1241,275 @@ fn check_component(id: ManagedComponentId, proxy_url: Option<&str>, cache_root: 
     }
 
     entry
+}
+
+// The automatic path deliberately does not use resolve_remote_release's
+// direct-latest or arbitrary-asset fallback. Reuse its release structures,
+// HTTP client, resumable downloader, staging and installed-record writer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct PassiveYtDlpRelease {
+    tag: String,
+    asset_id: u64,
+    asset_size: u64,
+    asset_updated_at: String,
+    sha256: String,
+}
+
+impl PassiveYtDlpRelease {
+    pub(super) fn version(&self) -> Option<super::passive_dependency_update::YtDlpVersion> {
+        let version = super::passive_dependency_update::YtDlpVersion::parse(&self.tag)?;
+        // The tag is also used as a URL path segment. Do not accept arbitrary
+        // strings from persisted YAML. Canonical stable tags only.
+        (version.canonical_tag() == self.tag && self.asset_id != 0 && self.asset_size != 0
+            && !self.asset_updated_at.is_empty() && is_sha256_hex(&self.sha256))
+            .then_some(version)
+    }
+
+    pub(super) fn matches_bytes(&self, sha256: &str, len: u64) -> bool {
+        self.version().is_some() && self.asset_size == len && self.sha256.eq_ignore_ascii_case(sha256)
+    }
+
+    pub(super) fn tag(&self) -> &str { &self.tag }
+
+    fn asset(&self) -> Option<ReleaseAsset> {
+        self.version()?;
+        Some(ReleaseAsset {
+            id: Some(self.asset_id), name: YT_DLP_ASSET_NAME.to_owned(),
+            url: passive_asset_url(&self.tag, YT_DLP_ASSET_NAME),
+            size: Some(self.asset_size), updated_at: Some(self.asset_updated_at.clone()),
+            checksum_sha256: Some(self.sha256.to_ascii_lowercase()),
+        })
+    }
+
+    pub(super) fn strictly_newer_than(&self, old: &Self) -> bool {
+        let Some(local) = old.version() else { return false; };
+        self.version().is_some() && super::passive_dependency_update::is_strict_stable_upgrade(
+            super::passive_dependency_update::VersionReport::Stable(local),
+            super::passive_dependency_update::STABLE_REPOSITORY, &self.tag,
+            YT_DLP_ASSET_NAME, Some(&self.sha256),
+        )
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct PassiveReleaseFailure {
+    pub(super) retry_not_before_unix: Option<u64>,
+}
+
+impl PassiveReleaseFailure {
+    fn invalid() -> Self { Self { retry_not_before_unix: None } }
+}
+
+fn passive_asset_url(tag: &str, name: &str) -> String {
+    format!("https://github.com/yt-dlp/yt-dlp/releases/download/{tag}/{name}")
+}
+
+/// No untrusted error strings reach the passive status/log. Proxy credentials
+/// may occur in the HTTP client's error text. Honor numeric Retry-After and
+/// GitHub's exhausted-rate-limit reset; otherwise the caller applies its floor.
+fn passive_response_bytes(
+    url: &str, proxy_url: Option<&str>, limit: usize,
+) -> Result<Vec<u8>, PassiveReleaseFailure> {
+    let mut options = ClientOptions::new(USER_AGENT);
+    options.proxy_url = proxy_url;
+    let client = async_http::build_client(options).map_err(|_| PassiveReleaseFailure::invalid())?;
+    async_http::block_on(async {
+        let mut response = async_http::send_get(&client, url, []).await
+            .map_err(|_| PassiveReleaseFailure::invalid())?;
+        let status = response.status();
+        if !status.is_success() {
+            let header = |name: &str| response.headers().get(name)
+                .and_then(|value| value.to_str().ok()).and_then(|value| value.parse::<u64>().ok());
+            let retry = header("retry-after").map(|seconds| now_unix().saturating_add(seconds));
+            let reset = if matches!(status.as_u16(), 403 | 429) && header("x-ratelimit-remaining") == Some(0) {
+                header("x-ratelimit-reset")
+            } else { None };
+            return Err(PassiveReleaseFailure { retry_not_before_unix: retry.max(reset) });
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|_| PassiveReleaseFailure::invalid())? {
+            if bytes.len().saturating_add(chunk.len()) > limit { return Err(PassiveReleaseFailure::invalid()); }
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(bytes)
+    })
+}
+
+fn strict_yt_dlp_checksum(text: &str) -> Option<String> {
+    let mut found: Option<String> = None;
+    for line in text.lines() {
+        let mut words = line.split_whitespace();
+        let (Some(hash), Some(name)) = (words.next(), words.next()) else { continue; };
+        if name.trim_start_matches('*') != YT_DLP_ASSET_NAME { continue; }
+        if words.next().is_some() || !is_sha256_hex(hash) { return None; }
+        let hash = hash.to_ascii_lowercase();
+        if found.as_ref().is_some_and(|previous| previous != &hash) { return None; }
+        found = Some(hash);
+    }
+    found
+}
+
+fn exact_passive_asset<'a>(release: &'a GithubRelease, name: &str) -> Option<&'a GithubReleaseAsset> {
+    let mut matches = release.assets.iter().filter(|asset| asset.name == name);
+    let asset = matches.next()?;
+    if matches.next().is_some() || asset.browser_download_url != passive_asset_url(&release.tag_name, name) {
+        return None;
+    }
+    Some(asset)
+}
+
+/// `tag` is either None (official latest) or a locally observed numeric stable
+/// version to authenticate against that exact historical release. Never use
+/// an update URL, repository or checksum supplied by yt-dlp info JSON.
+pub(super) fn fetch_passive_yt_dlp_release(
+    tag: Option<super::passive_dependency_update::YtDlpVersion>, proxy_url: Option<&str>,
+) -> Result<PassiveYtDlpRelease, PassiveReleaseFailure> {
+    let endpoint = tag.map_or_else(|| "latest".to_owned(), |version| format!("tags/{}", version.canonical_tag()));
+    let url = format!("https://api.github.com/repos/yt-dlp/yt-dlp/releases/{endpoint}");
+    let bytes = passive_response_bytes(&url, proxy_url, 2 * 1024 * 1024)?;
+    let release: GithubRelease = serde_json::from_slice(&bytes).map_err(|_| PassiveReleaseFailure::invalid())?;
+    let version = super::passive_dependency_update::YtDlpVersion::parse(&release.tag_name)
+        .ok_or_else(PassiveReleaseFailure::invalid)?;
+    if release.draft != Some(false) || release.prerelease != Some(false)
+        || version.canonical_tag() != release.tag_name || tag.is_some_and(|expected| expected != version)
+    { return Err(PassiveReleaseFailure::invalid()); }
+    let asset = exact_passive_asset(&release, YT_DLP_ASSET_NAME).ok_or_else(PassiveReleaseFailure::invalid)?;
+    // Prefer GitHub's exact asset digest (one request for modern releases).
+    // A missing digest alone may use the official named checksum manifest.
+    // Malformed digests do not fall back to weaker guesses.
+    let sha256 = match asset.digest.as_deref() {
+        Some(digest) => digest.strip_prefix("sha256:").filter(|hash| is_sha256_hex(hash))
+            .map(str::to_ascii_lowercase).ok_or_else(PassiveReleaseFailure::invalid)?,
+        None => {
+            let sums = exact_passive_asset(&release, "SHA2-256SUMS").ok_or_else(PassiveReleaseFailure::invalid)?;
+            let bytes = passive_response_bytes(&sums.browser_download_url, proxy_url, 1024 * 1024)?;
+            let text = std::str::from_utf8(&bytes).map_err(|_| PassiveReleaseFailure::invalid())?;
+            strict_yt_dlp_checksum(text).ok_or_else(PassiveReleaseFailure::invalid)?
+        }
+    };
+    let result = PassiveYtDlpRelease {
+        tag: release.tag_name.clone(),
+        asset_id: asset.id.ok_or_else(PassiveReleaseFailure::invalid)?,
+        asset_size: asset.size.ok_or_else(PassiveReleaseFailure::invalid)?,
+        asset_updated_at: asset.updated_at.clone().ok_or_else(PassiveReleaseFailure::invalid)?,
+        sha256,
+    };
+    result.version().ok_or_else(PassiveReleaseFailure::invalid)?;
+    Ok(result)
+}
+
+pub(super) struct PassivePublicationResult {
+    pub(super) version: String,
+    pub(super) installed_record_saved: bool,
+}
+
+/// Caller holds the existing component action lock, and has authenticated
+/// the old EXE and reserved the passive attempt in the live YAML. The final
+/// callback rechecks current identity/config under the publication writer.
+/// No alternate installer and no automatic fallback to an unverified asset.
+pub(super) fn install_passive_yt_dlp_release<T>(
+    old: &PassiveYtDlpRelease,
+    remote: &PassiveYtDlpRelease,
+    proxy_url: Option<&str>,
+    cache_root: &Path,
+    still_allowed: impl Fn() -> bool,
+    before_publish: impl FnOnce() -> Result<T, String>,
+) -> Result<PassivePublicationResult, String> {
+    if !remote.strictly_newer_than(old) || !still_allowed() {
+        return Err("Passive yt-dlp update no longer authorized".into());
+    }
+    let asset = remote.asset().ok_or("Invalid passive yt-dlp asset identity")?;
+    // Prepare the configured cache before acquiring its shared reader; custom
+    // cache initialization can require the registry's exclusive gate.
+    super::runtime_paths::prepare_effective_cache_root(cache_root)
+        .map_err(|_| "Could not prepare passive update cache".to_owned())?;
+    let cache_access = super::app_instance_registry::lock_background_cache_access()
+        .map_err(|_| "Could not acquire passive update cache access".to_owned())?;
+    if !still_allowed() { return Err("Passive yt-dlp update cancelled".into()); }
+    let workspace = ComponentUpdateWorkspace::open(cache_root, ManagedComponentId::YtDlp.dir_name())?;
+    // A previous verified transfer may have finished while a normal task
+    // reacquired the live EXE. Reuse only this exact authenticated asset;
+    // the workspace name alone is not proof of identity.
+    let cached = workspace.path.join("asset");
+    let downloaded = if let Some(size) = fs::metadata(&cached).ok().filter(|m| m.is_file()).map(|m| m.len())
+        .filter(|size| sha256_hex_file(&cached).ok().is_some_and(|hash| remote.matches_bytes(&hash, *size)))
+    {
+        DownloadedAsset { path: cached, file_name: asset.name.clone(), size_bytes: Some(size) }
+    } else {
+        download_asset_resumable_with_admission(&workspace.path, &asset, proxy_url, |_| {}, &still_allowed)?
+    };
+    if !still_allowed() { return Err("Passive yt-dlp update cancelled".into()); }
+    let candidate = super::yt_dlp_publication::StagedYtDlp::prepare_under_cache_access(
+        &downloaded.path, cache_root, asset.checksum_sha256.as_deref(), Some(remote.tag()), &cache_access, Some(&still_allowed),
+    )?;
+    let published = candidate.publish(before_publish)?;
+    let release = RemoteRelease {
+        tag: remote.tag.clone(), name: None,
+        url: Some(format!("https://github.com/yt-dlp/yt-dlp/releases/tag/{}", remote.tag)),
+        notes_markdown: None, asset: Some(asset.clone()),
+    };
+    // Do not probe the newly published executable again. A record write
+    // failure after commit is distinct from an installation failure.
+    let installed_record_saved = write_installed_component_record(
+        ManagedComponentId::YtDlp, &release, &asset, cache_root, Some(&published.version),
+    ).is_ok();
+    if installed_record_saved {
+        // Only update factual yt-dlp history. Do not imply a fresh About
+        // check for every component, or replace newer unrelated preferences.
+        let _ = super::config::try_merge_passive_component_history(|value| {
+            let mut history: ComponentUpdateSnapshot = match value {
+                Some(value) => serde_yaml::from_value(value.clone()).ok()?,
+                None => ComponentUpdateSnapshot::default(),
+            };
+            let entry = history.ensure_entry_mut(ManagedComponentId::YtDlp);
+            entry.ownership = ComponentOwnership::ManagedPortable;
+            entry.local_version = Some(published.version.clone());
+            entry.latest_version = Some(remote.tag.clone());
+            entry.status = ComponentUpdateStatus::Installed;
+            entry.latest_url = None;
+            entry.release_notes_markdown = None;
+            entry.progress = None;
+            entry.total_size_bytes = None;
+            entry.message.clear();
+            serde_yaml::to_value(history).ok()
+        });
+    }
+    let _ = fs::remove_file(&downloaded.path);
+    Ok(PassivePublicationResult { version: published.version, installed_record_saved })
+}
+
+#[cfg(test)]
+mod passive_release_tests {
+    use super::*;
+
+    #[test]
+    fn checksums_require_the_exact_named_asset() {
+        let a = "a".repeat(64);
+        let b = "b".repeat(64);
+        assert_eq!(strict_yt_dlp_checksum(&format!("{a}  yt-dlp.exe\n{b}  yt-dlp_x86.exe")), Some(a.clone()));
+        assert_eq!(strict_yt_dlp_checksum(&format!("{a} *yt-dlp.exe")), Some(a.clone()));
+        assert!(strict_yt_dlp_checksum(&a).is_none());
+        assert!(strict_yt_dlp_checksum(&format!("{a}  yt-dlp_x86.exe")).is_none());
+        assert!(strict_yt_dlp_checksum(&format!("{a} yt-dlp.exe\n{b} yt-dlp.exe")).is_none());
+    }
+
+    #[test]
+    fn passive_release_requires_complete_stable_identity() {
+        let mut old = PassiveYtDlpRelease { tag: "2026.11.23".into(), asset_id: 1,
+            asset_size: 12, asset_updated_at: "2026-11-23".into(), sha256: "a".repeat(64) };
+        let mut new = old.clone();
+        new.tag = "2026.11.24".into();
+        assert!(new.strictly_newer_than(&old));
+        assert!(!old.strictly_newer_than(&old));
+        assert!(!old.strictly_newer_than(&new));
+        assert!(old.matches_bytes(&"A".repeat(64), 12));
+        assert!(!old.matches_bytes(&"a".repeat(64), 13));
+        old.tag = "../nightly".into();
+        assert!(old.asset().is_none());
+        assert!(!new.strictly_newer_than(&old));
+        new.sha256.clear();
+        assert!(new.version().is_none());
+    }
 }
 
 fn resolve_remote_release(
@@ -1755,7 +2057,7 @@ fn try_reanchor_external_component(
     if !release_asset_has_complete_resume_identity(asset) {
         return Ok(false);
     }
-    write_installed_component_record(id, remote, asset, cache_root)?;
+    write_installed_component_record(id, remote, asset, cache_root, None)?;
     Ok(true)
 }
 
@@ -1862,6 +2164,7 @@ fn write_installed_component_record(
     remote: &RemoteRelease,
     asset: &ReleaseAsset,
     cache_root: &Path,
+    verified_version: Option<&str>,
 ) -> Result<(), String> {
     let _manifest_guard = installed_component_manifest_lock()
         .lock()
@@ -1876,7 +2179,11 @@ fn write_installed_component_record(
         id,
         repo_owner: owner.to_owned(),
         repo_name: repo.to_owned(),
-        release_tag: installed_component_record_release_tag(id, remote, cache_root),
+        release_tag: match verified_version {
+            Some(version) if id == ManagedComponentId::YtDlp && asset.url == YT_DLP_DIRECT_ASSET_URL => version.to_owned(),
+            Some(_) => remote.tag.clone(),
+            None => installed_component_record_release_tag(id, remote, cache_root),
+        },
         release_url: remote.url.clone(),
         asset_id: asset.id,
         asset_name: asset.name.clone(),
@@ -1887,7 +2194,8 @@ fn write_installed_component_record(
         executable_size: fingerprint.size,
         executable_modified_unix: fingerprint.modified_unix,
         executable_hash_fnv1a64: fingerprint.hash_fnv1a64,
-        reported_version: local_component_version(id, cache_root),
+        reported_version: verified_version.map(str::to_owned)
+            .or_else(|| local_component_version(id, cache_root)),
         installed_at_unix: now_unix(),
     };
 
@@ -2046,6 +2354,16 @@ fn current_app_build_version() -> Option<String> {
 }
 
 fn command_first_line(path: PathBuf, args: &[&str], cache_root: &Path) -> Option<String> {
+    command_first_line_with_admission(path, args, cache_root, || Ok(()))
+}
+
+pub(super) fn probe_passive_yt_dlp_version(path: &Path, cache_root: &Path, permitted: &dyn Fn() -> bool) -> Option<String> {
+    command_first_line_with_admission(path.to_path_buf(), &["--ignore-config", "--version"], cache_root,
+        || super::passive_use_events::try_maintenance_probe_admission(permitted))
+}
+
+fn command_first_line_with_admission<T>(path: PathBuf, args: &[&str], cache_root: &Path,
+    before_spawn: impl FnOnce() -> std::io::Result<T>) -> Option<String> {
     if !path.is_file() {
         return None;
     }
@@ -2054,7 +2372,7 @@ fn command_first_line(path: PathBuf, args: &[&str], cache_root: &Path) -> Option
     configure_hidden_command(&mut command);
     super::runtime_paths::configure_external_tool_temp(&mut command, cache_root).ok()?;
     command.args(args);
-    let output = super::process_guard::run_tracked_command_output(&mut command, "tool version probe").ok()?;
+    let output = super::process_guard::run_tracked_command_output_with_admission(&mut command, "tool version probe", before_spawn).ok()?;
     if !output.status.success() {
         return None;
     }
@@ -2092,14 +2410,26 @@ fn download_asset_resumable(
     dir: &Path,
     asset: &ReleaseAsset,
     proxy_url: Option<&str>,
+    progress: impl FnMut(DownloadAssetProgress),
+) -> Result<DownloadedAsset, String> {
+    download_asset_resumable_with_admission(dir, asset, proxy_url, progress, &|| true)
+}
+
+fn download_asset_resumable_with_admission(
+    dir: &Path,
+    asset: &ReleaseAsset,
+    proxy_url: Option<&str>,
     mut progress: impl FnMut(DownloadAssetProgress),
+    still_allowed: &impl Fn() -> bool,
 ) -> Result<DownloadedAsset, String> {
     let mut last_error = None;
     for attempt_index in 0..DOWNLOAD_RETRY_ATTEMPTS {
-        match download_asset_resumable_once(dir, asset, proxy_url, &mut progress) {
+        if !still_allowed() { return Err("Component download cancelled".into()); }
+        match download_asset_resumable_once(dir, asset, proxy_url, &mut progress, still_allowed) {
             Ok(downloaded) => return Ok(downloaded),
             Err(error) => {
                 last_error = Some(error);
+                if !still_allowed() { return Err("Component download cancelled".into()); }
                 if attempt_index + 1 < DOWNLOAD_RETRY_ATTEMPTS {
                     thread::sleep(Duration::from_millis(
                         DOWNLOAD_RETRY_BACKOFF_BASE_MS * (attempt_index as u64 + 1),
@@ -2122,9 +2452,10 @@ fn download_asset_resumable_once(
     asset: &ReleaseAsset,
     proxy_url: Option<&str>,
     progress: &mut impl FnMut(DownloadAssetProgress),
+    still_allowed: &impl Fn() -> bool,
 ) -> Result<DownloadedAsset, String> {
     async_http::block_on(download_asset_resumable_once_async(
-        dir, asset, proxy_url, progress,
+        dir, asset, proxy_url, progress, still_allowed,
     ))
 }
 
@@ -2133,6 +2464,7 @@ async fn download_asset_resumable_once_async(
     asset: &ReleaseAsset,
     proxy_url: Option<&str>,
     progress: &mut impl FnMut(DownloadAssetProgress),
+    still_allowed: &impl Fn() -> bool,
 ) -> Result<DownloadedAsset, String> {
     let final_path = dir.join("asset");
     let part_path = dir.join("asset.part");
@@ -2220,6 +2552,7 @@ async fn download_asset_resumable_once_async(
 
     let mut downloaded = already;
     let mut last_percent = None;
+    let mut last_admission_bytes = already;
     while let Some(chunk) = response
         .chunk()
         .await
@@ -2228,6 +2561,15 @@ async fn download_asset_resumable_once_async(
         file.write_all(&chunk)
             .map_err(|error| format!("Could not write {}: {error}", part_path.display()))?;
         downloaded = downloaded.saturating_add(chunk.len() as u64);
+        // Bounded admission cost: don't read YAML for every HTTP chunk.
+        // Keep the owned, resumable partial on cancellation; never publish it.
+        if downloaded.saturating_sub(last_admission_bytes) >= 1024 * 1024 {
+            last_admission_bytes = downloaded;
+            if !still_allowed() {
+                file.sync_all().map_err(|e| format!("Could not sync cancelled component partial: {e}"))?;
+                return Err("Component download cancelled".into());
+            }
+        }
         let percent = total
             .filter(|total| *total > 0)
             .map(|total| ((downloaded.saturating_mul(100)) / total).min(100) as u8);
@@ -2254,6 +2596,7 @@ async fn download_asset_resumable_once_async(
             ));
         }
     }
+    if !still_allowed() { return Err("Component download cancelled".into()); }
     finalize_component_download(asset, &part_path, &final_path, &part_metadata_path)
 }
 
@@ -2453,6 +2796,11 @@ fn apply_tool_update(
     cache_root: &Path,
     mut progress: impl FnMut(Option<u8>),
 ) -> Result<(), String> {
+    // Never allow the generic multi-file copy/rollback path to overwrite
+    // yt-dlp, even if a future caller bypasses the dispatch above.
+    if id == ManagedComponentId::YtDlp {
+        return Err("yt-dlp requires coordinated single-file publication".to_owned());
+    }
     let tool = id
         .as_dependency_tool()
         .ok_or_else(|| "component is not a dependency tool".to_owned())?;

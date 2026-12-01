@@ -2131,6 +2131,7 @@ fn run_yt_dlp_cache_downloader(
     manifest_info: MusicCacheManifestInfo,
     cancel_requested: Option<Arc<AtomicBool>>,
 ) -> Result<(), String> {
+    let passive = crate::infrastructure::passive_use_events::UseScope::begin();
     fs::create_dir_all(&paths.dir)
         .map_err(|error| format!("Could not create music stream cache: {error}"))?;
     if music_cache_cancel_requested(cancel_requested.as_ref()) {
@@ -2146,8 +2147,7 @@ fn run_yt_dlp_cache_downloader(
         .map_err(|error| format!("Could not initialize yt-dlp audio cache: {error}"))?;
     command.stdout(if pipe_audio { std::process::Stdio::piped() } else { std::process::Stdio::null() })
         .stderr(std::process::Stdio::piped());
-    let mut child = command
-        .spawn()
+    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut command)
         .map_err(|error| format!("Could not start yt-dlp music cache download: {error}"))?;
     let _process_guard = crate::infrastructure::track_child_process(&child, "yt-dlp music stream cache");
     let Some(mut stderr) = child.stderr.take() else {
@@ -2224,6 +2224,10 @@ fn run_yt_dlp_cache_downloader(
         reader.join().map_err(|_| "yt-dlp audio pipe reader panicked.".to_owned())?
             .map_err(|error| format!("Could not cache yt-dlp audio output: {error}"))
     }).transpose();
+    // The cancellation/error path may have reaped the child in stop_music_cache_child.
+    let exit_confirmed = status.is_ok() || matches!(child.try_wait(), Ok(Some(_)));
+    use_access.finish_successful(exit_confirmed && stderr.is_ok() && pipe_result.is_ok(),
+        status.as_ref().is_ok_and(|status| status.success()) && !music_cache_cancel_requested(cancel_requested.as_ref()));
     if !pipe_audio {
         update_cache_progress_from_file(&paths.media, &cache_state, manifest_info.expected_bytes);
     }
@@ -2266,6 +2270,7 @@ fn run_yt_dlp_cache_downloader(
         let _ = write_cache_manifest(&paths, &manifest_info, false,
             cache_state.expected_bytes(), cache_state.ranges_snapshot());
     }
+    passive.complete(result.is_ok() && !music_cache_cancel_requested(cancel_requested.as_ref()));
     result
 }
 

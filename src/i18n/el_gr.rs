@@ -434,6 +434,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "Ενέργεια προσθήκης",
         "options.download_directly" => "Άμεση λήψη",
         "options.clipboard_change" => "Αλλαγή πρόχειρου",
+        "options.dependency_updates" => "Ενημερώσεις εξαρτήσεων",
+        "options.auto_update_yt_dlp" => "Αυτόματη ενημέρωση yt-dlp",
         "options.run_immediately" => "Άμεση εκτέλεση",
         "options.tabs" => "Καρτέλες",
         "options.log_tab" => "Καρτέλα καταγραφής",

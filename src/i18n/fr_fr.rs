@@ -444,6 +444,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "Action d’ajout",
         "options.download_directly" => "Télécharger directement",
         "options.clipboard_change" => "Changement du presse-papiers",
+        "options.dependency_updates" => "Mises à jour des dépendances",
+        "options.auto_update_yt_dlp" => "Mettre à jour yt-dlp automatiquement",
         "options.run_immediately" => "Exécuter immédiatement",
         "options.tabs" => "Onglets",
         "options.log_tab" => "Onglet Journal",

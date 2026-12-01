@@ -25,6 +25,8 @@ use super::{
 };
 use crate::domain::DownloadTimeRange;
 use super::download_workspace::{DownloadWorkspace, DELIVERY_CANCELLED};
+use super::passive_native_maintenance::NativeUseOwner;
+use super::passive_use_events::UseScope;
 
 #[path = "browser_gallery_zip.rs"]
 mod browser_gallery_zip;
@@ -896,7 +898,27 @@ fn stream_gallery_analysis(
 fn stream_analysis(
     request: &Value,
     writer: &mut impl Write,
-    cancelled: &AtomicBool,
+    cancelled: &Arc<AtomicBool>,
+    owner: &NativeUseOwner,
+) -> Result<Value, String> {
+    if !matches!(request.get("backend").and_then(Value::as_str), None | Some("y")) {
+        return stream_analysis_inner(request, writer, cancelled);
+    }
+    // Do not collect single-failure evidence from a playlist with incremental
+    // records. Gallery workers do not collect yt-dlp events at all.
+    let single = request.get("playlistScope").and_then(Value::as_str) != Some("playlist");
+    let scope = if single { UseScope::begin_analysis() } else { UseScope::begin() };
+    let result = stream_analysis_inner(request, writer, cancelled);
+    let active = !cancelled.load(Ordering::Acquire);
+    let accepted = active && result.as_ref().is_ok_and(|data| data["event"] != "stopped");
+    owner.record(scope.complete_native(accepted, active && single && result.is_err()));
+    result
+}
+
+fn stream_analysis_inner(
+    request: &Value,
+    writer: &mut impl Write,
+    cancelled: &Arc<AtomicBool>,
 ) -> Result<Value, String> {
     match request.get("backend").and_then(Value::as_str) {
         Some("g") => return stream_gallery_analysis(request, writer, cancelled),
@@ -1004,7 +1026,40 @@ fn stream_analysis(
             return Err(warning);
         }
     } else {
-        let output = match analyze_current_source(&tools, url, config.use_browser_cookies)? {
+        // Only this unstreamed, current-source attempt can recover inline.
+        // No item frame has been emitted yet; do not replay the request, the
+        // playlist worker, the other backend, or any downloaded artifact.
+        let analyze = || analyze_current_source(&tools, url, config.use_browser_cookies);
+        let output = match analyze() {
+            Ok(output) => output,
+            Err(original_error) => {
+                if cancelled.load(Ordering::Acquire) {
+                    return Ok(json!({ "event": "stopped", "backend": "y" }));
+                }
+                use super::passive_use_events::{take_current_failed_analysis, recover_failed_command, record_failed_analysis};
+                let Some(event) = take_current_failed_analysis() else { return Err(original_error); };
+                let recovery = if tools.managed_download_config.is_none() {
+                    recover_failed_command(event.clone(), Arc::clone(cancelled), analyze)
+                } else { None };
+                if cancelled.load(Ordering::Acquire) {
+                    return Ok(json!({ "event": "stopped", "backend": "y" }));
+                }
+                match recovery {
+                    Some(Ok(output)) => output,
+                    Some(Err(retry_error)) => return Err(format!("{original_error}\nAfter updating yt-dlp, analysis retry failed: {retry_error}")),
+                    None => {
+                        // Preserve a deferred failure for a later accepted use;
+                        // the ticket never contains the original command.
+                        record_failed_analysis(event);
+                        return Err(original_error);
+                    }
+                }
+            }
+        };
+        if cancelled.load(Ordering::Acquire) {
+            return Ok(json!({ "event": "stopped", "backend": "y" }));
+        }
+        let output = match output {
             super::yt_dlp_source_analysis::DesktopSourceAnalysis::Single(output) => output,
             super::yt_dlp_source_analysis::DesktopSourceAnalysis::Playlist => {
                 return Ok(
@@ -1079,7 +1134,8 @@ fn analyze_current_source(
 fn stream_combined_analysis(
     request: &Value,
     writer: &mut impl Write,
-    cancelled: &AtomicBool,
+    cancelled: &Arc<AtomicBool>,
+    owner: &NativeUseOwner,
 ) -> Result<Value, String> {
     let backends = request
         .get("backends")
@@ -1111,7 +1167,7 @@ fn stream_combined_analysis(
         }
         let mut per_backend = request.clone();
         per_backend["backend"] = json!(name);
-        match stream_analysis(&per_backend, &mut *writer, cancelled) {
+        match stream_analysis(&per_backend, &mut *writer, cancelled, owner) {
             Ok(mut final_event) => {
                 final_event["backend"] = json!(name);
                 write_response(
@@ -1878,9 +1934,7 @@ fn stream_download(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = prepared
-        .command
-        .spawn()
+    let (mut child, use_access) = super::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut prepared.command)
         .map_err(|error| format!("Could not start yt-dlp: {error}"))?;
     let process_guard = super::track_child_process(&child, "yt-dlp browser download");
     if cancelled.load(Ordering::Acquire) {
@@ -1963,11 +2017,18 @@ fn stream_download(
     let stdout_result = stdout_reader.join();
     let stderr_result = stderr_reader.join();
     let status = child.wait().map_err(|error| format!("Could not wait for yt-dlp: {error}"));
-    if status.is_err() {
+    let exit_confirmed = if status.is_err() {
         super::force_cleanup_tracked_processes();
         let _ = child.kill();
-        let _ = child.wait();
-    }
+        child.wait().is_ok()
+    } else {
+        true
+    };
+    use_access.finish_successful(
+        exit_confirmed && matches!(&stdout_result, Ok(Ok(()))) && matches!(&stderr_result, Ok(Ok(()))),
+        status.as_ref().is_ok_and(|status| status.success()) && response_error.is_none()
+            && !cancelled.load(Ordering::Acquire),
+    );
     drop(process_guard);
     let status = status?;
     if let Some(error) = response_error { return Err(error); }
@@ -2015,8 +2076,7 @@ fn handle_request(raw: &str) -> Result<(&'static str, Value), String> {
                 .pick_folder()
                 .map(|path| path.to_string_lossy().into_owned());
             if let Some(directory) = directory.as_deref() {
-                config.set_download_dir(directory);
-                config.save()?;
+                config.save_selected_download_dir(directory)?;
             }
             Ok((
                 "Folder selection complete",
@@ -2122,6 +2182,7 @@ fn configure_binary_stdio() -> Result<(), String> {
 }
 
 pub fn run_native_host_if_requested() -> bool {
+    if super::passive_native_maintenance::run_worker_if_requested() { return true; }
     let origin = std::env::args()
         .skip(1)
         .find(|argument| argument.starts_with("chrome-extension://"));
@@ -2131,6 +2192,9 @@ pub fn run_native_host_if_requested() -> bool {
     let mut writer = std::io::stdout().lock();
     let started = std::time::Instant::now();
     let mut request_trace = None;
+    // Direct-analysis terminal errors may be sent here before handoff. Avoid
+    // emitting a duplicate error in the outer handler, but keep diagnostics.
+    let mut terminal_error_sent = false;
     let result = (|| -> Result<(), String> {
         configure_binary_stdio()?;
         if origin != EXTENSION_ORIGIN {
@@ -2169,6 +2233,8 @@ pub fn run_native_host_if_requested() -> bool {
         if action == Some("download") {
             let cancelled = Arc::new(AtomicBool::new(false));
             let cancellation = Arc::clone(&cancelled);
+            let terminal = Arc::new(AtomicBool::new(false));
+            let terminal_for_listener = Arc::clone(&terminal);
             thread::spawn(move || {
                 let cancel_requested = read_message(std::io::stdin().lock())
                     .ok()
@@ -2180,12 +2246,16 @@ pub fn run_native_host_if_requested() -> bool {
                             .map(|action| action == "cancelDownload")
                     })
                     .unwrap_or(true);
-                if cancel_requested {
-                    cancellation.store(true, Ordering::Release);
+                if cancel_requested && !terminal_for_listener.load(Ordering::Acquire) {
+                    super::passive_use_events::cancel_native_request(&cancellation);
                     super::force_cleanup_tracked_processes();
                 }
             });
+            let owner = NativeUseOwner::default();
+            let scope = UseScope::begin();
             let data = stream_download(&request, &mut writer, &cancelled)?;
+            owner.record(scope.complete_native(data["event"] == "complete"
+                && !cancelled.load(Ordering::Acquire), false));
             write_response(
                 &mut writer,
                 &NativeResponse {
@@ -2193,7 +2263,10 @@ pub fn run_native_host_if_requested() -> bool {
                     message: "Download complete",
                     data: Some(data),
                 },
-            )
+            )?;
+            terminal.store(true, Ordering::Release);
+            owner.handoff(&cancelled);
+            Ok(())
         } else if matches!(
             action,
             Some(
@@ -2206,6 +2279,8 @@ pub fn run_native_host_if_requested() -> bool {
         ) {
             let cancelled = Arc::new(AtomicBool::new(false));
             let cancellation = Arc::clone(&cancelled);
+            let terminal = Arc::new(AtomicBool::new(false));
+            let terminal_for_listener = Arc::clone(&terminal);
             thread::spawn(move || {
                 let cancel_requested = read_message(std::io::stdin().lock())
                     .ok()
@@ -2217,11 +2292,12 @@ pub fn run_native_host_if_requested() -> bool {
                             .map(|action| action == "cancelAnalysis")
                     })
                     .unwrap_or(true);
-                if cancel_requested {
-                    cancellation.store(true, Ordering::Release);
+                if cancel_requested && !terminal_for_listener.load(Ordering::Acquire) {
+                    super::passive_use_events::cancel_native_request(&cancellation);
                     super::force_cleanup_tracked_processes();
                 }
             });
+            let owner = NativeUseOwner::default();
             let data = if action == Some("galleryRead") {
                 stream_gallery_analysis(&request, &mut writer, &cancelled)?
             } else if matches!(
@@ -2233,11 +2309,26 @@ pub fn run_native_host_if_requested() -> bool {
                     &request,
                     &mut writer,
                     &cancelled,
+                    &owner,
                 )?
             } else if request.get("backend").and_then(Value::as_str) == Some("both") {
-                stream_combined_analysis(&request, &mut writer, &cancelled)?
+                stream_combined_analysis(&request, &mut writer, &cancelled, &owner)?
             } else {
-                stream_analysis(&request, &mut writer, &cancelled)?
+                // Only the direct single-analysis path can return a typed,
+                // empty-output failure before its terminal error response.
+                match stream_analysis(&request, &mut writer, &cancelled, &owner) {
+                    Ok(data) => data,
+                    Err(error) => {
+                        if write_response(&mut writer, &NativeResponse {
+                            ok: false, message: &error, data: Some(json!({ "event": "error" })),
+                        }).is_ok() {
+                            terminal_error_sent = true;
+                            terminal.store(true, Ordering::Release);
+                            owner.handoff(&cancelled);
+                        }
+                        return Err(error);
+                    }
+                }
             };
             write_response(
                 &mut writer,
@@ -2246,7 +2337,10 @@ pub fn run_native_host_if_requested() -> bool {
                     message: "Analysis complete",
                     data: Some(data),
                 },
-            )
+            )?;
+            terminal.store(true, Ordering::Release);
+            owner.handoff(&cancelled);
+            Ok(())
         } else {
             let (message, data) = handle_request(&raw)?;
             write_response(
@@ -2268,7 +2362,7 @@ pub fn run_native_host_if_requested() -> bool {
             json!({"elapsedMs": started.elapsed().as_millis(), "success": result.is_ok()}),
         );
     }
-    if let Err(error) = result {
+    if let Err(error) = result && !terminal_error_sent {
         let _ = write_response(
             &mut writer,
             &NativeResponse {

@@ -1,4 +1,5 @@
 use super::*;
+use super::workflow_runtime::PendingAnalysisRecovery;
 
 impl AppState {
     pub(super) fn enqueue_item_analysis(&mut self, item_id: QueueItemId, source: String) {
@@ -58,6 +59,8 @@ impl AppState {
                 tool_log_action_id: None,
                 command_line: None,
                 result: Err(error),
+                passive_failure: None,
+                recovery_token: None,
             });
             return;
         }
@@ -71,6 +74,8 @@ impl AppState {
                 tool_log_action_id: None,
                 command_line: None,
                 result: Err(error),
+                passive_failure: None,
+                recovery_token: None,
             });
             return;
         }
@@ -81,15 +86,34 @@ impl AppState {
         let tool_paths = self.tool_paths.clone();
         let tx = self.analyze_result_tx.clone();
         let source_for_worker = source.clone();
+        // This is an analysis-owner lifetime token, not a download child
+        // slot. A new attempt invalidates an older token for this workflow.
+        let cancelled = workflow_id.and_then(|id| self.active_workflows.get_mut(&id))
+            .filter(|workflow| Some(workflow.item_id) == target_item_id
+                && workflow.kind == WorkflowKind::AnalyzeMetadata)
+            .map(|workflow| {
+                let flag = Arc::new(AtomicBool::new(false));
+                if let Some(old) = workflow.cancel_requested.replace(flag.clone()) {
+                    old.store(true, Ordering::Release);
+                }
+                flag
+            });
 
         thread::spawn(move || {
+            let mut passive = crate::infrastructure::passive_use_events::UseScope::begin_analysis();
             let output = crate::infrastructure::yt_dlp_source_analysis::analyze_desktop_source(&tool_paths, &source_for_worker, use_cookies)
                 .and_then(|output| match output {
                     crate::infrastructure::yt_dlp_source_analysis::DesktopSourceAnalysis::Single(output) => Ok(output),
                     crate::infrastructure::yt_dlp_source_analysis::DesktopSourceAnalysis::Playlist => Err(AnalyzeError {message: "This URL is a playlist. Use Standard Mode Batch import instead of single-video analysis.".into(), command_line: None}),
                 });
             let (result, command_line) = analyze_output_parts(output);
-            let _ = tx.send(AnalyzeResult {
+            let success = result.is_ok();
+            let passive_failure = if !success {
+                passive.take_failed_analysis().map(|event| PendingAnalysisRecovery {
+                    event, tools: tool_paths, cancelled,
+                })
+            } else { None };
+            let delivered = tx.send(AnalyzeResult {
                 source: source_for_worker,
                 target_item_id,
                 workflow_id,
@@ -97,8 +121,73 @@ impl AppState {
                 tool_log_action_id,
                 command_line,
                 result,
+                passive_failure,
+                recovery_token: None,
+            }).is_ok();
+            passive.complete(success && delivered);
+        });
+    }
+
+    pub(super) fn is_current_analysis_recovery(
+        &self, item_id: Option<QueueItemId>, workflow_id: Option<WorkflowRunId>,
+        source: &str, token: &Arc<AtomicBool>,
+    ) -> bool {
+        let (Some(item_id), Some(workflow_id)) = (item_id, workflow_id) else { return false; };
+        !token.load(Ordering::Acquire)
+            && self.active_workflows.get(&workflow_id).is_some_and(|workflow| {
+                workflow.item_id == item_id && workflow.kind == WorkflowKind::AnalyzeMetadata
+                    && workflow.cancel_requested.as_ref().is_some_and(|current| Arc::ptr_eq(current, token))
+            })
+            && self.queue_item_by_id(item_id).is_some_and(|item| {
+                // The queue entry may have been retargeted without launching
+                // another analysis yet. Never replay the old URL into it.
+                item.source_url == source
+                    && matches!(item.metadata_state, MetadataState::Queued | MetadataState::Running)
+                    && item.workflows.iter().any(|run| run.id == workflow_id
+                        && run.kind == WorkflowKind::AnalyzeMetadata && run.state == WorkflowState::Running
+                        && run.detail == source)
+            })
+            && !self.active_workflows.values().any(|workflow| {
+                workflow.item_id == item_id && workflow.workflow_id != workflow_id
+                    && workflow.kind == WorkflowKind::AnalyzeMetadata
+            })
+    }
+
+    /// Called by the UI only after its existing Cookie fallback decision and
+    /// current-owner checks. Hold the original error until the operation ends.
+    /// A replay result cannot itself contain a new failure recovery request.
+    pub(super) fn spawn_passive_analysis_recovery(
+        &mut self, pending: PendingAnalysisRecovery, source: String,
+        item_id: Option<QueueItemId>, workflow_id: Option<WorkflowRunId>,
+        use_cookies: bool, original_error: String,
+    ) -> Result<(), String> {
+        use crate::infrastructure::passive_use_events::{AnalysisRecoveryResult, recover_failed_analysis};
+        let PendingAnalysisRecovery { event, tools, cancelled } = pending;
+        let Some(token) = cancelled else { return Err(original_error); };
+        if !self.is_current_analysis_recovery(item_id, workflow_id, &source, &token) {
+            return Err(original_error);
+        }
+        let tx = self.analyze_result_tx.clone();
+        let log_id = Some(self.push_tool_log_action(self.app_mode.config_value(), "analyze recovery"));
+        let error_on_spawn = original_error.clone();
+        let result = thread::Builder::new().name("yt-dlp-analysis-recovery".into()).spawn(move || {
+            let (result, command_line) = match recover_failed_analysis(event, &tools, &source, use_cookies, token.clone()) {
+                AnalysisRecoveryResult::NotRetried => (Err(original_error), None),
+                AnalysisRecoveryResult::Retried(output) => {
+                    let (result, command_line) = analyze_output_parts(output);
+                    let result = result.map_err(|retry_error| format!("{original_error}\nAfter updating yt-dlp, analysis retry failed: {retry_error}"));
+                    (result, command_line)
+                }
+            };
+            let _ = tx.send(AnalyzeResult {
+                source, target_item_id: item_id, workflow_id, used_cookies: use_cookies,
+                tool_log_action_id: log_id, command_line, result, passive_failure: None,
+                recovery_token: Some(token),
             });
         });
+        if result.is_err() { return Err(error_on_spawn); }
+        self.last_action = "Checking yt-dlp after analysis failure...".to_owned();
+        Ok(())
     }
 
     pub(super) fn disable_missing_aria2_for_request(&self, request: &mut DownloadRequest) -> bool {

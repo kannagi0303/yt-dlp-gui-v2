@@ -10,22 +10,26 @@ const HEADER: &str = "# Only settings that differ from the application defaults 
 
 pub(super) fn decode(content: &str) -> Result<AppConfig, String> {
     let document: Value = serde_yaml::from_str(content).map_err(|e| e.to_string())?;
-    if !document.is_null() && !document.is_mapping() {
-        return Err("Settings must be a YAML mapping.".to_owned());
-    }
+    let mut unrecognized = match document {
+        Value::Null => Mapping::new(),
+        Value::Mapping(mapping) => mapping,
+        _ => return Err("Settings must be a YAML mapping.".to_owned()),
+    };
     let mut snapshot = Value::Mapping(Mapping::new());
     for field in schema::FIELDS {
-        if let Some(value) = read_path(&document, field.path)? {
-            insert_path(&mut snapshot, field.source, value.clone());
+        if let Some(value) = take_path(&mut unrecognized, field.path)? {
+            insert_path(&mut snapshot, field.source, value);
         }
     }
-    serde_yaml::from_value(snapshot).map_err(|e| e.to_string())
+    let mut config: AppConfig = serde_yaml::from_value(snapshot).map_err(|e| e.to_string())?;
+    config.unrecognized_settings = unrecognized;
+    Ok(config)
 }
 
 pub(super) fn encode(config: &AppConfig) -> Result<String, String> {
     let snapshot = serde_yaml::to_value(config).map_err(|e| e.to_string())?;
     let defaults = serde_yaml::to_value(AppConfig::default()).map_err(|e| e.to_string())?;
-    let mut document = Value::Mapping(Mapping::new());
+    let mut document = Value::Mapping(config.unrecognized_settings.clone());
     for field in schema::FIELDS {
         let Some(value) = read_path(&snapshot, field.source)? else {
             continue;
@@ -44,6 +48,28 @@ pub(super) fn encode(config: &AppConfig) -> Result<String, String> {
         write_mapping(&mut output, document.as_mapping().unwrap(), "", 0)?;
     }
     Ok(output)
+}
+
+/// Move schema-owned leaves out of the input, retaining their unknown siblings.
+fn take_path(mapping: &mut Mapping, path: &str) -> Result<Option<Value>, String> {
+    let Some((group, remainder)) = path.split_once('.') else {
+        return Ok(mapping.remove(path));
+    };
+    let Some(value) = mapping.get_mut(group) else {
+        return Ok(None);
+    };
+    let (taken, empty) = match value {
+        Value::Null => (None, true),
+        Value::Mapping(children) => {
+            let taken = take_path(children, remainder)?;
+            (taken, children.is_empty())
+        }
+        _ => return Err(format!("Expected a settings group at {group}.")),
+    };
+    if empty {
+        mapping.remove(group);
+    }
+    Ok(taken)
 }
 
 fn read_path<'a>(value: &'a Value, path: &str) -> Result<Option<&'a Value>, String> {
@@ -100,38 +126,42 @@ fn write_mapping(
 ) -> Result<(), String> {
     let indent = "  ".repeat(depth);
     for (key, value) in mapping {
-        let name = key.as_str().ok_or("Settings keys must be strings.")?;
-        let path = if parent.is_empty() {
-            name.to_owned()
-        } else {
-            format!("{parent}.{name}")
-        };
-        let comment = schema::FIELDS
-            .iter()
-            .find(|field| field.path == path)
-            .map(|field| field.comment)
-            .or_else(|| {
-                schema::GROUPS
-                    .iter()
-                    .find(|(p, _)| *p == path)
-                    .map(|(_, c)| *c)
-            });
-        if let Some(comment) = comment {
-            output.push_str(&format!("{indent}# {comment}\n"));
-        }
-        if let Some(children) = value.as_mapping().filter(|m| !m.is_empty()) {
-            output.push_str(&format!("{indent}{name}:\n"));
-            write_mapping(output, children, &path, depth + 1)?;
-        } else {
-            // Serialize the whole leaf entry to preserve YAML quoting and block scalars.
-            let mut leaf = Mapping::new();
-            leaf.insert(key.clone(), value.clone());
-            let yaml = serde_yaml::to_string(&leaf).map_err(|e| e.to_string())?;
-            for line in yaml.lines() {
-                output.push_str(&indent);
-                output.push_str(line);
-                output.push('\n');
+        if let Some(name) = key.as_str().filter(|name| !name.contains('.')) {
+            let path = if parent.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{parent}.{name}")
+            };
+            let comment = schema::FIELDS
+                .iter()
+                .find(|field| field.path == path)
+                .map(|field| field.comment)
+                .or_else(|| {
+                    schema::GROUPS
+                        .iter()
+                        .find(|(p, _)| *p == path)
+                        .map(|(_, c)| *c)
+                });
+            if let Some(comment) = comment {
+                output.push_str(&format!("{indent}# {comment}\n"));
             }
+            let is_schema_group = schema::FIELDS.iter().any(|field| {
+                field.path.strip_prefix(&path).is_some_and(|suffix| suffix.starts_with('.'))
+            });
+            if is_schema_group && let Some(children) = value.as_mapping().filter(|m| !m.is_empty()) {
+                output.push_str(&format!("{indent}{name}:\n"));
+                write_mapping(output, children, &path, depth + 1)?;
+                continue;
+            }
+        }
+        // Serialize the whole entry to preserve YAML quoting and block scalars.
+        let mut leaf = Mapping::new();
+        leaf.insert(key.clone(), value.clone());
+        let yaml = serde_yaml::to_string(&leaf).map_err(|e| e.to_string())?;
+        for line in yaml.lines() {
+            output.push_str(&indent);
+            output.push_str(line);
+            output.push('\n');
         }
     }
     Ok(())

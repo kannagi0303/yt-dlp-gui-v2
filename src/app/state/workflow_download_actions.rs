@@ -92,6 +92,17 @@ impl AppState {
         kind: WorkflowKind,
         tool: ToolKind,
     ) {
+        // A newer analysis owner for the same item invalidates an older
+        // passive-recovery token before it can publish or start a replay.
+        if kind == WorkflowKind::AnalyzeMetadata {
+            for workflow in self.active_workflows.values() {
+                if workflow.item_id == item_id && workflow.kind == WorkflowKind::AnalyzeMetadata {
+                    if let Some(cancelled) = workflow.cancel_requested.as_ref() {
+                        cancelled.store(true, Ordering::Release);
+                    }
+                }
+            }
+        }
         self.active_workflows.insert(
             workflow_id,
             ActiveWorkflow {
@@ -118,7 +129,13 @@ impl AppState {
     }
 
     pub(super) fn unregister_active_workflow(&mut self, workflow_id: WorkflowRunId) {
-        self.active_workflows.remove(&workflow_id);
+        if let Some(workflow) = self.active_workflows.remove(&workflow_id) {
+            if workflow.kind == WorkflowKind::AnalyzeMetadata {
+                if let Some(cancelled) = workflow.cancel_requested {
+                    cancelled.store(true, Ordering::Release);
+                }
+            }
+        }
         self.prune_delivery_conflicts();
     }
 

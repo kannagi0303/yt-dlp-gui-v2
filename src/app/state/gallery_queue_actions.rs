@@ -1,5 +1,6 @@
 //! Standard-mode backend selection and gallery-dl download lifecycle.
 use super::gallery_analysis_log::{analysis_worker_panic, send_analysis_log};
+use crate::infrastructure::passive_use_events::{CompletedUse, UseScope, schedule_accepted_use};
 use super::*;
 use crate::app::download_worker::{DownloadResult, wait_download_child};
 use crate::app::gallery_canonical_metadata::map_gallery_artifact_metadata;
@@ -36,12 +37,14 @@ pub(super) enum GalleryRouteOutcome {
     ChooseDownloader,
     YtPlaylist {
         gallery: Option<GalleryAnalysis>,
+        passive_use: Option<CompletedUse>,
     },
     Analyzed {
         video: Result<Value, String>,
         gallery: Result<GalleryAnalysis, String>,
         tried_video: bool,
         tried_gallery: bool,
+        passive_use: Option<CompletedUse>,
     },
 }
 
@@ -360,6 +363,7 @@ impl AppState {
                     let _trace = crate::infrastructure::operation_diagnostics::enter(&trace);
                     let started = std::time::Instant::now();
                     send_analysis_log(&tx, &route_source, &source, kind, action_id, "yt-dlp", ToolLogStatus::Running, String::new(), format!("traceId={trace}; cookiesRequested={use_cookies}; stage=starting"));
+                    let passive = UseScope::begin_analysis();
                     let output = crate::infrastructure::yt_dlp_source_analysis::analyze_desktop_source(
                         &video_paths,
                         &source,
@@ -391,7 +395,9 @@ impl AppState {
                             });
                         }
                     }
-                    result
+                    let succeeded = result.is_ok();
+                    let failed_analysis = result.as_ref().err().is_some_and(|error| !should_retry_analyze_with_cookies(error));
+                    (result, passive.complete_native(succeeded, failed_analysis))
                 })
             });
             let gallery_worker = tried_gallery.then(|| {
@@ -477,18 +483,18 @@ impl AppState {
                     result
                 })
             });
-            let video = video_worker.map_or_else(
-                || Err("yt-dlp was not selected by the URL rules.".to_owned()),
+            let (video, passive_use) = video_worker.map_or_else(
+                || (Err("yt-dlp was not selected by the URL rules.".to_owned()), None),
                 |worker| {
                     worker.join().unwrap_or_else(|_| {
-                        Err(analysis_worker_panic(
+                        (Err(analysis_worker_panic(
                             &tx,
                             &source,
                             &video_source,
                             kind,
                             action_id,
                             "yt-dlp",
-                        ))
+                        )), None)
                     })
                 },
             );
@@ -520,6 +526,7 @@ impl AppState {
                         video_source,
                         kind,
                         outcome: GalleryRouteOutcome::YtPlaylist {
+                            passive_use,
                             // Media result already delivered by GalleryReady.
                             gallery: if kind == GalleryRoutePromptKind::Media {
                                 None
@@ -561,6 +568,7 @@ impl AppState {
                     gallery,
                     tried_video: matched.yt_dlp,
                     tried_gallery,
+                    passive_use,
                 },
             });
         });
@@ -638,7 +646,7 @@ impl AppState {
                     .to_owned();
                     continue;
                 }
-                GalleryRouteOutcome::YtPlaylist { gallery } => {
+                GalleryRouteOutcome::YtPlaylist { gallery, passive_use } => {
                     // Both-tools selection still retains a successful gallery result.
                     // No gallery download is started implicitly by this scope decision.
                     if kind == GalleryRoutePromptKind::Media {
@@ -655,6 +663,7 @@ impl AppState {
                             music_compact: false,
                         });
                     }
+                    schedule_accepted_use(passive_use);
                     continue;
                 }
                 GalleryRouteOutcome::Analyzed {
@@ -662,7 +671,11 @@ impl AppState {
                     gallery,
                     tried_video,
                     tried_gallery,
-                } => (video, gallery, tried_video, tried_gallery),
+                    passive_use,
+                } => {
+                    schedule_accepted_use(passive_use);
+                    (video, gallery, tried_video, tried_gallery)
+                },
             };
             let gallery = gallery.and_then(|analysis| {
                 if analysis.media.is_empty() {

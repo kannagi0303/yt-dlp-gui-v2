@@ -50,6 +50,7 @@ fn options_label_width(ui: &Ui, state: &AppState) -> f32 {
             state.ui_i18n_text_for_key("advance.browser_connection"),
             add_action_text,
             clipboard_change_text,
+            state.ui_i18n_text_for_key("options.dependency_updates"),
             log_tab_text,
             unknown_filesize_formats_text,
             with_playlist_text,

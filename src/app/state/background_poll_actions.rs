@@ -12,6 +12,31 @@ impl AppState {
         loop {
             match self.analyze_result_rx.try_recv() {
                 Ok(message) => {
+                    // A recovery result may arrive after the owner was
+                    // replaced or removed. Do not apply it to another item.
+                    if let Some(token) = message.recovery_token.as_ref() {
+                        if !self.is_current_analysis_recovery(message.target_item_id, message.workflow_id, &message.source, token) {
+                            // Retire only the obsolete run that still owns
+                            // this exact token; never unregister its replacement.
+                            if let (Some(item_id), Some(workflow_id)) = (message.target_item_id, message.workflow_id) {
+                                if self.active_workflows.get(&workflow_id).is_some_and(|workflow| {
+                                    workflow.item_id == item_id && workflow.kind == WorkflowKind::AnalyzeMetadata
+                                        && workflow.cancel_requested.as_ref().is_some_and(|current| Arc::ptr_eq(current, token))
+                                }) {
+                                    if let Some(item) = self.queue_item_mut_by_id(item_id) {
+                                        if let Some(run) = item.workflows.iter_mut().find(|run| run.id == workflow_id) {
+                                            if matches!(run.state, WorkflowState::Queued | WorkflowState::Running) {
+                                                run.state = WorkflowState::Cancelled;
+                                            }
+                                        }
+                                    }
+                                    self.unregister_active_workflow(workflow_id);
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                    let is_recovery = message.recovery_token.is_some();
                     let analyze_succeeded = message.result.is_ok();
                     let analyze_error_detail = message.result.as_ref().err().cloned();
                     if let (Some(action_id), Some(command_line)) =
@@ -51,7 +76,7 @@ impl AppState {
                             );
                         }
                         Err(error) => {
-                            let should_retry_with_cookies = message
+                            let should_retry_with_cookies = !is_recovery && message
                                 .target_item_id
                                 .and_then(|item_id| self.queue_item_by_id(item_id))
                                 .is_some_and(|item| item.selection.use_cookies)
@@ -82,6 +107,38 @@ impl AppState {
                                 );
                                 continue;
                             }
+                            // Existing Cookie recovery has priority and already
+                            // returned above. Ignore superseded/removed queue
+                            // tasks; a direct analysis must still target the
+                            // current input. A replay requires the stronger
+                            // owner-token check below, not merely URL equality.
+                            let mut passive_failure = message.passive_failure.filter(|_| {
+                                if should_retry_analyze_with_cookies(&error) { return false; }
+                                match (message.target_item_id, message.workflow_id) {
+                                    (Some(item_id), Some(workflow_id)) => self.queue_item_by_id(item_id).is_some()
+                                        && self.active_workflows.get(&workflow_id).is_some_and(|workflow| {
+                                            workflow.item_id == item_id && workflow.kind == WorkflowKind::AnalyzeMetadata
+                                        }) && !self.active_workflow_cancel_requested(workflow_id),
+                                    (None, None) => self.primary_candidate_url().as_deref() == Some(message.source.as_str()),
+                                    _ => false,
+                                }
+                            });
+                            // Only this original, still-current owner may
+                            // keep the failure pending for a one-shot replay.
+                            if crate::infrastructure::passive_use_events::ANALYSIS_RECOVERY_ENABLED
+                                && self.config.auto_update_dependencies
+                                && passive_failure.as_ref().and_then(|pending| pending.cancelled.as_ref())
+                                    .is_some_and(|token| self.is_current_analysis_recovery(
+                                        message.target_item_id, message.workflow_id, &message.source, token,
+                                    ))
+                            {
+                                if let Some(pending) = passive_failure.take() {
+                                    if self.spawn_passive_analysis_recovery(
+                                        pending, message.source.clone(), message.target_item_id,
+                                        message.workflow_id, message.used_cookies, error.clone(),
+                                    ).is_ok() { continue; }
+                                }
+                            }
                             eprintln!("[analyze] {error}");
                             if let Some(item_id) = message.target_item_id {
                                 if let Some(item) = self.queue_item_mut_by_id(item_id) {
@@ -101,6 +158,9 @@ impl AppState {
                                 }
                             }
                             self.last_action = error;
+                            if let Some(pending) = passive_failure {
+                                crate::infrastructure::passive_use_events::schedule_failed_analysis_check(pending.event);
+                            }
                         }
                     }
                 }

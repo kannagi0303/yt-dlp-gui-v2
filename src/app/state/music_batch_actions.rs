@@ -33,6 +33,7 @@ impl AppState {
         let paths = self.tool_paths.clone();
         let use_cookies = self.item_defaults.use_cookies;
         thread::spawn(move || {
+            let passive = crate::infrastructure::passive_use_events::UseScope::begin();
             let result = (|| {
                 if !force
                     && !crate::infrastructure::extractor_index::match_embedded_yt_dlp_url(&source)
@@ -49,7 +50,9 @@ impl AppState {
                     use_cookies,
                 )
             })();
-            let _ = tx.send(AudioSourcePreflightResult { source, result });
+            let success = result.is_ok();
+            let delivered = tx.send(AudioSourcePreflightResult { source, result }).is_ok();
+            passive.complete(success && delivered);
         });
     }
 
@@ -280,6 +283,7 @@ impl AppState {
         let imported_template = "Imported {tail}".to_owned();
         let tool_log_action_id = self.push_tool_log_action("audio", "flat update");
         thread::spawn(move || {
+            let passive = crate::infrastructure::passive_use_events::UseScope::begin();
             let mut command_line = String::new();
             let result = (|| -> Result<PlaylistEntrySeed, String> {
                 let mut command =
@@ -289,7 +293,7 @@ impl AppState {
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())
                     .stdin(Stdio::null());
-                let mut child = command.spawn().map_err(|error| {
+                let (mut child, mut use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn_json_lines(&mut command, "yt-dlp music flat update").map_err(|error| {
                     format!("Could not start yt-dlp music flat import: {error}")
                 })?;
                 let _process_guard = track_child_process(&child, "yt-dlp music flat update");
@@ -305,8 +309,8 @@ impl AppState {
                 let stderr_handle = child.stderr.take().map(|mut stderr| {
                     thread::spawn(move || {
                         let mut stderr_text = String::new();
-                        let _ = stderr.read_to_string(&mut stderr_text);
-                        stderr_text
+                        let complete = stderr.read_to_string(&mut stderr_text).is_ok();
+                        (stderr_text, complete)
                     })
                 });
                 let mut reader = BufReader::new(stdout);
@@ -332,8 +336,10 @@ impl AppState {
                         continue;
                     }
                     let Ok(entry) = serde_json::from_str::<Value>(raw) else {
+                        use_access.invalidate_json_observation();
                         continue;
                     };
+                    use_access.observe_json(&entry);
                     if let Some(mut seed) =
                         playlist_entry_seed_from_json(&entry, &untitled_task, &imported_template)
                     {
@@ -349,9 +355,12 @@ impl AppState {
                 let status = child.wait().map_err(|error| {
                     format!("Could not wait for yt-dlp music flat import: {error}")
                 })?;
-                let stderr_text = stderr_handle
+                // The first-entry fast stop intentionally closes the stdout pipe.
+                drop(reader);
+                let (stderr_text, stderr_complete) = stderr_handle
                     .and_then(|handle| handle.join().ok())
                     .unwrap_or_default();
+                use_access.finish_successful(stderr_complete, first_seed.is_some());
                 if let Some(seed) = first_seed {
                     return Ok(seed);
                 }
@@ -381,11 +390,13 @@ impl AppState {
                     success: result.is_ok(),
                 });
             }
-            let _ = tx.send(MusicStreamResolveEvent::FlatUpdate {
+            let success = result.is_ok();
+            let delivered = tx.send(MusicStreamResolveEvent::FlatUpdate {
                 item_id,
                 source,
                 result,
-            });
+            }).is_ok();
+            passive.complete(success && delivered);
         });
     }
 
@@ -540,7 +551,10 @@ impl AppState {
         let tool_paths = self.tool_paths.clone();
         let cache_root = self.music_stream_cache_root();
         thread::spawn(move || {
-            if let Err(error) = cache_music_lyrics_with_yt_dlp(&tool_paths, &cache_root, job) {
+            let passive = crate::infrastructure::passive_use_events::UseScope::begin();
+            let result = cache_music_lyrics_with_yt_dlp(&tool_paths, &cache_root, job);
+            passive.complete(result.is_ok());
+            if let Err(error) = result {
                 eprintln!("[music-lyrics] cache skipped: {error}");
             }
         });

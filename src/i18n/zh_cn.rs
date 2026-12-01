@@ -367,6 +367,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "新增动作",
         "options.download_directly" => "直接下载",
         "options.clipboard_change" => "剪贴板变更",
+        "options.dependency_updates" => "依赖工具更新",
+        "options.auto_update_yt_dlp" => "自动更新 yt-dlp",
         "options.run_immediately" => "立即执行",
         "options.tabs" => "分页",
         "options.log_tab" => "记录分页",

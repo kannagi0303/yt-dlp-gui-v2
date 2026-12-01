@@ -328,6 +328,11 @@ pub(super) const FIELDS: &[Field] = &[
         comment: "Remember the window size between launches.",
     },
     Field {
+        source: "auto_update_dependencies",
+        path: "updates.auto_update_dependencies",
+        comment: "Automatically maintain v2-managed dependency tools after use. Default: true.",
+    },
+    Field {
         source: "prepare_skipped",
         path: "state.prepare_skipped",
         comment: "Whether the user skipped the preparation workflow.",
@@ -336,6 +341,11 @@ pub(super) const FIELDS: &[Field] = &[
         source: "component_update_cache",
         path: "state.component_updates",
         comment: "Last checked component versions and time (informational; not update authorization).",
+    },
+    Field {
+        source: "passive_yt_dlp_state",
+        path: "state.passive_dependency_updates.yt_dlp",
+        comment: "Observed yt-dlp version evidence and per-tool maintenance timing (not installation authorization).",
     },
     Field {
         source: "options_scroll_offset",
@@ -384,5 +394,6 @@ pub(super) const GROUPS: &[(&str, &str)] = &[
         "Graphics settings. Changes take effect on the next launch.",
     ),
     ("window", "Window preferences."),
+    ("updates", "Dependency maintenance preferences."),
     ("state", "Automatically saved application state."),
 ];

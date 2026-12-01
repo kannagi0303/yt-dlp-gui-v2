@@ -426,6 +426,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "Действие добавления",
         "options.download_directly" => "Скачать напрямую",
         "options.clipboard_change" => "Изменение буфера обмена",
+        "options.dependency_updates" => "Обновления зависимостей",
+        "options.auto_update_yt_dlp" => "Автоматически обновлять yt-dlp",
         "options.run_immediately" => "Запускать сразу",
         "options.tabs" => "Вкладки",
         "options.log_tab" => "Вкладка журнала",

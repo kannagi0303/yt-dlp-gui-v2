@@ -438,6 +438,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "Añadir acción",
         "options.download_directly" => "Descargar directamente",
         "options.clipboard_change" => "Cambio del portapapeles",
+        "options.dependency_updates" => "Actualizaciones de dependencias",
+        "options.auto_update_yt_dlp" => "Actualizar yt-dlp automáticamente",
         "options.run_immediately" => "Ejecutar de inmediato",
         "options.tabs" => "Pestañas",
         "options.log_tab" => "Pestaña de registro",

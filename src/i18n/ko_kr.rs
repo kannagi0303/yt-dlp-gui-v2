@@ -408,6 +408,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "추가 동작",
         "options.download_directly" => "바로 다운로드",
         "options.clipboard_change" => "클립보드 변경",
+        "options.dependency_updates" => "종속 도구 업데이트",
+        "options.auto_update_yt_dlp" => "yt-dlp 자동 업데이트",
         "options.run_immediately" => "즉시 실행",
         "options.tabs" => "탭",
         "options.log_tab" => "로그 탭",

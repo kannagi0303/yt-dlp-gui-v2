@@ -420,6 +420,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "追加時の動作",
         "options.download_directly" => "直接ダウンロード",
         "options.clipboard_change" => "クリップボード変更",
+        "options.dependency_updates" => "依存ツールの更新",
+        "options.auto_update_yt_dlp" => "yt-dlp を自動更新",
         "options.run_immediately" => "すぐ実行",
         "options.tabs" => "タブ",
         "options.log_tab" => "ログタブ",

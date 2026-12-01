@@ -420,6 +420,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "Akcja dodawania",
         "options.download_directly" => "Pobierz bezpośrednio",
         "options.clipboard_change" => "Zmiana schowka",
+        "options.dependency_updates" => "Aktualizacje zależności",
+        "options.auto_update_yt_dlp" => "Automatycznie aktualizuj yt-dlp",
         "options.run_immediately" => "Uruchom od razu",
         "options.tabs" => "Karty",
         "options.log_tab" => "Karta dziennika",

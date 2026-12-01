@@ -10,6 +10,7 @@ pub(super) fn run_music_download_worker(
     child_handle: Arc<Mutex<Option<Child>>>,
     cancel_requested: Arc<AtomicBool>,
 ) {
+    let passive = crate::infrastructure::passive_use_events::UseScope::begin();
     if !job.choice.save_mode.splits_chapters()
         && job.choice.embed_cover
         && !job.cover_path.as_ref().is_some_and(|path| path.is_file())
@@ -108,14 +109,16 @@ pub(super) fn run_music_download_worker(
     let chapters_split = result
         .as_ref()
         .is_ok_and(|(_, split)| *split);
-    let _ = tx.send(MusicDownloadEvent::Finished {
+    let success = result.is_ok();
+    let delivered = tx.send(MusicDownloadEvent::Finished {
         item_id: job.item_id,
         workflow_id: job.workflow_id,
         source_kind,
         split_chapters_requested: job.choice.save_mode.splits_chapters(),
         chapters_split,
         result: result.map(|(path, _)| path),
-    });
+    }).is_ok();
+    passive.complete(success && delivered && !cancel_requested.load(Ordering::Acquire));
 }
 
 pub(super) fn ensure_music_download_cover_path(job: &MusicDownloadJob) -> Option<PathBuf> {
@@ -761,8 +764,7 @@ pub(super) fn download_music_output_with_yt_dlp(
         command_line,
     } = prepared;
 
-    let mut child = command
-        .spawn()
+    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut command)
         .map_err(|error| format!("Could not start yt-dlp music download: {error}"))?;
     let _process_guard = track_child_process(&child, "yt-dlp music cache/download");
 
@@ -784,6 +786,10 @@ pub(super) fn download_music_output_with_yt_dlp(
     let status = wait_download_child(child_handle, cancel_requested);
     let stdout_lines = join_music_reader(stdout_handle, "yt-dlp stdout");
     let stderr_lines = join_music_reader(stderr_handle, "yt-dlp stderr");
+    use_access.finish_successful(
+        matches!(&status, Some(Ok(_))) && stdout_lines.is_ok() && stderr_lines.is_ok(),
+        matches!(&status, Some(Ok(status)) if status.success()) && !cancel_requested.load(Ordering::Acquire),
+    );
 
     if cancel_requested.load(Ordering::Relaxed) {
         let _ = tx.send(MusicDownloadEvent::ToolCommandFinished {

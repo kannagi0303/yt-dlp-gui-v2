@@ -29,6 +29,15 @@ pub(super) fn render_behavior_group(tui: &mut Tui, state: &mut AppState, form: S
         ) {
             state.set_clipboard_auto_add(enabled);
         }
+        if let Some(enabled) = settings_toggle_row(
+            tui,
+            form,
+            state.ui_i18n_text_for_key("options.dependency_updates"),
+            state.config.auto_update_dependencies,
+            state.ui_i18n_text_for_key("options.auto_update_yt_dlp"),
+        ) {
+            state.set_auto_update_dependencies(enabled);
+        }
     });
 }
 

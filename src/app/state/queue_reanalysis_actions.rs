@@ -1,5 +1,6 @@
 //! On-demand analysis for compact restored queues; no startup network or duplicate insertion.
 use super::*;
+use crate::infrastructure::passive_use_events::{CompletedUse, UseScope, schedule_accepted_use};
 use crate::domain::queue_reanalysis::{select_reanalyzed_video, validate_saved_selection};
 use crate::infrastructure::gallery_dl::GalleryDlBackend;
 
@@ -14,6 +15,7 @@ pub(super) struct QueueRefreshResult {
     action: QueueRefreshAction,
     result: Result<QueueRefreshOutput, String>,
     command_line: Option<String>,
+    passive_use: Option<CompletedUse>,
 }
 enum QueueRefreshOutput {
     Video(Value),
@@ -68,6 +70,7 @@ impl AppState {
         let tx = self.queue_refresh_tx.clone();
         self.last_action = format!("Refreshing saved item: {source}");
         thread::spawn(move || {
+            let passive = UseScope::begin_analysis();
             let mut command_line = None;
             let result = if gallery {
                 GalleryDlBackend::from_tool_paths(&paths)
@@ -93,7 +96,11 @@ impl AppState {
                     }
                 }
             };
+            let succeeded = result.is_ok();
+            let failed_analysis = !gallery && result.as_ref().err().is_some_and(|error| !should_retry_analyze_with_cookies(error));
+            let passive_use = passive.complete_native(succeeded, failed_analysis);
             let _ = tx.send(QueueRefreshResult {
+                passive_use,
                 item_id,
                 workflow_id,
                 action,
@@ -113,6 +120,7 @@ impl AppState {
             {
                 continue;
             }
+            let passive_use = message.passive_use;
             let action_id =
                 self.push_tool_log_action(self.app_mode.config_value(), "refresh saved item");
             if let Some(command) = message.command_line {
@@ -138,6 +146,7 @@ impl AppState {
             match message.result {
                 Err(error) => {
                     self.finish_queue_refresh_error(message.item_id, message.workflow_id, error);
+                    schedule_accepted_use(passive_use);
                     continue;
                 }
                 Ok(QueueRefreshOutput::Video(json)) => {
@@ -182,6 +191,7 @@ impl AppState {
                     self.mark_font_content_changed();
                 }
             }
+            schedule_accepted_use(passive_use);
             let validation = self.validate_queue_item_saved_selection(message.item_id);
             match message.action {
                 QueueRefreshAction::Picker(kind) => {

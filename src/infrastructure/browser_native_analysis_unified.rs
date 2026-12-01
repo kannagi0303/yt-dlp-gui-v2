@@ -5,7 +5,7 @@
 //! limits individual messages to 1 MiB).
 
 use super::{
-    AppConfig, AtomicBool, NativeResponse, Ordering, Value, Write, host_protocol_info, json,
+    AppConfig, Arc, AtomicBool, NativeResponse, NativeUseOwner, Ordering, Value, Write, host_protocol_info, json,
     stream_analysis, validated_url, write_response,
 };
 use crate::infrastructure::extractor_index::{
@@ -83,7 +83,8 @@ fn allowed_tools(request: &Value) -> Result<MatchedTools, String> {
 pub(super) fn stream_unified_analysis(
     request: &Value,
     writer: &mut impl Write,
-    cancelled: &AtomicBool,
+    cancelled: &Arc<AtomicBool>,
+    owner: &NativeUseOwner,
 ) -> Result<Value, String> {
     let url = validated_url(request.get("url").unwrap_or(&Value::Null))?;
     // User intent only restricts V2's authoritative routing decision.
@@ -147,7 +148,7 @@ pub(super) fn stream_unified_analysis(
                 // Existing tool analysis owns cookie handling, playlistScope for Y,
                 // item limits, compact item schema, and incremental item messages.
                 let analysis = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    stream_analysis(&per_tool, &mut output, cancelled)
+                    stream_analysis(&per_tool, &mut output, cancelled, owner)
                 }))
                 .unwrap_or_else(|_| Err(format!("{tool_name} analysis worker failed")));
                 diagnostic.finish(if cancelled.load(Ordering::Acquire) || analysis.as_ref().is_ok_and(|v| v["event"] == "stopped") { "cancelled" } else if analysis.is_ok() { "completed" } else { "failed" }, json!({"itemCount": analysis.as_ref().ok().and_then(|v| v["itemCount"].as_u64())}));
@@ -158,7 +159,7 @@ pub(super) fn stream_unified_analysis(
         for event in &receiver {
             if let AnalysisEvent::Frame(frame) = event {
                 if let Err(error) = writer.write_all(&frame).and_then(|_| writer.flush()) {
-                    cancelled.store(true, Ordering::Release);
+                    crate::infrastructure::passive_use_events::cancel_native_request(cancelled);
                     drop(receiver);
                     return Err(format!("Could not write analysis frame: {error}"));
                 }
@@ -198,7 +199,7 @@ pub(super) fn stream_unified_analysis(
                     ),
                 },
             ) {
-                cancelled.store(true, Ordering::Release);
+                crate::infrastructure::passive_use_events::cancel_native_request(cancelled);
                 drop(receiver);
                 return Err(error);
             }

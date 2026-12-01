@@ -410,6 +410,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "Add action",
         "options.download_directly" => "Download directly",
         "options.clipboard_change" => "Clipboard change",
+        "options.dependency_updates" => "Dependency updates",
+        "options.auto_update_yt_dlp" => "Automatically update yt-dlp",
         "options.run_immediately" => "Run immediately",
         "options.tabs" => "Tabs",
         "options.log_tab" => "Log tab",

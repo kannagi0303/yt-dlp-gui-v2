@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
 
 use serde_json::Value;
 
@@ -52,6 +51,7 @@ pub(super) fn run_batch_add_worker(
     child_handle: Arc<Mutex<Option<Child>>>,
     cancel_requested: Arc<AtomicBool>,
 ) {
+    let passive = crate::infrastructure::passive_use_events::UseScope::begin();
     let mut command = match tool_paths.prepare_batch_add_command(&source, use_cookies) {
         Ok(command) => command,
         Err(error) => {
@@ -73,8 +73,8 @@ pub(super) fn run_batch_add_worker(
         .stderr(Stdio::piped())
         .stdin(Stdio::null());
 
-    let mut child = match command.spawn() {
-        Ok(child) => child,
+    let (mut child, mut use_access) = match crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn_json_lines(&mut command, "yt-dlp batch add") {
+        Ok(spawned) => spawned,
         Err(error) => {
             let _ = tx.send(BatchAddEvent::ToolCommandFinished {
                 action_id: tool_log_action_id,
@@ -110,11 +110,35 @@ pub(super) fn run_batch_add_worker(
             return;
         }
     };
-    let mut stderr = child.stderr.take();
+    let stderr_reader = match child.stderr.take() {
+        Some(mut stderr) => thread::Builder::new().spawn(move || {
+            let mut bytes = Vec::new();
+            let complete = stderr.read_to_end(&mut bytes).is_ok();
+            (String::from_utf8_lossy(&bytes).into_owned(), complete)
+        }),
+        None => Err(std::io::Error::other("Missing yt-dlp playlist stderr pipe")),
+    };
+    let stderr_reader = match stderr_reader {
+        Ok(reader) => reader,
+        Err(error) => {
+            drop(stdout);
+            terminate_child_process(&mut child);
+            let exit_confirmed = child.wait().is_ok();
+            use_access.finish(exit_confirmed);
+            let error = format!("Could not collect yt-dlp playlist stderr: {error}");
+            let _ = tx.send(BatchAddEvent::ToolCommandFinished {
+                action_id: tool_log_action_id,
+                command_line: command_line.clone(),
+                success: false,
+                partial_success: false,
+                detail: Some(error.clone()),
+            });
+            let _ = tx.send(BatchAddEvent::Failed { error });
+            return;
+        }
+    };
 
-    if let Ok(mut guard) = child_handle.lock() {
-        *guard = Some(child);
-    }
+    *child_handle.lock().unwrap_or_else(|error| error.into_inner()) = Some(child);
 
     let mut reader = BufReader::new(stdout);
     let mut added = 0usize;
@@ -140,7 +164,13 @@ pub(super) fn run_batch_add_worker(
                 let _ = tx.send(BatchAddEvent::Failed {
                     error: format!("Could not read yt-dlp playlist output: {error}"),
                 });
-                clear_batch_add_child(&child_handle);
+                // Stop and reap the child, explicitly close stdout, and join
+                // stderr. Only confirmed cleanup permits releasing the lease.
+                request_batch_add_stop(&child_handle);
+                drop(reader);
+                let exited = take_and_wait_batch_add_child(&child_handle, false).is_some();
+                let drained = stderr_reader.join().is_ok_and(|(_, complete)| complete);
+                use_access.finish(exited && drained);
                 return;
             }
         };
@@ -158,8 +188,10 @@ pub(super) fn run_batch_add_worker(
         }
 
         let Ok(entry) = serde_json::from_str::<Value>(line) else {
+            use_access.invalidate_json_observation();
             continue;
         };
+        use_access.observe_json(&entry);
 
         let Some(mut seed) =
             playlist_entry_seed_from_json(&entry, &untitled_task, &imported_template)
@@ -194,35 +226,37 @@ pub(super) fn run_batch_add_worker(
         request_batch_add_stop(&child_handle);
     }
 
+    // Natural EOF, or deliberate output closure after limit/cancellation.
+    drop(reader);
     let status =
         take_and_wait_batch_add_child(&child_handle, cancel_requested.load(Ordering::Relaxed));
     let was_cancelled = cancel_requested.load(Ordering::Relaxed);
     let mut command_detail = None;
 
-    if let Some(mut stderr_reader) = stderr.take() {
-        let mut stderr_text = String::new();
-        let _ = stderr_reader.read_to_string(&mut stderr_text);
-        if let Some(status) = status.as_ref() {
-            if !status.success() && !was_cancelled && !stopped_by_limit {
-                command_detail = Some(batch_import_error_summary(&stderr_text, status.code()));
-            }
-            if !status.success() && !was_cancelled && !stopped_by_limit && added == 0 {
-                let detail = stderr_text.trim();
-                let error = if detail.is_empty() {
-                    format!("yt-dlp batch import failed: exit code {:?}", status.code())
-                } else {
-                    format!("yt-dlp batch import failed: {detail}")
-                };
-                let _ = tx.send(BatchAddEvent::ToolCommandFinished {
-                    action_id: tool_log_action_id,
-                    command_line: command_line.clone(),
-                    success: false,
-                    partial_success: false,
-                    detail: command_detail,
-                });
-                let _ = tx.send(BatchAddEvent::Failed { error });
-                return;
-            }
+    let (stderr_text, stderr_complete) = stderr_reader.join().unwrap_or_default();
+    let successful_import = !was_cancelled && added > 0
+        && (stopped_by_limit || status.as_ref().is_some_and(|status| status.success()));
+    use_access.finish_successful(status.is_some() && stderr_complete, successful_import);
+    if let Some(status) = status.as_ref() {
+        if !status.success() && !was_cancelled && !stopped_by_limit {
+            command_detail = Some(batch_import_error_summary(&stderr_text, status.code()));
+        }
+        if !status.success() && !was_cancelled && !stopped_by_limit && added == 0 {
+            let detail = stderr_text.trim();
+            let error = if detail.is_empty() {
+                format!("yt-dlp batch import failed: exit code {:?}", status.code())
+            } else {
+                format!("yt-dlp batch import failed: {detail}")
+            };
+            let _ = tx.send(BatchAddEvent::ToolCommandFinished {
+                action_id: tool_log_action_id,
+                command_line: command_line.clone(),
+                success: false,
+                partial_success: false,
+                detail: command_detail,
+            });
+            let _ = tx.send(BatchAddEvent::Failed { error });
+            return;
         }
     }
 
@@ -251,7 +285,8 @@ pub(super) fn run_batch_add_worker(
             partial_success,
         }
     };
-    let _ = tx.send(event);
+    let delivered = tx.send(event).is_ok();
+    passive.complete(successful_import && delivered && !cancel_requested.load(Ordering::Acquire));
 }
 
 fn batch_import_error_summary(stderr: &str, exit_code: Option<i32>) -> String {
@@ -292,15 +327,11 @@ fn quote_command_arg(value: &str) -> String {
     }
 }
 
-fn clear_batch_add_child(child_handle: &Arc<Mutex<Option<Child>>>) {
-    if let Ok(mut guard) = child_handle.lock() {
-        *guard = None;
-    }
-}
-
 pub(super) fn request_batch_add_stop(child_handle: &Arc<Mutex<Option<Child>>>) {
-    if let Ok(mut guard) = child_handle.lock() {
-        if let Some(child) = guard.as_mut() {
+    let mut guard = child_handle.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some(child) = guard.as_mut() {
+        // The child slot can remain populated briefly after process exit.
+        if !matches!(child.try_wait(), Ok(Some(_))) {
             terminate_child_process(child);
         }
     }
@@ -310,15 +341,8 @@ fn take_and_wait_batch_add_child(
     child_handle: &Arc<Mutex<Option<Child>>>,
     force_stop: bool,
 ) -> Option<std::process::ExitStatus> {
-    let mut child = child_handle.lock().ok()?.take()?;
-    if force_stop {
-        terminate_child_process(&mut child);
-        for _ in 0..40 {
-            if let Ok(Some(status)) = child.try_wait() {
-                return Some(status);
-            }
-            thread::sleep(Duration::from_millis(50));
-        }
+    let mut child = child_handle.lock().unwrap_or_else(|error| error.into_inner()).take()?;
+    if force_stop && !matches!(child.try_wait(), Ok(Some(_))) {
         terminate_child_process(&mut child);
     }
     child.wait().ok()
@@ -326,6 +350,7 @@ fn take_and_wait_batch_add_child(
 
 #[cfg(target_os = "windows")]
 pub(super) fn terminate_child_process(child: &mut Child) {
+    if matches!(child.try_wait(), Ok(Some(_))) { return; }
     let mut command = std::process::Command::new("taskkill");
     configure_background_command(&mut command);
     let _ = command
@@ -338,5 +363,6 @@ pub(super) fn terminate_child_process(child: &mut Child) {
 
 #[cfg(not(target_os = "windows"))]
 pub(super) fn terminate_child_process(child: &mut Child) {
+    if matches!(child.try_wait(), Ok(Some(_))) { return; }
     let _ = child.kill();
 }

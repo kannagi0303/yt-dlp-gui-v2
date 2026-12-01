@@ -368,6 +368,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "新增動作",
         "options.download_directly" => "直接下載",
         "options.clipboard_change" => "剪貼簿變更",
+        "options.dependency_updates" => "依賴工具更新",
+        "options.auto_update_yt_dlp" => "自動更新 yt-dlp",
         "options.run_immediately" => "立刻執行",
         "options.tabs" => "分頁",
         "options.log_tab" => "紀錄分頁",

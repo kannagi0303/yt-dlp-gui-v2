@@ -402,6 +402,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "إجراء الإضافة",
         "options.download_directly" => "تنزيل مباشرة",
         "options.clipboard_change" => "تغيّر الحافظة",
+        "options.dependency_updates" => "تحديثات التبعيات",
+        "options.auto_update_yt_dlp" => "تحديث yt-dlp تلقائيًا",
         "options.run_immediately" => "تشغيل فورًا",
         "options.tabs" => "علامات التبويب",
         "options.log_tab" => "تبويب السجل",

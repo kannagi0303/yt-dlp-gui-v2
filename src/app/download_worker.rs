@@ -159,6 +159,7 @@ pub(super) fn run_download_worker(
     child_handle: Arc<Mutex<Option<Child>>>,
     cancel_requested: Arc<AtomicBool>,
 ) {
+    let passive = crate::infrastructure::passive_use_events::UseScope::begin();
     let workspace_result = tool_paths.snapshot_managed_download_config().and_then(|()| {
         if request.target_kind == DownloadTargetKind::Subtitle {
             request.output_path.as_deref()
@@ -344,14 +345,16 @@ pub(super) fn run_download_worker(
         (None, result) => result.map(|output| output.representative),
     };
     let delivery_committed = workspace.is_some() && result.is_ok();
-    let _ = tx.send(DownloadEvent::Finished(DownloadResult {
+    let success = result.is_ok();
+    let delivered = tx.send(DownloadEvent::Finished(DownloadResult {
         item_id,
         workflow_id,
         workflow_kind,
         target_kind: request.target_kind,
         result,
         delivery_committed,
-    }));
+    })).is_ok();
+    passive.complete(success && delivered && !cancel_requested.load(Ordering::Acquire));
 }
 
 /// Inspect actual files after successful yt-dlp exit and reader joins. All
@@ -588,7 +591,7 @@ fn run_download_attempt(
         command_line,
     } = prepared;
 
-    let mut child = command.spawn().map_err(|error| {
+    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut command).map_err(|error| {
         DownloadAttemptFailure::new(
             DownloadErrorKind::ToolMissingOrBroken,
             format!("Could not start yt-dlp: {error}"),
@@ -629,6 +632,10 @@ fn run_download_attempt(
     // equivalent to a complete output stream, even when the child exits 0.
     let stdout_result = join_download_stream(stdout_handle, "stdout");
     let stderr_result = join_download_stream(stderr_handle, "stderr");
+    use_access.finish_successful(
+        matches!(&status, Some(Ok(_))) && stdout_result.is_ok() && stderr_result.is_ok(),
+        matches!(&status, Some(Ok(status)) if status.success()) && !cancel_requested.load(Ordering::Acquire),
+    );
 
     if cancel_requested.load(Ordering::Relaxed) {
         emit_download_tool_finished(

@@ -367,6 +367,15 @@ pub fn install_dependency_tool_with_progress_using_proxy(
     }
 
     let cancel_token = cancel_token.unwrap_or_else(|| ToolInstallCancelHandle::new().token());
+    // This legacy deployment API and Component Update must not race their
+    // downloads, publication or installed-component records for yt-dlp.
+    // Other dependency deployment behavior is unchanged.
+    let _update_access = if tool == DependencyTool::YtDlp {
+        super::app_update_files::ensure_update_directory(&portable_root_dir().join("data"))?;
+        Some(super::component_update_workspace::try_component_update_access()?)
+    } else {
+        None
+    };
     progress(ToolInstallProgress {
         tool,
         stage: ToolInstallStage::Preparing,
@@ -378,12 +387,16 @@ pub fn install_dependency_tool_with_progress_using_proxy(
         .join("tools")
         .join(tool.install_dir_name());
     let temp_root = tool_install_cache_dir().join(unique_temp_dir_name(tool));
-    fs::create_dir_all(&install_dir).map_err(|error| {
-        format!(
-            "Could not create tools folder {}: {error}",
-            install_dir.display()
-        )
-    })?;
+    if tool == DependencyTool::YtDlp {
+        super::app_update_files::ensure_update_directory(&install_dir)?;
+    } else {
+        fs::create_dir_all(&install_dir).map_err(|error| {
+            format!(
+                "Could not create tools folder {}: {error}",
+                install_dir.display()
+            )
+        })?;
+    }
     fs::create_dir_all(&temp_root).map_err(|error| {
         format!(
             "Could not create deployment temp folder {}: {error}",
@@ -463,13 +476,26 @@ fn install_yt_dlp(
         cancel_token,
         progress,
     )?;
-    copy_installed_file(
-        DependencyTool::YtDlp,
-        &temp_file,
-        &install_dir.join("yt-dlp.exe"),
-        cancel_token,
-        progress,
-    )
+    cancel_token.check()?;
+    progress(ToolInstallProgress {
+        tool: DependencyTool::YtDlp,
+        stage: ToolInstallStage::Installing,
+        percent: Some(0),
+        message: "installing".to_owned(),
+    });
+    // Direct-latest deployment retains its existing source policy. There is
+    // no release checksum/tag here, so this is not passive authorization.
+    let candidate = super::yt_dlp_publication::StagedYtDlp::prepare(&temp_file, temp_root, None, None)?;
+    candidate.publish(|| cancel_token.check())?;
+    // Publication is the commit point. Do not report a late cancellation as
+    // a failed install after a validated executable has already been moved.
+    progress(ToolInstallProgress {
+        tool: DependencyTool::YtDlp,
+        stage: ToolInstallStage::Installing,
+        percent: Some(100),
+        message: "installed".to_owned(),
+    });
+    Ok(InstalledDependencyTool { path: install_dir.join("yt-dlp.exe") })
 }
 
 fn install_gallery_dl(
@@ -917,6 +943,9 @@ fn copy_installed_file(
     cancel_token: &ToolInstallCancelToken,
     progress: &mut impl FnMut(ToolInstallProgress),
 ) -> Result<InstalledDependencyTool, String> {
+    if tool == DependencyTool::YtDlp {
+        return Err("yt-dlp requires coordinated single-file publication".to_owned());
+    }
     cancel_token.check()?;
     progress(ToolInstallProgress {
         tool,

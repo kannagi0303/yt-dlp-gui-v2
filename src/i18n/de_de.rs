@@ -436,6 +436,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.add_action" => "Aktion hinzufügen",
         "options.download_directly" => "Direkt herunterladen",
         "options.clipboard_change" => "Zwischenablage geändert",
+        "options.dependency_updates" => "Abhängigkeitsupdates",
+        "options.auto_update_yt_dlp" => "yt-dlp automatisch aktualisieren",
         "options.run_immediately" => "Sofort ausführen",
         "options.tabs" => "Registerkarten",
         "options.log_tab" => "Protokoll-Tab",

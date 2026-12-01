@@ -21,4 +21,16 @@ pub(super) struct AnalyzeResult {
     pub(super) tool_log_action_id: Option<u64>,
     pub(super) command_line: Option<String>,
     pub(super) result: Result<serde_json::Value, String>,
+    // Only a reviewed single analysis failure can supply this event. The
+    // UI accepts or drops it after the existing Cookie / stale result checks.
+    pub(super) passive_failure: Option<PendingAnalysisRecovery>,
+    // Only a replay result has this token. The UI must still own the same
+    // workflow/attempt when it receives the result; otherwise discard it.
+    pub(super) recovery_token: Option<Arc<AtomicBool>>,
+}
+
+pub(super) struct PendingAnalysisRecovery {
+    pub(super) event: crate::infrastructure::passive_yt_dlp_maintenance::PassiveUseEvent,
+    pub(super) tools: crate::infrastructure::ToolPaths,
+    pub(super) cancelled: Option<Arc<AtomicBool>>,
 }
