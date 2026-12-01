@@ -50,6 +50,32 @@ pub fn track_child_process(child: &Child, label: impl Into<String>) -> TrackedCh
     }
 }
 
+/// A known v2-supplied option can prevent an older official yt-dlp from
+/// producing any JSON at all. Admit only that exact parser failure, not
+/// arbitrary invalid user options. The caller still requires a scoped,
+/// reviewed managed analysis and verifies both releases before any replay.
+fn matches_reviewed_js_runtime_option_failure(
+    command: &Command,
+    exit_code: Option<i32>,
+    stdout: &[u8],
+    stderr: &[u8],
+) -> bool {
+    if exit_code != Some(2) || !stdout.iter().all(u8::is_ascii_whitespace)
+        || !command.get_args().any(|arg| arg == "--js-runtimes")
+    {
+        return false;
+    }
+    let Ok(stderr) = std::str::from_utf8(stderr) else { return false; };
+    let mut errors = stderr.lines().map(str::trim).filter(|line| {
+        line.contains(": error:") || line.starts_with("ERROR:")
+    });
+    let Some(error) = errors.next() else { return false; };
+    if errors.next().is_some() { return false; }
+    let detail = error.strip_prefix("yt-dlp.exe: error: no such option:")
+        .or_else(|| error.strip_prefix("yt-dlp: error: no such option:"));
+    detail.is_some_and(|detail| detail.trim() == "--js-runtimes")
+}
+
 pub fn run_tracked_command_output(
     command: &mut Command,
     label: impl Into<String>,
@@ -148,13 +174,19 @@ pub(super) fn run_tracked_command_output_with_admission<T>(
             if let Some(observation) = passive_observation {
                 observation.finish(&output.stdout);
             }
-            // Only classify a reviewed, empty-output extractor failure. Bind
-            // the failed executable's bytes under the original shared lease,
-            // before any cooperative replacement can occur.
-            let failure = if collect_failure && output.status.code() == Some(1)
-                && super::passive_yt_dlp_maintenance::matches_reviewed_extraction_failure(
-                    &output.stdout, &output.stderr,
-                ) {
+            // Classify only reviewed, empty-output extractor failures or
+            // the exact known v2-supplied JS runtime option incompatibility.
+            // Bind the failed executable's bytes under the original shared
+            // lease, before any cooperative replacement can occur.
+            let failure = if collect_failure && (
+                (output.status.code() == Some(1)
+                    && super::passive_yt_dlp_maintenance::matches_reviewed_extraction_failure(
+                        &output.stdout, &output.stderr,
+                    ))
+                || matches_reviewed_js_runtime_option_failure(
+                    command, output.status.code(), &output.stdout, &output.stderr,
+                )
+            ) {
                 failed_command.and_then(|snapshot| {
                     passive_event.take().and_then(|event| event.bind_failed_bytes(snapshot))
                 })
@@ -227,4 +259,26 @@ pub(crate) fn terminate_process_tree(pid: u32) {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
+}
+
+#[cfg(test)]
+mod passive_option_failure_tests {
+    use super::*;
+
+    #[test]
+    fn known_js_runtime_option_error_requires_exact_reviewed_evidence() {
+        let mut command = Command::new("yt-dlp.exe");
+        command.args(["--ignore-config", "--dump-single-json", "--js-runtimes", "deno:fixture"]);
+        let error = b"Usage: yt-dlp.exe [OPTIONS] URL [URL...]\r\n\r\nyt-dlp.exe: error: no such option: --js-runtimes\r\n";
+        assert!(matches_reviewed_js_runtime_option_failure(&command, Some(2), b"", error));
+        assert!(matches_reviewed_js_runtime_option_failure(&command, Some(2), b" \n", b"yt-dlp: error: no such option:--js-runtimes"));
+        assert!(!matches_reviewed_js_runtime_option_failure(&command, Some(1), b"", error));
+        assert!(!matches_reviewed_js_runtime_option_failure(&command, None, b"", error));
+        assert!(!matches_reviewed_js_runtime_option_failure(&command, Some(2), b"{}", error));
+        assert!(!matches_reviewed_js_runtime_option_failure(&command, Some(2), b"", b"yt-dlp.exe: error: no such option: --unknown"));
+        assert!(!matches_reviewed_js_runtime_option_failure(&command, Some(2), b"", b"yt-dlp.exe: error: no such option: --js-runtimes-extra"));
+        assert!(!matches_reviewed_js_runtime_option_failure(&command, Some(2), b"", b"yt-dlp.exe: error: no such option: --js-runtimes\nERROR: other failure"));
+        assert!(!matches_reviewed_js_runtime_option_failure(&command, Some(2), b"", b"\xff"));
+        assert!(!matches_reviewed_js_runtime_option_failure(&Command::new("yt-dlp.exe"), Some(2), b"", error));
+    }
 }
