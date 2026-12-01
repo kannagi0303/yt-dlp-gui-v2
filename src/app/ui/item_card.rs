@@ -1364,20 +1364,17 @@ pub(super) fn draw_item_output_container_picker(
     supports_mp4: bool,
     supports_webm: bool,
 ) -> Option<DownloadContainerPreference> {
-    use egui::class::HasClasses as _;
-
     let slot_size = ui.available_size_before_wrap();
-    let compact = slot_size.y < ui.spacing().interact_size.y;
     let label = resolved_extension
         .map(|extension| format!(".{}", extension.trim_start_matches('.')))
         .unwrap_or_else(|| "Auto".to_owned());
     ui.add_enabled_ui(enabled, |ui| {
         ui.spacing_mut().interact_size.y = slot_size.y;
+        ui.spacing_mut().button_padding.y = 0.0;
         egui::ComboBox::from_id_salt(("item-output-container", item_id))
             .selected_text(label)
             .width(slot_size.x)
             .truncate()
-            .with_class_if(egui::Button::CLASS_SMALL, compact)
             .show_ui(ui, |ui| {
                 let mut pending = None;
                 for (container, label, supported) in [
