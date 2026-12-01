@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::app::metadata::{
     PlaylistEntrySeed, playlist_entry_seed_from_json, select_largest_thumbnail_url,
 };
-use crate::infrastructure::{ToolPaths, configure_background_command, track_child_process};
+use crate::infrastructure::{ToolPaths, configure_background_command};
 
 pub(super) enum BatchAddEvent {
     ToolCommandFinished {
@@ -90,7 +90,6 @@ pub(super) fn run_batch_add_worker(
         }
     };
 
-    let _process_guard = track_child_process(&child, "yt-dlp batch add");
 
     let stdout = match child.stdout.take() {
         Some(stdout) => stdout,
@@ -363,7 +362,7 @@ fn take_and_wait_batch_add_child(
             return (None, false);
         }
     }
-    match child.wait() {
+    match crate::infrastructure::process_guard::wait_tracked_child(&mut child) {
         Ok(status) => (Some(status), true),
         Err(_) => (None, crate::infrastructure::yt_dlp_use_access::stop_and_reap_failed_child(&mut child)),
     }
@@ -371,14 +370,7 @@ fn take_and_wait_batch_add_child(
 
 #[cfg(target_os = "windows")]
 pub(super) fn terminate_child_process(child: &mut Child) {
-    if matches!(child.try_wait(), Ok(Some(_))) { return; }
-    let mut command = std::process::Command::new("taskkill");
-    configure_background_command(&mut command);
-    let _ = command
-        .args(["/PID", &child.id().to_string(), "/T", "/F"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    crate::infrastructure::terminate_process_tree(child.id());
     let _ = child.kill();
 }
 

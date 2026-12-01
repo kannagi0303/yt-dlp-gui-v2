@@ -389,60 +389,46 @@ pub(super) fn complete_music_cache_media_path_in_root(
     item: &QueueItem,
     cache_root: &Path,
 ) -> Option<PathBuf> {
-    if item.music_cache_key.trim().is_empty() || item.music_stream_ext.trim().is_empty() {
-        return None;
-    }
+    use crate::app::music_cache_io::{existing_music_cache_directory, read_music_cache_manifest, regular_music_cache_length};
+    if item.music_cache_key.trim().is_empty() || item.music_stream_ext.trim().is_empty() { return None; }
     let cache_dir = cache_root.join(sanitize_music_cache_key(&item.music_cache_key));
-    let manifest_path = cache_dir.join("manifest.yaml");
-    let manifest = read_yaml_file::<AudioCacheManifestSnapshot>(&manifest_path)?;
-    if !audio_cache_manifest_is_fresh(&manifest) {
-        // A lookup cannot know whether another worker still uses this cache.
-        return None;
-    }
-    if !manifest.complete {
-        return None;
-    }
-    if !manifest.audio_only {
-        return None;
-    }
-    let path = cache_dir.join(format!(
-        "audio.{}",
-        sanitize_music_cache_ext(&item.music_stream_ext)
-    ));
-    let media_len = fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
-    if media_len == 0 {
-        return None;
-    }
-    let expected_bytes = manifest.expected_bytes.or(item.music_stream_expected_bytes);
-    if expected_bytes.is_some_and(|expected| expected > media_len) {
-        return None;
-    }
-    Some(path)
+    if !existing_music_cache_directory(cache_root, &cache_dir) { return None; }
+    let manifest = read_music_cache_manifest(&cache_dir.join("manifest.yaml"))?;
+    let path = cache_dir.join(format!("audio.{}", sanitize_music_cache_ext(&item.music_stream_ext)));
+    let len = regular_music_cache_length(&path)?;
+    (manifest.is_complete_for_length(len) && manifest.matches_stream(&item.source_url,
+        &item.music_stream_ext, &item.music_stream_format_id, &item.music_stream_acodec)).then_some(path)
 }
 
 pub(super) fn music_cached_progress_for_item_in_root(item: &QueueItem, cache_root: &Path) -> f32 {
-    if item.music_cache_key.trim().is_empty() || item.music_stream_ext.trim().is_empty() {
-        return 0.0;
+    use crate::app::music_cache_io::{existing_music_cache_directory, read_music_cache_manifest, regular_music_cache_length};
+    if item.music_cache_key.trim().is_empty() || item.music_stream_ext.trim().is_empty() { return 0.0; }
+    let dir = cache_root.join(sanitize_music_cache_key(&item.music_cache_key));
+    if !existing_music_cache_directory(cache_root, &dir) { return 0.0; }
+    let Some(manifest) = read_music_cache_manifest(&dir.join("manifest.yaml")) else { return 0.0; };
+    if !audio_cache_manifest_is_fresh(&manifest) || !manifest.matches_stream(&item.source_url,
+        &item.music_stream_ext, &item.music_stream_format_id, &item.music_stream_acodec) { return 0.0; }
+    let path = dir.join(format!("audio.{}", sanitize_music_cache_ext(&item.music_stream_ext)));
+    let len = regular_music_cache_length(&path).unwrap_or(0);
+    if manifest.complete { return if manifest.is_complete_for_length(len) { 1.0 } else { 0.0 }; }
+    let Some(expected) = manifest.expected_bytes.or(item.music_stream_expected_bytes).filter(|n| *n > 0) else { return 0.0; };
+    // Do not count orphaned bytes after a prefix has been invalidated. A
+    // live local playback has its own transfer state for realtime progress.
+    let mut ranges = manifest.ranges;
+    ranges.sort_by_key(|range| (range.start, range.end));
+    let mut end = 0;
+    for range in ranges {
+        if range.start > end || range.end <= range.start { break; }
+        end = end.max(range.end);
     }
-    let cache_dir = cache_root.join(sanitize_music_cache_key(&item.music_cache_key));
-    let manifest_path = cache_dir.join("manifest.yaml");
-    if let Some(manifest) = read_yaml_file::<AudioCacheManifestSnapshot>(&manifest_path) {
-        if !audio_cache_manifest_is_fresh(&manifest) {
-            return 0.0;
-        }
-        if let Some(ratio) = music_cache_manifest_progress_ratio(&manifest, item.music_stream_expected_bytes) {
-            return ratio;
-        }
-    }
-    let path = cache_dir.join(format!(
-        "audio.{}",
-        sanitize_music_cache_ext(&item.music_stream_ext)
-    ));
-    let len = fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
-    if let Some(expected) = item.music_stream_expected_bytes.filter(|value| *value > 0) {
-        return (len as f32 / expected as f32).clamp(0.0, 1.0);
-    }
-    0.0
+    (end.min(len) as f64 / expected as f64).clamp(0.0, 0.99) as f32
+}
+
+pub(super) fn existing_music_lrc_cache_path(cache_root: &Path, cache_key: &str) -> Option<PathBuf> {
+    let path = music_lrc_cache_path(cache_root, cache_key);
+    if !crate::app::music_cache_io::existing_music_cache_directory(cache_root, path.parent()?) { return None; }
+    crate::app::music_cache_io::regular_music_cache_length(&path).filter(|len| *len > 0)?;
+    Some(path)
 }
 
 pub(super) fn music_lrc_cache_path(cache_root: &Path, cache_key: &str) -> PathBuf {
@@ -458,7 +444,7 @@ pub(super) fn cache_music_lyrics_with_yt_dlp(
     job: MusicLyricsCacheJob,
 ) -> Result<(), String> {
     use crate::infrastructure::download_workspace::{DeliveryConflictDecision, DownloadWorkspace};
-    use crate::infrastructure::runtime_paths::{cache_metadata_is_link, managed_cache_cleanup_root, plain_cache_directory};
+    use crate::infrastructure::runtime_paths::{cache_metadata_is_link, ensure_owned_cache_root, plain_cache_directory};
     use std::io::ErrorKind;
 
     // This detached worker is not represented by the GUI's download busy flag.
@@ -469,9 +455,7 @@ pub(super) fn cache_music_lyrics_with_yt_dlp(
     if cache_root != root.join("audio").as_path() {
         return Err("Lyrics cache does not match the effective cache root.".to_owned());
     }
-    fs::create_dir_all(&root).map_err(|e| format!("Could not create cache root: {e}"))?;
-    managed_cache_cleanup_root(&root).map_err(|e| e.to_string())?
-        .ok_or("Lyrics cache root is unavailable.")?;
+    ensure_owned_cache_root(&root)?;
     let lyrics_dir = cache_root.join("lyrics").join(sanitize_music_cache_key(&job.cache_key));
     // Check each component before creating its child, including junctions.
     for path in [cache_root.to_path_buf(), cache_root.join("lyrics"), lyrics_dir.clone()] {
@@ -484,16 +468,9 @@ pub(super) fn cache_music_lyrics_with_yt_dlp(
             return Err("Lyrics cache directory is not a plain directory.".to_owned());
         }
     }
-    // Same-key requests across threads/processes share the final LRC. Keep the
-    // lock file in the regenerable audio cache; never unlink a live lock name.
-    let lock_path = lyrics_dir.join(".lyrics.lock");
-    match fs::symlink_metadata(&lock_path) {
-        Ok(meta) if meta.is_file() && !cache_metadata_is_link(&meta) => {},
-        Err(e) if e.kind() == ErrorKind::NotFound => {},
-        _ => return Err("Unsafe lyrics cache lock.".to_owned()),
-    }
-    let key_lock = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false)
-        .open(&lock_path).map_err(|e| format!("Could not open lyrics cache lock: {e}"))?;
+    // Same-key requests across threads/processes share the final LRC.
+    let key_lock = crate::infrastructure::cache_lock::open_for_path("lyrics", &lyrics_dir)
+        .map_err(|e| format!("Could not open lyrics cache lock: {e}"))?;
     key_lock.lock().map_err(|e| format!("Could not lock lyrics cache: {e}"))?;
     let target_path = lyrics_dir.join("lyrics.lrc");
     match fs::symlink_metadata(&target_path) {
@@ -504,10 +481,10 @@ pub(super) fn cache_music_lyrics_with_yt_dlp(
 
     let mut tool_paths = tool_paths.clone();
     tool_paths.snapshot_managed_download_config()?;
-    let workspace = DownloadWorkspace::create_subtitle(&root, &target_path)?;
+    let workspace = DownloadWorkspace::create_cached_lyrics(&root, &target_path)?;
     let result = (|| -> Result<(), String> {
         let mut command = tool_paths.prepare_music_lyrics_cache_command(
-            &job.source_url, workspace.path(), &job.language_code, job.use_cookies,
+            &job.source_url, &workspace, &job.language_code, job.use_cookies,
         )?;
         let output = run_tracked_command_output(&mut command, "yt-dlp lyrics cache")
             .map_err(|error| format!("Could not start yt-dlp lyrics cache: {error}"))?;
@@ -517,12 +494,9 @@ pub(super) fn cache_music_lyrics_with_yt_dlp(
                 .unwrap_or("unknown yt-dlp error").to_owned();
             return Err(format!("yt-dlp lyrics cache failed: {detail}"));
         }
-        // Fresh private directory, successful child exit and actual LRC files:
-        // never choose a stale or unrelated file by modification timestamp.
+        // Scan the current attempt's actual LRC files after child exit.
         let mut candidate = None;
-        for entry in fs::read_dir(workspace.path()).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
-            let path = entry.path();
+        for path in workspace.attempt_files()? {
             if !path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("lrc")) { continue; }
             let verified = workspace.verified_media_source(&path)?;
             if candidate.replace(verified).is_some() {

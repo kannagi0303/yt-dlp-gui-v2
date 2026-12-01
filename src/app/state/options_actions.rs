@@ -216,17 +216,19 @@ impl AppState {
             }
         });
     }
-    pub fn set_output_dir(&mut self, path: impl Into<String>) {
+    pub fn set_output_dir(&mut self, path: impl Into<String>) -> Result<(), String> {
         if self.output_dir_locked_by_config() {
-            return;
+            return Err("The output path is controlled by the active yt-dlp config.".to_owned());
         }
         let path = path.into();
+        self.config.save_selected_download_dir(&path)?;
+        let path = self.config.download_dir.clone();
         self.item_defaults.output_dir = path.clone();
         for item in &mut self.queue_items {
             item.selection.output_dir = path.clone();
         }
-        let _ = self.config.save_selected_download_dir(&path);
         self.refresh_prepare_report();
+        Ok(())
     }
     pub fn set_origin_save_as_target(
         &mut self,
@@ -253,7 +255,7 @@ impl AppState {
         let (output_dir, base_name, extension) =
             normalized_origin_save_target(&path, default_extension)?;
         let target_display = Path::new(&output_dir).join(format!("{base_name}.{extension}"));
-        self.set_output_dir(output_dir);
+        self.set_output_dir(output_dir)?;
         self.set_item_download_container_from_save_as(0, &extension)?;
         if let Some(item) = self.queue_items.first_mut() {
             item.selection.file_name = base_name;

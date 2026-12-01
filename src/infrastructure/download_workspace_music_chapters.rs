@@ -1,6 +1,6 @@
 //! Chapter exports preserve the full track and publish the actual split
 //! directory as a unit. The journal survives partial group publication.
-use super::{DownloadWorkspace, DELIVERY_CANCELLED, RECORD_NAME, random_id, publish_without_overwrite, publish_without_overwrite_observed, PublicationEvidence};
+use super::{DownloadWorkspace, DELIVERY_CANCELLED, publish_without_overwrite, publish_without_overwrite_observed, PublicationEvidence};
 use super::artifacts::{actual_family_suffix, choose_group_destinations, is_unfinished_suffix, lock_media_delivery, validate_destination_name};
 use super::super::runtime_paths::{cache_metadata_is_link, plain_cache_directory};
 use super::super::yaml_store::write_yaml_file;
@@ -40,27 +40,26 @@ impl ChapterDirectoryEvidence {
         Some(Self { candidate: candidate.to_path_buf(), files })
     }
 
-    pub(in crate::infrastructure) fn confirms(&self, workspace: &Path, source: &Path, target: &Path, chapters: &[PathBuf]) -> bool {
+    pub(in crate::infrastructure) fn confirms(&self, workspace: &Path, id: &str, source: &Path, target: &Path, chapters: &[PathBuf]) -> bool {
         let Some(parent) = source.parent() else { return false; };
         let Some(target_parent) = target.parent() else { return false; };
         if !source.is_absolute() || !target.is_absolute() || !self.candidate.is_absolute()
-            || source.file_name().and_then(|n| n.to_str()) != Some("chapters")
+            || chapters.first().map(PathBuf::as_path) != Some(source)
             || !plain_cache_directory(parent) || !plain_cache_directory(target_parent)
             || parent.canonicalize().ok().as_deref() != Some(workspace)
             || !target_parent.canonicalize().is_ok_and(|p| !p.starts_with(workspace))
             || !plain_cache_directory(target) { return false; }
-        let candidate_valid = self.candidate == source || (self.candidate.parent() == Some(target_parent)
+        let candidate_valid = self.candidate.parent() == Some(target_parent)
             && self.candidate.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-                n.strip_prefix(".v2-chapters-").and_then(|n| n.strip_suffix(".tmp"))
-                    .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
-            }));
+                n.strip_prefix("chapters-").and_then(|n| n.strip_suffix(".tmp")) == Some(id)
+            });
         if !candidate_valid || self.candidate == target
             || !fs::symlink_metadata(&self.candidate).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
             || self.files.is_empty() || self.files.len() != chapters.len() { return false; }
         let Ok(actual) = inventory_chapters(target) else { return false; };
         if actual.len() != self.files.len() { return false; }
         self.files.iter().zip(chapters).zip(actual).all(|(((name, stamp), chapter), file)| {
-            chapter.parent() == Some(source) && chapter.file_name().and_then(|n| n.to_str()) == Some(name.as_str())
+            chapter.parent() == Some(parent) && chapter_name(chapter, id) == Some(name.as_str())
                 && file.file_name().and_then(|n| n.to_str()) == Some(name.as_str())
                 && stamp.has_publication_identity()
                 && publication_file_stamp(&file).is_some_and(|actual| &actual == stamp)
@@ -70,6 +69,8 @@ impl ChapterDirectoryEvidence {
 
 #[derive(Serialize)]
 struct ChapterJournal<'a> {
+    managed_lifecycle: bool,
+    attempt_id: &'a str,
     operation: &'static str,
     destination: &'a Path,
     state: &'static str,
@@ -78,33 +79,34 @@ struct ChapterJournal<'a> {
 }
 
 impl DownloadWorkspace {
-    pub(crate) fn music_chapter_directory(&self) -> PathBuf { self.path.join("chapters") }
 
     /// Called only after the yt-dlp process and both pipes have finished.
     /// None means no chapters were produced; the full-track path continues.
-    pub(crate) fn deliver_music_chapters(&self, primaries: &[PathBuf], directory: &Path, folder_name: &str,
+    pub(crate) fn deliver_music_chapters(&self, primaries: &[PathBuf], folder_name: &str,
         cancel: &AtomicBool) -> Result<Option<String>, String> {
-        if directory != self.music_chapter_directory().as_path() || !plain_cache_directory(directory) {
-            return Err("Invalid private music chapter directory.".to_owned());
+        let mut chapters: Vec<_> = self.attempt_files()?.into_iter()
+            .filter(|file| chapter_name(file, self.id()).is_some()).collect();
+        chapters.sort();
+        if chapters.is_empty() { return Ok(None); }
+        for file in &chapters {
+            self.validate_source(file)?;
+            let name = chapter_name(file, self.id()).ok_or("Invalid chapter name.")?;
+            validate_destination_name(name)?;
+            if is_unfinished_suffix(name) { return Err("Unfinished chapter output.".to_owned()); }
         }
-        let chapters = inventory_chapters(directory)?;
-        let full_files = self.discover_media_artifacts_except(primaries, false, Some(directory))?;
-        if chapters.is_empty() {
-            fs::remove_dir(directory).map_err(|e| format!("Could not remove empty chapter folder: {e}"))?;
-            return Ok(None);
-        }
+        let full_files = self.discover_media_artifacts_except(primaries, false, &chapters)?;
         validate_destination_name(folder_name)?;
         let mut names = Vec::new();
         let mut records = Vec::new();
         for source in &full_files {
-            let name = source.file_name().and_then(|n| n.to_str()).ok_or("Invalid full-track name.")?;
+            let name = super::workspace_metadata_name(source, self.id())?;
             let suffix = actual_family_suffix(source, primaries, false)?;
             let stem = name.strip_suffix(suffix).filter(|s| !s.is_empty()).ok_or("Invalid full-track stem.")?;
             names.push((stem.to_owned(), suffix.to_owned()));
             records.push(ChapterPublication { source: source.clone(), destination: self.destination.join(name), state: "pending", staging: None, publication: None, directory_publication: None });
         }
         names.push((folder_name.to_owned(), String::new()));
-        records.push(ChapterPublication { source: directory.to_path_buf(), destination: self.destination.join(folder_name), state: "pending", staging: None, publication: None, directory_publication: None });
+        records.push(ChapterPublication { source: chapters[0].clone(), destination: self.destination.join(folder_name), state: "pending", staging: None, publication: None, directory_publication: None });
         self.record_chapter_group("ready_to_deliver", &records, &chapters)?;
         let _lock = lock_media_delivery()?;
         let targets = choose_group_destinations(&self.destination, &names, cancel)?;
@@ -120,8 +122,8 @@ impl DownloadWorkspace {
             let source = records[index].source.clone();
             let target = records[index].destination.clone();
             if index + 1 == count {
-                publish_chapter_directory(&source, &target, &chapters, cancel, |candidate, files| {
-                    if candidate != source.as_path() { records[index].staging = Some(candidate.to_path_buf()); }
+                publish_chapter_directory(self.id(), &target, &chapters, cancel, |candidate, files| {
+                    records[index].staging = Some(candidate.to_path_buf());
                     records[index].directory_publication = files.and_then(|files| ChapterDirectoryEvidence::capture(candidate, files));
                     self.record_chapter_group("delivering", &records, &chapters)
                 }).map_err(&partial)?;
@@ -151,25 +153,16 @@ impl DownloadWorkspace {
                 }
             }
         }
-        if let Err(e) = fs::remove_dir(directory) {
-            if e.kind() != io::ErrorKind::NotFound {
-                eprintln!("[music chapters] Chapter workspace cleanup failed: {e}");
-                return Ok(Some(folder.display().to_string()));
-            }
-        }
-        if fs::read_dir(&self.path).ok().is_some_and(|mut entries| {
-            entries.next().is_some_and(|e| e.is_ok_and(|entry| entry.file_name() == RECORD_NAME)) && entries.next().is_none()
-        }) {
-            if let Err(e) = fs::remove_file(self.path.join(RECORD_NAME)).and_then(|_| fs::remove_dir(&self.path)) {
-                eprintln!("[music chapters] Workspace cleanup failed: {e}");
-            }
+        if let Err(e) = self.remove_empty_record() {
+            eprintln!("[music chapters] Workspace record cleanup failed: {e}");
         }
         Ok(Some(folder.display().to_string()))
     }
 
     fn record_chapter_group(&self, state: &'static str, artifacts: &[ChapterPublication], chapters: &[PathBuf]) -> Result<(), String> {
-        write_yaml_file(&self.path.join(RECORD_NAME), &ChapterJournal {
-            operation: "music_chapters", destination: &self.destination, state, artifacts, chapter_files: chapters,
+        write_yaml_file(&self.verified_record_path()?, &ChapterJournal {
+            managed_lifecycle: true, attempt_id: self.id(), operation: "music_chapters",
+            destination: &self.destination, state, artifacts, chapter_files: chapters,
         })
     }
 }
@@ -195,60 +188,42 @@ fn inventory_chapters(directory: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(files)
 }
 
-fn publish_chapter_directory(source: &Path, target: &Path, files: &[PathBuf], cancel: &AtomicBool,
+pub(super) fn chapter_name<'a>(path: &'a Path, id: &str) -> Option<&'a str> {
+    path.file_name()?.to_str()?.strip_prefix(id)?.strip_prefix(".chapter__")
+        .filter(|name| !name.is_empty())
+}
+
+fn publish_chapter_directory(id: &str, target: &Path, files: &[PathBuf], cancel: &AtomicBool,
     mut record_candidate: impl FnMut(&Path, Option<&[PathBuf]>) -> Result<(), String>) -> Result<(), String> {
-    if !plain_cache_directory(source) || inventory_chapters(source)?.as_slice() != files {
-        return Err("Chapter inventory changed before publication.".to_owned());
-    }
     let parent = target.parent().ok_or("Missing chapter destination parent.")?;
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    if !plain_cache_directory(parent) { return Err("Unsafe chapter destination.".to_owned()); }
     if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
-    record_candidate(source, Some(files))?;
-    if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
-    match commit_new_directory(source, target) {
-        Ok(()) => return Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {},
-        Err(e) => return Err(format!("Could not deliver chapter directory: {e}")),
-    }
-    // Cross-volume: build a complete private folder on the target volume,
-    // then publish its name without replacing anything. Keep source intact.
-    let staging = reserve_chapter_staging(parent)?;
+    // Only the final chapter group needs a directory. Build it on the
+    // destination volume so it can be published in one no-replace rename.
+    let staging = parent.join(format!("chapters-{id}.tmp"));
+    fs::create_dir(&staging).map_err(|e| e.to_string())?;
     let mut copied = Vec::new();
     let result = (|| {
         record_candidate(&staging, None)?;
         for file in files {
-            let dest = staging.join(file.file_name().ok_or("Missing chapter filename.")?);
+            let dest = staging.join(chapter_name(file, id).ok_or("Invalid chapter filename.")?);
             publish_without_overwrite(file, &dest, false, cancel)?;
             copied.push(dest);
         }
-        if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
         if !plain_cache_directory(&staging) || inventory_chapters(&staging)?.as_slice() != copied.as_slice() {
             return Err("Unexpected staged chapter inventory.".to_owned());
         }
-        if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
         record_candidate(&staging, Some(&copied))?;
         if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
         commit_new_directory(&staging, target).map_err(|e| format!("Could not publish staged chapter directory: {e}"))
     })();
     if result.is_err() {
         for path in copied { let _ = fs::remove_file(path); }
-        if let Err(e) = fs::remove_dir(&staging) { eprintln!("[music chapters] Retained staging {}: {e}", staging.display()); }
+        let _ = fs::remove_dir(&staging);
     }
     result
 }
-
-fn reserve_chapter_staging(parent: &Path) -> Result<PathBuf, String> {
-    for _ in 0..16 {
-        let p = parent.join(format!(".v2-chapters-{}.tmp", random_id()?));
-        match fs::create_dir(&p) {
-            Ok(()) => return Ok(p),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("Could not reserve chapter staging directory: {e}")),
-        }
-    }
-    Err("Could not reserve chapter staging directory.".to_owned())
-}
-
 #[cfg(windows)]
 fn commit_new_directory(source: &Path, destination: &Path) -> io::Result<()> {
     // MoveFileExW without REPLACE_EXISTING or COPY_ALLOWED. Works for a

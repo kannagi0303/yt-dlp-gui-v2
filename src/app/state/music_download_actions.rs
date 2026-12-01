@@ -73,8 +73,12 @@ impl AppState {
             }
         }
 
-        let output_dir = resolve_output_dir(&item.selection.output_dir)
-            .or_else(|_| resolve_output_dir(&self.item_defaults.output_dir))?;
+        let selected = if item.selection.output_dir.trim().is_empty() {
+            &self.item_defaults.output_dir
+        } else {
+            &item.selection.output_dir
+        };
+        let output_dir = resolve_output_dir(selected)?;
         let cache_media_path = self.complete_music_cache_media_path(&item);
         let cover_path = self
             .music_cache_cover_path(&item)
@@ -159,6 +163,8 @@ impl AppState {
             output_dir,
             choice,
             source_acodec: item.music_stream_acodec.clone(),
+            source_format_id: item.music_stream_format_id.clone(),
+            source_ext: item.music_stream_ext.clone(),
             cache_media_path,
             cover_path,
             cover_cache_dir,

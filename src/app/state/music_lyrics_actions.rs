@@ -20,10 +20,7 @@ impl AppState {
         } else {
             control.playback_seconds()
         } + MUSIC_LYRICS_DISPLAY_LEAD_SECONDS;
-        let path = music_lrc_cache_path(&self.music_stream_cache_root(), cache_key);
-        if !path.is_file() {
-            return None;
-        }
+        let path = existing_music_lrc_cache_path(&self.music_stream_cache_root(), cache_key)?;
         let lines = self.cached_music_lrc_lines(cache_key, path)?;
         current_lrc_line_text(&lines, seconds)
     }

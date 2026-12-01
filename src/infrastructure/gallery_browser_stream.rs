@@ -26,11 +26,8 @@ pub(super) fn read_posts(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = prepared
-        .command
-        .spawn()
+    let (mut child, mut tracked) = super::spawn_tracked_child(&mut prepared.command, "gallery-dl browser metadata stream")
         .map_err(|e| format!("Could not start gallery-dl: {e}"))?;
-    let _tracked = super::track_child_process(&child, "gallery-dl browser metadata stream");
     let stdout = child.stdout.take().ok_or("Missing gallery-dl stdout")?;
     let mut stderr = child.stderr.take().ok_or("Missing gallery-dl stderr")?;
     let mut analysis = GalleryAnalysis {
@@ -117,10 +114,12 @@ pub(super) fn read_posts(
             Ok(())
         })();
         if result.is_err() {
+            crate::infrastructure::terminate_process_tree(child.id());
             let _ = child.kill();
         }
-        let status = child.wait();
+        let status = crate::infrastructure::process_guard::wait_tracked_child(&mut child);
         if status.is_err() {
+            crate::infrastructure::terminate_process_tree(child.id());
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -130,6 +129,7 @@ pub(super) fn read_posts(
             .and_then(|r| r);
         (result, status, detail)
     });
+    if !tracked.finish() { return Err("Could not confirm gallery-dl metadata process tree completion".into()); }
     let error_text = detail
         .as_ref()
         .map(|bytes| String::from_utf8_lossy(bytes).to_ascii_lowercase())

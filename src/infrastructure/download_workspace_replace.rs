@@ -7,12 +7,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use serde::{Deserialize, Serialize};
-use super::{DownloadWorkspace, DELIVERY_CANCELLED, RECORD_NAME, random_id, publish_without_overwrite, commit_new_file};
+use super::{DownloadWorkspace, DELIVERY_CANCELLED, publish_without_overwrite, commit_new_file};
 use super::super::runtime_paths::cache_metadata_is_link;
 use super::super::yaml_store::write_yaml_file;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct ExistingFileStamp {
+pub(in crate::infrastructure) struct ExistingFileStamp {
     volume: u32,
     index: [u32; 2],
     creation: [u32; 2],
@@ -23,7 +23,7 @@ pub(super) struct ExistingFileStamp {
 /// Separate full-width identity for recovery across process lifetimes.
 /// The existing replacement stamp remains unchanged for its live checks.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct PublicationFileStamp {
+pub(in crate::infrastructure) struct PublicationFileStamp {
     volume: u64,
     id: [u8; 16],
     creation: [u32; 2],
@@ -33,10 +33,14 @@ pub(super) struct PublicationFileStamp {
 
 impl PublicationFileStamp {
     pub(super) fn has_publication_identity(&self) -> bool { self.id != [0; 16] }
+    /// A staging file is identified before copying; size and mtime may then change.
+    pub(in crate::infrastructure) fn same_object(&self, other: &Self) -> bool {
+        self.has_publication_identity() && self.volume == other.volume && self.id == other.id && self.creation == other.creation
+    }
 }
 
 #[cfg(windows)]
-fn read_file_stamps(path: &Path, publication: bool) -> Result<(ExistingFileStamp, Option<PublicationFileStamp>), String> {
+fn read_file_stamps(path: &Path, publication: bool, directory: bool) -> Result<(ExistingFileStamp, Option<PublicationFileStamp>), String> {
     use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
     #[repr(C)]
     #[derive(Default)]
@@ -62,14 +66,15 @@ fn read_file_stamps(path: &Path, publication: bool) -> Result<(ExistingFileStamp
             filesystem_name: *mut u16, filesystem_name_size: u32) -> i32;
     }
     // Open the final component itself, not a reparse target.
-    let file = fs::OpenOptions::new().read(true).custom_flags(0x00200000).open(path)
+    let file = fs::OpenOptions::new().read(true).custom_flags(0x00200000 | if directory { 0x02000000 } else { 0 }).open(path)
         .map_err(|e| format!("Could not inspect replacement target {}: {e}", path.display()))?;
     let mut info = ByHandleFileInformation::default();
     if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
         return Err(format!("Could not identify replacement target {}: {}", path.display(), io::Error::last_os_error()));
     }
     // Refuse directories, reparse points, read-only files and hard links.
-    if info.attributes & (0x10 | 0x400 | 0x1) != 0 || info.links != 1 {
+    if info.attributes & 0x400 != 0 || (info.attributes & 0x10 != 0) != directory
+        || (!directory && (info.attributes & 0x1 != 0 || info.links != 1)) {
         return Err(format!("Not a replaceable regular file: {}", path.display()));
     }
     let existing = ExistingFileStamp { volume: info.volume, index: [info.index_high, info.index_low],
@@ -101,23 +106,23 @@ fn read_file_stamps(path: &Path, publication: bool) -> Result<(ExistingFileStamp
 
 #[cfg(windows)]
 pub(super) fn existing_file_stamp(path: &Path) -> Result<ExistingFileStamp, String> {
-    read_file_stamps(path, false).map(|(stamp, _)| stamp)
+    read_file_stamps(path, false, false).map(|(stamp, _)| stamp)
 }
 
 #[cfg(windows)]
-pub(super) fn publication_file_stamp(path: &Path) -> Option<PublicationFileStamp> {
-    read_file_stamps(path, true).ok()?.1
+pub(in crate::infrastructure) fn publication_file_stamp(path: &Path) -> Option<PublicationFileStamp> {
+    read_file_stamps(path, true, false).ok()?.1
 }
 
 #[cfg(not(windows))]
-pub(super) fn publication_file_stamp(_: &Path) -> Option<PublicationFileStamp> { None }
+pub(in crate::infrastructure) fn publication_file_stamp(_: &Path) -> Option<PublicationFileStamp> { None }
 
 #[cfg(not(windows))]
 pub(super) fn existing_file_stamp(_: &Path) -> Result<ExistingFileStamp, String> {
     Err("Explicit replacement is only supported on Windows.".to_owned())
 }
 
-pub(super) fn verify_expected(target: &Path, expected: Option<&ExistingFileStamp>) -> Result<(), String> {
+pub(in crate::infrastructure) fn verify_expected(target: &Path, expected: Option<&ExistingFileStamp>) -> Result<(), String> {
     let unchanged = match (fs::symlink_metadata(target), expected) {
         (Err(e), None) if e.kind() == ErrorKind::NotFound => true,
         (Ok(m), Some(stamp)) if m.is_file() && !cache_metadata_is_link(&m) => {
@@ -155,6 +160,16 @@ impl ReplacementPublicationEvidence {
     }
 
     pub(in crate::infrastructure) fn confirms(&self, staged: &Path, target: &Path, backup: Option<&Path>) -> bool {
+        self.confirms_inner(staged, target, backup, false)
+    }
+
+    /// A previously committed group may have lost a backup during normal
+    /// cleanup before a crash. Its exact new-file identity still has to match.
+    pub(in crate::infrastructure) fn confirms_committed(&self, staged: &Path, target: &Path, backup: Option<&Path>) -> bool {
+        self.confirms_inner(staged, target, backup, true)
+    }
+
+    fn confirms_inner(&self, staged: &Path, target: &Path, backup: Option<&Path>, allow_missing_backup: bool) -> bool {
         if !self.staged.has_publication_identity()
             || !fs::symlink_metadata(staged).is_err_and(|e| e.kind() == ErrorKind::NotFound) { return false; }
         let Some(actual) = publication_file_stamp(target) else { return false; };
@@ -167,7 +182,8 @@ impl ReplacementPublicationEvidence {
                     && actual.size == self.staged.size && actual.modified == self.staged.modified
                     // ReplaceFileW inherits creation time from the replaced file.
                     && actual.creation == original.creation
-                    && publication_file_stamp(backup).is_some_and(|stamp| stamp == *original)
+                    && (publication_file_stamp(backup).is_some_and(|stamp| stamp == *original)
+                        || (allow_missing_backup && fs::symlink_metadata(backup).is_err_and(|e| e.kind() == ErrorKind::NotFound)))
             }
             _ => false,
         }
@@ -183,6 +199,8 @@ struct ReplacementEntry {
     expected: Option<ExistingFileStamp>,
     #[serde(skip_serializing_if = "Option::is_none")]
     replacement_publication: Option<ReplacementPublicationEvidence>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    staged_identity: Option<PublicationFileStamp>,
     state: &'static str,
 }
 
@@ -200,10 +218,11 @@ impl ReplacementEntry {
 
 #[derive(Serialize)]
 struct ReplacementJournal<'a> {
+    attempt_id: &'a str,
     operation: &'static str,
     state: &'static str,
     workspace: &'a Path,
-    recovery_directory: &'a Path,
+    recovery_record: &'a Path,
     artifacts: &'a [ReplacementEntry],
 }
 
@@ -223,28 +242,39 @@ impl DownloadWorkspace {
             verify_expected(target, stamp.as_ref())?;
         }
         if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
-        // ReplaceFileW requires all three files on the same volume. A private
-        // destination sibling directory also keeps backups outside cache cleanup.
-        let recovery = parent.join(format!(".v2-replacement-{}", random_id()?));
-        fs::create_dir(&recovery).map_err(|e| format!("Could not reserve replacement recovery directory: {e}"))?;
+        // ReplaceFileW needs candidates and backups on the target volume.
+        // Use exact attempt-keyed sibling files, without a recovery directory.
+        if !super::super::runtime_paths::plain_cache_directory(parent) {
+            return Err("Unsafe replacement destination.".to_owned());
+        }
+        let recovery = parent.join(format!("replace-{}.replacement.yaml", self.id()));
+        fs::OpenOptions::new().write(true).create_new(true).open(&recovery)
+            .map_err(|e| format!("Could not reserve replacement journal: {e}"))?;
         let mut entries: Vec<_> = pairs.iter().zip(expected).enumerate().map(|(i, ((source, target), stamp))| ReplacementEntry {
-            source: source.clone(), destination: target.clone(), staged: recovery.join(format!("new-{i}")),
-            backup: stamp.as_ref().map(|_| recovery.join(format!("original-{i}"))), expected: stamp, replacement_publication: None, state: "pending",
+            source: source.clone(), destination: target.clone(), staged: parent.join(format!("replace-{}.new-{i}", self.id())),
+            backup: stamp.as_ref().map(|_| parent.join(format!("replace-{}.original-{i}", self.id()))),
+            expected: stamp, replacement_publication: None, staged_identity: None, state: "pending",
         }).collect();
+        let workspace_record = self.verified_record_path()?;
         let save = |state: &'static str, entries: &[ReplacementEntry]| {
-            let record = ReplacementJournal { operation: self.operation, state, workspace: &self.path,
-                recovery_directory: &recovery, artifacts: entries };
-            // Destination journal is authoritative, even if cache is cleared.
-            write_yaml_file(&recovery.join(RECORD_NAME), &record)?;
-            write_yaml_file(&self.path.join(RECORD_NAME), &record)
+            let record = ReplacementJournal { attempt_id: self.id(), operation: self.operation, state, workspace: &workspace_record,
+                recovery_record: &recovery, artifacts: entries };
+            if !super::super::runtime_paths::plain_cache_directory(parent) {
+                return Err("Unsafe replacement destination.".to_owned());
+            }
+            super::super::runtime_paths::verify_cache_file_entry(&recovery)?;
+            write_yaml_file(&recovery, &record)?;
+            write_yaml_file(&self.verified_record_path()?, &record)
         };
         let result = (|| -> Result<(), String> {
             save("replacement_staging", &entries)?;
-            let locator = super::super::download_workspace_recovery::save_replacement_locator(&self.path, &recovery)?;
+            let locator = super::super::download_workspace_recovery::save_replacement_locator(&workspace_record, &recovery)?;
             for i in 0..entries.len() {
                 let entry = &entries[i];
                 self.validate_source(&entry.source)?;
                 publish_without_overwrite(&entry.source, &entry.staged, false, cancel)?;
+                let identity = publication_file_stamp(&entry.staged);
+                entries[i].staged_identity = identity;
                 entries[i].state = "staged";
                 save("replacement_staging", &entries)?;
             }
@@ -274,6 +304,9 @@ impl DownloadWorkspace {
                     }
                 }
                 if let Some(backup) = &entry.backup {
+                    if !fs::symlink_metadata(backup).is_err_and(|error| error.kind() == io::ErrorKind::NotFound) {
+                        return Err("Replacement backup path is already occupied or inaccessible.".to_owned());
+                    }
                     replace_with_backup(&entry.staged, &entry.destination, backup)?;
                     // Detect a different original caught by an external race.
                     // Preserve it and stop; never delete an unexpected backup.
@@ -303,8 +336,8 @@ impl DownloadWorkspace {
                     }
                     fs::remove_file(&entry.source).map_err(|e| e.to_string())?;
                 }
-                remove_record_only_directory(&self.path)?;
-                remove_record_only_directory(&recovery)?;
+                self.remove_empty_record().map_err(|e| e.to_string())?;
+                fs::remove_file(&recovery).map_err(|e| e.to_string())?;
                 // The locator must outlive the destination journal and backups.
                 if fs::symlink_metadata(&recovery).is_err_and(|e| e.kind() == ErrorKind::NotFound) {
                     fs::remove_file(&locator).map_err(|e| e.to_string())?;
@@ -330,14 +363,6 @@ impl DownloadWorkspace {
     }
 }
 
-fn remove_record_only_directory(directory: &Path) -> Result<(), String> {
-    let mut files = fs::read_dir(directory).map_err(|e| e.to_string())?;
-    if files.next().is_some_and(|e| e.is_ok_and(|e| e.file_name() == RECORD_NAME)) && files.next().is_none() {
-        fs::remove_file(directory.join(RECORD_NAME)).and_then(|_| fs::remove_dir(directory)).map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
 #[cfg(windows)]
 fn replace_with_backup(staged: &Path, target: &Path, backup: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
@@ -360,3 +385,10 @@ fn replace_with_backup(staged: &Path, target: &Path, backup: &Path) -> Result<()
 fn replace_with_backup(_: &Path, _: &Path, _: &Path) -> Result<(), String> {
     Err("Explicit replacement is only supported on Windows.".to_owned())
 }
+
+#[cfg(windows)]
+pub(in crate::infrastructure) fn publication_directory_stamp(path: &Path) -> Option<PublicationFileStamp> {
+    read_file_stamps(path, true, true).ok()?.1
+}
+#[cfg(not(windows))]
+pub(in crate::infrastructure) fn publication_directory_stamp(_: &Path) -> Option<PublicationFileStamp> { None }

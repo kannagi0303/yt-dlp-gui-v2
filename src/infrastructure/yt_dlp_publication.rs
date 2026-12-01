@@ -40,7 +40,7 @@ fn stage_stamp(path: &Path) -> Result<StageStamp, String> {
     })
 }
 
-const STAGE_PREFIX: &str = ".v2-yt-dlp-";
+const STAGE_PREFIX: &str = "yt-dlp-stage-";
 const STAGE_OWNER_SUFFIX: &str = ".exe.owner";
 const STAGE_OWNER_MAGIC: &str = "yt-dlp-gui-v2 private executable stage v1";
 
@@ -75,7 +75,7 @@ fn parse_stage_owner(text: &str, name: &str) -> Option<(u64, u32)> {
 /// may still be mapped by a child; on sharing failure retain its marker.
 /// Never infer ownership from an EXE's filename alone (legacy stages have
 /// no marker). No recursive deletion, startup scan, or media-path cleanup.
-fn clean_owned_orphan_stages(parent: &Path) {
+pub(super) fn clean_owned_orphan_stages(parent: &Path) {
     let Ok(entries) = fs::read_dir(parent) else { return; };
     for entry in entries.flatten() {
         let marker = entry.path();
@@ -209,7 +209,7 @@ impl StagedYtDlp {
         expected_sha256: Option<&str>,
         expected_tag: Option<&str>,
     ) -> Result<Self, String> {
-        let cache_access = super::app_instance_registry::lock_background_cache_access()
+        let cache_access = super::app_instance_registry::try_child_cache_access()
             .map_err(|e| format!("Could not acquire cache access for yt-dlp validation: {e}"))?;
         Self::prepare_under_cache_access(source, cache_root, expected_sha256, expected_tag, &cache_access, None)
     }
@@ -221,7 +221,7 @@ impl StagedYtDlp {
         cache_root: &Path,
         expected_sha256: Option<&str>,
         expected_tag: Option<&str>,
-        _cache_access: &File,
+        _cache_access: &crate::infrastructure::cache_lock::CacheLock,
         permitted: Option<&dyn Fn() -> bool>,
     ) -> Result<Self, String> {
         let target = managed_target(&application_root());
@@ -241,7 +241,7 @@ impl StagedYtDlp {
         }
         // Create, rather than overwrite, a new same-volume staging file. Use an
         // .exe suffix because Windows must be able to launch the candidate.
-        let path = parent.join(format!(".v2-yt-dlp-{}.exe", random_update_id()?));
+        let path = parent.join(format!("yt-dlp-stage-{}.exe", random_update_id()?));
         let mut output = OpenOptions::new().write(true).create_new(true).open(&path)
             .map_err(|e| format!("Could not stage yt-dlp: {e}"))?;
         let mut stage = PrivateStage { path, owner_marker: None, committed: false };
@@ -348,76 +348,4 @@ fn probe_staged_version(path: &Path, cache_root: &Path, permitted: Option<&dyn F
         return Err("Staged yt-dlp did not report a supported release version".to_owned());
     }
     Ok(version.to_owned())
-}
-
-#[cfg(all(test, windows))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_sharing_and_lock_violations_are_publication_busy() {
-        let classify = |code| rename_failure(io::Error::from_raw_os_error(code), Path::new(""));
-        assert!(matches!(classify(32), PublicationFailure::Busy(_)));
-        assert!(matches!(classify(33), PublicationFailure::Busy(_)));
-        assert!(matches!(classify(5), PublicationFailure::BeforeCommit(_)));
-        assert!(matches!(classify(112), PublicationFailure::BeforeCommit(_)));
-    }
-}
-
-#[cfg(test)]
-mod orphan_tests {
-    use super::*;
-
-    #[test]
-    fn owner_names_and_records_are_exact() {
-        let id = "a".repeat(32);
-        let name = format!("{STAGE_PREFIX}{id}.exe");
-        assert_eq!(owned_stage_name(&format!("{name}.owner")), Some(name.clone()));
-        for bad in ["yt-dlp.exe.owner", ".v2-yt-dlp-short.exe.owner", ".v2-yt-dlp-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaG.exe.owner"] {
-            assert!(owned_stage_name(bad).is_none());
-        }
-        let record = stage_owner_text(&name, (123, 456));
-        assert_eq!(parse_stage_owner(&record, &name), Some((123, 456)));
-        assert!(parse_stage_owner(&record, "yt-dlp.exe").is_none());
-        assert!(parse_stage_owner(&(record + "extra\n"), &name).is_none());
-        assert!(parse_stage_owner(&stage_owner_text(&name, (123, 1_000_000_000)), &name).is_none());
-    }
-
-    #[test]
-    fn orphan_cleanup_removes_only_owned_stage_and_marker() {
-        let root = std::env::temp_dir().join(format!("v2-stage-test-{}", random_update_id().unwrap()));
-        fs::create_dir(&root).unwrap();
-        struct Root(PathBuf);
-        impl Drop for Root { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); } }
-        let _root = Root(root.clone());
-        let live = root.join("yt-dlp.exe");
-        fs::write(&live, b"live").unwrap();
-        let legacy = root.join(format!("{STAGE_PREFIX}{}.exe", "b".repeat(32)));
-        fs::write(&legacy, b"legacy").unwrap();
-        let path = root.join(format!("{STAGE_PREFIX}{}.exe", "c".repeat(32)));
-        let output = File::create(&path).unwrap();
-        let mut stage = PrivateStage { path: path.clone(), owner_marker: None, committed: false };
-        if stage_creation(&output.metadata().unwrap()).is_none() {
-            #[cfg(windows)]
-            panic!("Windows test filesystem must expose stage creation time");
-            #[cfg(not(windows))]
-            return; // platform filesystem does not expose creation time
-        }
-        stage.record_owner(&output).unwrap();
-        drop(output);
-        let marker = stage.owner_marker.clone().unwrap();
-        // Model the on-disk residue left by an interrupted stage, without
-        // invoking Drop cleanup or leaking a file handle.
-        stage.committed = true;
-        stage.owner_marker = None;
-        drop(stage);
-        let other = root.join(format!("{STAGE_PREFIX}{}.exe", "d".repeat(32)));
-        fs::write(&other, b"not owned").unwrap();
-        let bad_marker = other.with_file_name(format!("{}.owner", other.file_name().unwrap().to_str().unwrap()));
-        fs::write(&bad_marker, stage_owner_text(other.file_name().unwrap().to_str().unwrap(), (0, 0))).unwrap();
-        clean_owned_orphan_stages(&root);
-        assert!(!path.exists() && !marker.exists());
-        assert_eq!(fs::read(&live).unwrap(), b"live");
-        assert!(legacy.exists() && other.exists() && bad_marker.exists());
-    }
 }

@@ -196,7 +196,7 @@ impl AppState {
         let action_id = self.push_tool_log_action(self.app_mode.config_value(), "source analysis");
         let trace = crate::infrastructure::operation_diagnostics::new_trace();
         self.push_runtime_log(format!(
-            "Source analysis traceId={trace}; diagnostics=data/diagnostics/operations.jsonl"
+            "Source analysis traceId={trace}; diagnostics=active-cache/logs/operations.jsonl"
         ));
         self.record_analysis_tool_log(
             action_id,
@@ -1301,10 +1301,9 @@ fn run_gallery_download(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let result = match command.spawn() {
+    let result = match spawn_tracked_child(&mut command, "gallery-dl download") {
         Err(error) => Err(format!("Could not start gallery-dl: {error}")),
-        Ok(mut child) => {
-            let _tracked = track_child_process(&child, "gallery-dl download");
+        Ok((mut child, mut tracked)) => {
             // Keep gallery-dl stdout draining independently from XMP writes.
             // The queue is intentionally bounded: metadata JSON is compacted
             // before enqueueing, while sustained post-processing pressure is
@@ -1457,10 +1456,12 @@ fn run_gallery_download(
             let metadata_result = metadata_worker.join()
                 .map_err(|_| "gallery-dl metadata worker stopped unexpectedly.".to_owned())
                 .and_then(|result| result);
+            let tree_complete = tracked.finish();
             if cancel_requested.load(Ordering::Acquire) {
                 Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned())
             } else {
                 (|| -> Result<String, String> {
+                    if !tree_complete { return Err("Could not confirm gallery-dl process tree completion".into()); }
                     let stderr_detail = stderr_result?;
                     let status = status.map_err(|error| format!("gallery-dl process failed: {error}"))?;
                     crate::infrastructure::operation_diagnostics::record(

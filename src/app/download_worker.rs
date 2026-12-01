@@ -20,8 +20,8 @@ use crate::domain::GalleryDownloadArtifact;
 use crate::infrastructure::download_workspace::{DownloadWorkspace, DeliveryConflictDecision, DELIVERY_CANCELLED};
 use crate::domain::{QueueItemId, WorkflowKind, WorkflowRunId};
 use crate::infrastructure::{
-    DownloadRequest, DownloadTargetKind, FINAL_OUTPUT_PATH_PREFIX, FileTimeMode, PreparedDownload,
-    ToolPaths, configure_background_command, humanize_yt_dlp_error, track_child_process,
+    DownloadRequest, DownloadTargetKind, FileTimeMode, PreparedDownload,
+    ToolPaths, configure_background_command, humanize_yt_dlp_error, 
 };
 
 pub(super) const DOWNLOAD_CANCELLED_MESSAGE: &str = DELIVERY_CANCELLED;
@@ -34,7 +34,7 @@ struct DownloadAttemptOutput {
 }
 
 impl DownloadAttemptOutput {
-    fn legacy(representative: String) -> Self {
+    fn subtitle(representative: String) -> Self {
         Self { representative, primary_paths: Vec::new() }
     }
 }
@@ -166,12 +166,12 @@ pub(super) fn run_download_worker(
                 .ok_or_else(|| "Subtitle export has no destination.".to_owned())
                 .and_then(|destination| DownloadWorkspace::create_subtitle(
                     &tool_paths.effective_cache_root(), Path::new(destination),
-                )).map(Some)
+                ))
         } else {
             let destination_dir = tool_paths.managed_desktop_media_destination(&request);
             destination_dir.and_then(|destination| DownloadWorkspace::create_media(
                 &tool_paths.effective_cache_root(), &destination,
-            )).map(Some)
+            ))
         }
     });
     let mut workspace = match workspace_result {
@@ -184,9 +184,7 @@ pub(super) fn run_download_worker(
             return;
         }
     };
-    if let Some(workspace) = &workspace {
-        eprintln!("[download] Managed workspace: {}", workspace.path().display());
-    }
+    eprintln!("[download] Managed workspace: {}", workspace.path().display());
     let policy = DownloadResiliencePolicy::default();
     let mut context = DownloadAttemptContext::new();
     let mut current_request = request.clone();
@@ -195,7 +193,7 @@ pub(super) fn run_download_worker(
         let attempt = run_download_attempt(
             &tool_paths,
             &current_request,
-            workspace.as_ref(),
+            &workspace,
             item_id,
             workflow_id,
             tx.clone(),
@@ -220,7 +218,6 @@ pub(super) fn run_download_worker(
             failure.kind,
             &context,
             request_has_thumbnail(&current_request),
-            failure.recovered_output_path.is_some(),
             !tool_paths.effective_config_owns_format() && format_fallback_request(&current_request).is_some(),
         );
 
@@ -265,23 +262,6 @@ pub(super) fn run_download_worker(
                     break Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
                 }
             }
-            RecoveryDecision::KeepMainOutput { action, detail } => {
-                let Some(output_path) = failure.recovered_output_path else {
-                    break Err(failure.message);
-                };
-                eprintln!("[download] {action}: {}", failure.message);
-                emit_recovery_step(
-                    &tx,
-                    item_id,
-                    workflow_id,
-                    current_request.target_kind,
-                    action,
-                    detail,
-                    true,
-                    true,
-                );
-                break Ok(DownloadAttemptOutput::legacy(output_path));
-            }
             RecoveryDecision::LogOnly { action, detail } => {
                 emit_recovery_step(
                     &tx,
@@ -297,25 +277,23 @@ pub(super) fn run_download_worker(
             }
             RecoveryDecision::DoNotRecover => break Err(failure.message),
         }
-        if let Some(previous) = workspace.as_ref().filter(|_| request.target_kind != DownloadTargetKind::Subtitle) {
-            if child_handle.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
-                break Err("Cannot retry while previous download process exit is unconfirmed.".to_owned());
+        if child_handle.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+            break Err("Cannot retry while previous download process exit is unconfirmed.".to_owned());
+        }
+        if cancel_requested.load(Ordering::Relaxed) {
+            break Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
+        }
+        match workspace.fresh_attempt() {
+            Ok(next) => {
+                eprintln!("[download] Previous attempt superseded: {}", workspace.path().display());
+                workspace = next;
             }
-            if cancel_requested.load(Ordering::Relaxed) {
-                break Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
-            }
-            match previous.fresh_media_attempt() {
-                Ok(next) => {
-                    eprintln!("[download] Previous attempt retained: {}", previous.path().display());
-                    workspace = Some(next);
-                }
-                Err(error) => break Err(error),
-            }
+            Err(error) => break Err(error),
         }
     };
 
-    let result = match (workspace.as_ref(), result) {
-        (Some(workspace), Ok(output)) => {
+    let result = match result {
+        Ok(output) => {
             if cancel_requested.load(Ordering::Relaxed) {
                 eprintln!("[download] Cancelled; workspace retained: {}", workspace.path().display());
                 Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned())
@@ -326,7 +304,7 @@ pub(super) fn run_download_worker(
                     })
                 } else {
                     complete_managed_media(&tool_paths, &current_request, managed_post_process_settings.as_ref(),
-                        workspace, output.primary_paths, item_id, workflow_id, &tx, &child_handle, &cancel_requested)
+                        &workspace, output.primary_paths, item_id, workflow_id, &tx, &child_handle, &cancel_requested)
                 };
                 if delivery.is_err() {
                     eprintln!("[download] Delivery did not fully commit; workspace retained: {}", workspace.path().display());
@@ -337,14 +315,13 @@ pub(super) fn run_download_worker(
                 })
             }
         }
-        (Some(workspace), Err(error)) => {
+        Err(error) => {
             eprintln!("[download] Workspace retained: {}", workspace.path().display());
             if error == DOWNLOAD_CANCELLED_MESSAGE { Err(error) }
             else { Err(format!("{error} Workspace retained at {}", workspace.path().display())) }
         }
-        (None, result) => result.map(|output| output.representative),
     };
-    let delivery_committed = workspace.is_some() && result.is_ok();
+    let delivery_committed = result.is_ok();
     let success = result.is_ok();
     let delivered = tx.send(DownloadEvent::Finished(DownloadResult {
         item_id,
@@ -393,7 +370,7 @@ fn complete_managed_media(
     // Build targets from the names that actually exist, preserving compound
     // suffixes (language, chapter, section, etc.), not requested extensions.
     workspace.deliver_media_artifacts_with_conflict_decision(&primary_paths, &actual, sections, cancel, |source| {
-        tool_paths.media_workspace_artifact_name(request, source)
+        tool_paths.media_workspace_artifact_name(request, source, workspace.id())
     }, |paths, can_replace| request_delivery_conflict_decision(item_id, workflow_id, tx, cancel, paths, can_replace))
 }
 
@@ -565,7 +542,7 @@ fn first_error_line(error: &str) -> String {
 fn run_download_attempt(
     tool_paths: &ToolPaths,
     request: &DownloadRequest,
-    workspace: Option<&DownloadWorkspace>,
+    workspace: &DownloadWorkspace,
     item_id: QueueItemId,
     workflow_id: WorkflowRunId,
     tx: mpsc::Sender<DownloadEvent>,
@@ -575,11 +552,10 @@ fn run_download_attempt(
     if cancel_requested.load(Ordering::Relaxed) {
         return Err(DownloadAttemptFailure::new(DownloadErrorKind::Cancelled, DOWNLOAD_CANCELLED_MESSAGE));
     }
-    let prepared = match workspace {
-        Some(workspace) if request.target_kind == DownloadTargetKind::Subtitle =>
-            tool_paths.prepare_subtitle_workspace_download(request, workspace.path()),
-        Some(workspace) => tool_paths.prepare_media_workspace_download(request, workspace.path(), true),
-        None => Err("Download requires a managed workspace.".to_owned()),
+    let prepared = if request.target_kind == DownloadTargetKind::Subtitle {
+        tool_paths.prepare_subtitle_workspace_download(request, workspace)
+    } else {
+        tool_paths.prepare_media_workspace_download(request, workspace, true)
     }.map_err(DownloadAttemptFailure::from_tool_setup_error)?;
 
     println!("[yt-dlp] output: {}", prepared.output_path.display());
@@ -591,14 +567,13 @@ fn run_download_attempt(
         command_line,
     } = prepared;
 
-    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut command).map_err(|error| {
+    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut command, "yt-dlp download").map_err(|error| {
         DownloadAttemptFailure::new(
             DownloadErrorKind::ToolMissingOrBroken,
             format!("Could not start yt-dlp: {error}"),
         )
     })?;
 
-    let _process_guard = track_child_process(&child, "yt-dlp download");
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -655,7 +630,7 @@ fn run_download_attempt(
     // equivalent to a complete output stream, even when the child exits 0.
     let stdout_result = join_download_stream(stdout_handle, "stdout");
     let stderr_result = join_download_stream(stderr_handle, "stderr");
-    use_access.finish_successful(
+    let tree_complete = use_access.finish_successful(
         exit_confirmed,
         stdout_result.is_ok() && stderr_result.is_ok()
             && matches!(&status, Some(Ok(status)) if status.success()) && !cancel_requested.load(Ordering::Acquire),
@@ -677,6 +652,11 @@ fn run_download_attempt(
         ));
     }
 
+    if !tree_complete {
+        let error = "Could not confirm yt-dlp process tree completion.".to_owned();
+        emit_download_tool_finished(&tx, item_id, workflow_id, request.target_kind, command_line, false, Some(error.clone()));
+        return Err(DownloadAttemptFailure::new(DownloadErrorKind::Unknown, error));
+    }
     let (stdout_lines, stderr_lines) = match (stdout_result, stderr_result) {
         (Ok(stdout), Ok(stderr)) => (stdout, stderr),
         (Err(error), _) | (_, Err(error)) => {
@@ -688,11 +668,11 @@ fn run_download_attempt(
 
     match status {
         Some(Ok(status)) if status.success() => {
-            let result = match workspace {
-                Some(workspace) if request.target_kind != DownloadTargetKind::Subtitle =>
-                    finalize_managed_media(tool_paths, request, workspace, &stdout_lines, &stderr_lines),
-                _ => finalize_download_output(tool_paths, request, &output_path, &stdout_lines)
-                    .map(DownloadAttemptOutput::legacy),
+            let result = if request.target_kind == DownloadTargetKind::Subtitle {
+                workspace.confirm_subtitle_output(&output_path, request.subtitle_lang.as_deref().map(str::trim))
+                    .map(|path| DownloadAttemptOutput::subtitle(path.display().to_string()))
+            } else {
+                finalize_managed_media(tool_paths, request, workspace, &stdout_lines, &stderr_lines)
             };
             let success = result.is_ok();
             emit_download_tool_finished(
@@ -704,23 +684,7 @@ fn run_download_attempt(
                 success,
                 result.as_ref().err().cloned(),
             );
-            result.map_err(|error| {
-                if workspace.is_some() {
-                    return DownloadAttemptFailure::new(DownloadErrorKind::Unknown, error);
-                }
-                let failure = DownloadAttemptFailure::from_attempt_output(
-                    &stdout_lines,
-                    &stderr_lines,
-                    error,
-                );
-                attach_recovered_output_path(
-                    tool_paths,
-                    request,
-                    &output_path,
-                    &stdout_lines,
-                    failure,
-                )
-            })
+            result.map_err(|error| DownloadAttemptFailure::new(DownloadErrorKind::Unknown, error))
         }
         Some(Ok(status)) => {
             let detail = stderr_lines
@@ -740,18 +704,7 @@ fn run_download_attempt(
                 false,
                 Some(message.clone()),
             );
-            let failure =
-                DownloadAttemptFailure::from_attempt_output(&stdout_lines, &stderr_lines, message);
-            if workspace.is_some() {
-                return Err(failure);
-            }
-            Err(attach_recovered_output_path(
-                tool_paths,
-                request,
-                &output_path,
-                &stdout_lines,
-                failure,
-            ))
+            Err(DownloadAttemptFailure::from_attempt_output(&stdout_lines, &stderr_lines, message))
         }
         Some(Err(error)) => {
             let message = format!("Could not wait for yt-dlp to finish: {error}");
@@ -788,28 +741,6 @@ fn run_download_attempt(
     }
 }
 
-fn attach_recovered_output_path(
-    tool_paths: &ToolPaths,
-    request: &DownloadRequest,
-    output_path: &Path,
-    stdout_lines: &[String],
-    failure: DownloadAttemptFailure,
-) -> DownloadAttemptFailure {
-    if failure.kind != DownloadErrorKind::PostprocessMetadataFailure
-        || request.target_kind == DownloadTargetKind::Subtitle
-    {
-        return failure;
-    }
-
-    let actual_output_path = resolve_completed_output_path(output_path, stdout_lines);
-    if !actual_output_path.is_file() {
-        return failure;
-    }
-
-    apply_file_time_mode(tool_paths, request, &actual_output_path, stdout_lines);
-    failure.with_recovered_output_path(actual_output_path.display().to_string())
-}
-
 pub(super) fn request_download_stop(
     child_handle: &Arc<Mutex<Option<Child>>>,
     cancel_requested: &Arc<AtomicBool>,
@@ -825,8 +756,8 @@ fn stop_live_download_child(child: &mut Child) {
     // Do not use taskkill on a PID already observed to have exited.
     match child.try_wait() {
         Ok(None) => terminate_child_process_tree(child),
-        Ok(Some(_)) => {},
-        Err(error) => eprintln!("[download] Could not inspect child before cancellation: {error}"),
+        Ok(Some(_)) => crate::infrastructure::terminate_process_tree(child.id()),
+        Err(error) => { crate::infrastructure::terminate_process_tree(child.id()); eprintln!("[download] Could not inspect child before cancellation: {error}"); },
     }
 }
 
@@ -863,7 +794,7 @@ pub(super) fn wait_download_child(
                 if unsafe { WaitForSingleObject(handle.as_raw_handle() as _, u32::MAX) } == WAIT_OBJECT_0 {
                     let mut guard = child_handle.lock().unwrap_or_else(|error| error.into_inner());
                     let mut child = guard.take()?;
-                    let status = child.wait();
+                    let status = crate::infrastructure::process_guard::wait_tracked_child(&mut child);
                     // Preserve the owned handle for the error-path reaper.
                     if status.is_err() { *guard = Some(child); }
                     return Some(status);
@@ -880,7 +811,7 @@ pub(super) fn wait_download_child(
         {
             let mut guard = child_handle.lock().unwrap_or_else(|error| error.into_inner());
             let child = guard.as_mut()?;
-            match child.try_wait() {
+            match crate::infrastructure::process_guard::try_wait_tracked_child(child) {
                 Ok(Some(status)) => { *guard = None; return Some(Ok(status)); }
                 Ok(None) => {
                     if cancel_requested.load(Ordering::Relaxed) { stop_live_download_child(child); }
@@ -894,13 +825,7 @@ pub(super) fn wait_download_child(
 
 #[cfg(target_os = "windows")]
 fn terminate_child_process_tree(child: &mut Child) {
-    let mut command = std::process::Command::new("taskkill");
-    configure_background_command(&mut command);
-    let _ = command
-        .args(["/PID", &child.id().to_string(), "/T", "/F"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    crate::infrastructure::terminate_process_tree(child.id());
     let _ = child.kill();
 }
 
@@ -924,76 +849,6 @@ fn finalize_managed_media(
         apply_file_time_mode(tool_paths, request, source, stdout_lines);
     }
     Ok(DownloadAttemptOutput { representative, primary_paths: paths })
-}
-
-fn finalize_download_output(
-    tool_paths: &ToolPaths,
-    request: &DownloadRequest,
-    output_path: &Path,
-    stdout_lines: &[String],
-) -> Result<String, String> {
-    if request.target_kind != DownloadTargetKind::Subtitle {
-        crate::infrastructure::yt_dlp_chapters::write_chapter_sidecars(stdout_lines)?;
-        let mut actual_output_paths = reported_final_output_paths(stdout_lines)
-            .into_iter()
-            .filter(|path| path.is_file())
-            .collect::<Vec<_>>();
-        if actual_output_paths.is_empty() {
-            actual_output_paths.push(resolve_completed_output_path(output_path, stdout_lines));
-        }
-        for actual_output_path in &actual_output_paths {
-            apply_file_time_mode(tool_paths, request, actual_output_path, stdout_lines);
-        }
-        let representative_output_path = actual_output_paths
-            .last()
-            .cloned()
-            .unwrap_or_else(|| output_path.to_path_buf());
-        return Ok(representative_output_path.display().to_string());
-    }
-
-    finalize_subtitle_export(request, output_path)
-}
-
-fn resolve_completed_output_path(expected_path: &Path, stdout_lines: &[String]) -> PathBuf {
-    let reported_paths = reported_final_output_paths(stdout_lines);
-    if let Some(reported_path) = reported_paths.iter().rev().find(|path| path.is_file()) {
-        return reported_path.clone();
-    }
-    for reported_path in reported_paths {
-        if !reported_path.is_file() {
-            eprintln!(
-                "[download] yt-dlp reported final path, but it does not exist: {}",
-                reported_path.display()
-            );
-        }
-    }
-
-    if expected_path.is_file() {
-        return expected_path.to_path_buf();
-    }
-
-    find_same_stem_output_candidate(expected_path).unwrap_or_else(|| expected_path.to_path_buf())
-}
-
-fn reported_final_output_paths(lines: &[String]) -> Vec<PathBuf> {
-    let mut paths = Vec::new();
-    for line in lines {
-        let Some(payload) = line.trim().strip_prefix(FINAL_OUTPUT_PATH_PREFIX) else {
-            continue;
-        };
-        let payload = payload.trim();
-        let parsed = serde_json::from_str::<String>(payload)
-            .unwrap_or_else(|_| payload.trim_matches('"').to_owned());
-        let trimmed = parsed.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let path = PathBuf::from(trimmed);
-        if !paths.contains(&path) {
-            paths.push(path);
-        }
-    }
-    paths
 }
 
 fn apply_file_time_mode(
@@ -1109,228 +964,6 @@ fn set_file_modified_time(path: &Path, modified_time: SystemTime) -> std::io::Re
     let file = fs::OpenOptions::new().write(true).open(path)?;
     let times = fs::FileTimes::new().set_modified(modified_time);
     file.set_times(times)
-}
-
-fn find_same_stem_output_candidate(expected_path: &Path) -> Option<PathBuf> {
-    let parent = expected_path
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let expected_stem = expected_path.file_stem().and_then(|value| value.to_str())?;
-    let expected_ext = expected_path
-        .extension()
-        .and_then(|value| value.to_str())
-        .and_then(normalized_extension);
-    let entries = fs::read_dir(parent).ok()?;
-    let mut matches = Vec::new();
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() || is_temporary_output_path(&path) {
-            continue;
-        }
-
-        let Some(stem) = path.file_stem().and_then(|value| value.to_str()) else {
-            continue;
-        };
-        if stem != expected_stem {
-            continue;
-        }
-
-        let Some(extension) = path
-            .extension()
-            .and_then(|value| value.to_str())
-            .and_then(normalized_extension)
-        else {
-            continue;
-        };
-        if !is_likely_media_output_extension(&extension) {
-            continue;
-        }
-
-        let preferred_rank = if expected_ext.as_deref() == Some(extension.as_str()) {
-            0
-        } else {
-            1
-        };
-        let modified = entry
-            .metadata()
-            .and_then(|metadata| metadata.modified())
-            .ok()
-            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok());
-        matches.push((preferred_rank, modified, path));
-    }
-
-    matches.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| right.1.cmp(&left.1)));
-    matches.into_iter().map(|(_, _, path)| path).next()
-}
-
-fn is_temporary_output_path(path: &Path) -> bool {
-    let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
-        return false;
-    };
-    let normalized = name.to_ascii_lowercase();
-    normalized.ends_with(".part")
-        || normalized.ends_with(".ytdl")
-        || normalized.ends_with(".temp")
-        || normalized.ends_with(".tmp")
-}
-
-fn is_likely_media_output_extension(extension: &str) -> bool {
-    matches!(
-        extension,
-        "mkv"
-            | "mp4"
-            | "webm"
-            | "m4v"
-            | "mov"
-            | "avi"
-            | "flv"
-            | "ogv"
-            | "ogg"
-            | "mp3"
-            | "m4a"
-            | "opus"
-            | "aac"
-            | "flac"
-            | "wav"
-    )
-}
-
-fn finalize_subtitle_export(
-    request: &DownloadRequest,
-    output_path: &Path,
-) -> Result<String, String> {
-    let parent = output_path
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let desired_stem = output_path
-        .file_stem()
-        .and_then(|value| value.to_str())
-        .ok_or_else(|| {
-            format!(
-                "Could not determine subtitle output file name: {}",
-                output_path.display()
-            )
-        })?;
-    let desired_ext = output_path
-        .extension()
-        .and_then(|value| value.to_str())
-        .and_then(normalized_extension)
-        .or_else(|| normalized_extension(&request.subtitle_ext))
-        .unwrap_or_else(|| "srt".to_owned());
-    let subtitle_lang = request.subtitle_lang.as_deref().map(str::trim);
-
-    for candidate in subtitle_output_candidates(parent, desired_stem, &desired_ext, subtitle_lang) {
-        if candidate.is_file() {
-            move_output_file(&candidate, output_path)?;
-            return Ok(output_path.display().to_string());
-        }
-    }
-
-    if output_path.is_file() {
-        return Ok(output_path.display().to_string());
-    }
-
-    if let Some(candidate) = find_subtitle_output_candidate(
-        parent,
-        desired_stem,
-        &desired_ext,
-        subtitle_lang.filter(|value| !value.is_empty()),
-    ) {
-        move_output_file(&candidate, output_path)?;
-        return Ok(output_path.display().to_string());
-    }
-
-    Err(format!(
-        "yt-dlp finished, but the converted subtitle file was not found: {}",
-        output_path.display()
-    ))
-}
-
-fn subtitle_output_candidates(
-    parent: &Path,
-    desired_stem: &str,
-    desired_ext: &str,
-    subtitle_lang: Option<&str>,
-) -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Some(lang) = subtitle_lang.filter(|value| !value.is_empty()) {
-        candidates.push(parent.join(format!("{desired_stem}.{lang}.{desired_ext}")));
-    }
-    candidates
-}
-
-fn find_subtitle_output_candidate(
-    parent: &Path,
-    desired_stem: &str,
-    desired_ext: &str,
-    preferred_lang: Option<&str>,
-) -> Option<PathBuf> {
-    let preferred_stem = preferred_lang.map(|lang| format!("{desired_stem}.{lang}"));
-    let mut matches = Vec::new();
-    let entries = fs::read_dir(parent).ok()?;
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-
-        let Some(extension) = path
-            .extension()
-            .and_then(|value| value.to_str())
-            .and_then(normalized_extension)
-        else {
-            continue;
-        };
-        if extension != desired_ext {
-            continue;
-        }
-
-        let Some(stem) = path.file_stem().and_then(|value| value.to_str()) else {
-            continue;
-        };
-        if stem != desired_stem && !stem.starts_with(&format!("{desired_stem}.")) {
-            continue;
-        }
-
-        let preferred_rank = if preferred_stem.as_deref() == Some(stem) {
-            0
-        } else {
-            1
-        };
-        let modified = entry
-            .metadata()
-            .and_then(|metadata| metadata.modified())
-            .ok()
-            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok());
-        matches.push((preferred_rank, modified, path));
-    }
-
-    matches.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| right.1.cmp(&left.1)));
-    matches.into_iter().map(|(_, _, path)| path).next()
-}
-
-fn move_output_file(source: &Path, target: &Path) -> Result<(), String> {
-    if source == target {
-        return Ok(());
-    }
-    if target.exists() {
-        fs::remove_file(target)
-            .map_err(|error| format!("Could not overwrite existing subtitle file: {error}"))?;
-    }
-    match fs::rename(source, target) {
-        Ok(()) => Ok(()),
-        Err(_) => {
-            fs::copy(source, target).map_err(|error| {
-                format!("Could not copy subtitle file to target location: {error}")
-            })?;
-            fs::remove_file(source)
-                .map_err(|error| format!("Could not remove temporary subtitle file: {error}"))
-        }
-    }
 }
 
 fn normalized_extension(value: &str) -> Option<String> {

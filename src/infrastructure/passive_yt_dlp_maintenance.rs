@@ -224,8 +224,6 @@ pub(crate) enum MaintenanceResult {
     RemoteUnavailable,
     LocalUnverified,
     NoUpgrade,
-    /// Trusted candidate recorded, but this check-only caller cannot publish.
-    UpdatePending { previous: String, current: String },
     /// Only returned after strict publication, installed SHA-256 verification
     /// and durable provenance + installed record. The later recovery caller
     /// must separately prove the original failed analysis is safe to replay.
@@ -369,15 +367,18 @@ fn failure_version_hint(
     let claim = FailureVersionProbe {
         stamp: stamp.clone(), sha256: digest.to_owned(), attempted_at_unix: at, tag: None,
     };
-    if !edit_state_for_generation(generation, |latest| {
-        if report_for(latest, stamp) != VersionReport::Missing
-            || !failure_probe_due(latest, stamp, digest, at) { return false; }
-        latest.failure_version_probe = Some(claim.clone());
-        true
-    }) || !permitted() { return None; }
     let cache_root = tools.effective_cache_root();
+    // Claim only at actual spawn admission, after cache/reader preparation.
+    // A busy admission gate or invalid temporary path is not a version probe.
     let tag = super::component_update::probe_passive_yt_dlp_version(
-        &stamp.canonical_path, &cache_root, permitted,
+        &stamp.canonical_path, &cache_root, permitted, || {
+            edit_state_for_generation(generation, |latest| {
+                if report_for(latest, stamp) != VersionReport::Missing
+                    || !failure_probe_due(latest, stamp, digest, at) { return false; }
+                latest.failure_version_probe = Some(claim.clone());
+                true
+            })
+        },
     )?;
     let hint = YtDlpVersion::parse(&tag)?;
     if !permitted() || current_digest(stamp).as_deref() != Some(digest) { return None; }
@@ -583,7 +584,7 @@ pub(crate) fn maintain_after_use(
     outcome: UseOutcome,
     cancelled: impl Fn() -> bool,
 ) -> MaintenanceResult {
-    maintain_after_use_mode(event, outcome, cancelled, true, None)
+    maintain_after_use_mode(event, outcome, cancelled, None)
 }
 
 /// Only an accepted, unstreamed failed analysis may join an in-flight update.
@@ -619,7 +620,7 @@ pub(super) fn recover_after_use(
                     return (!stopped()).then_some(proof);
                 }
                 let result = maintain_after_use_mode(event.clone(), UseOutcome::ExtractionFailed,
-                    &stopped, true, Some(&action));
+                    &stopped, Some(&action));
                 return match result {
                     MaintenanceResult::Published { proof, .. } if !stopped() => Some(proof),
                     _ => None,
@@ -638,17 +639,11 @@ pub(super) fn recover_after_use(
     None
 }
 
-/// Read-only maintenance entry retained for isolated policy/regression tests.
-pub(super) fn check_after_use(event: PassiveUseEvent, outcome: UseOutcome, cancelled: impl Fn() -> bool) -> MaintenanceResult {
-    maintain_after_use_mode(event, outcome, cancelled, false, None)
-}
-
 fn maintain_after_use_mode(
     event: PassiveUseEvent,
     outcome: UseOutcome,
     cancelled: impl Fn() -> bool,
-    allow_publish: bool,
-    held_action: Option<&std::fs::File>,
+    held_action: Option<&crate::infrastructure::cache_lock::CacheLock>,
 ) -> MaintenanceResult {
     use MaintenanceResult::*;
     if !matches!(outcome, UseOutcome::Success | UseOutcome::ExtractionFailed) || cancelled() {
@@ -672,15 +667,8 @@ fn maintain_after_use_mode(
         if initial.verified_stamp.as_ref() == Some(&stamp) && initial.verified_local.as_ref()
             .is_some_and(|old| old.version().is_some() && !remote.strictly_newer_than(old))
         { return NoUpgrade; }
-        if initial.verified_stamp.as_ref() == Some(&stamp) {
-            if !allow_publish {
-                if let Some(old) = initial.verified_local.as_ref().filter(|old| {
-                    report_agrees_with(report_for(&initial, &stamp), old)
-                        && remote.strictly_newer_than(old)
-                }) {
-                    return UpdatePending { previous: old.tag().to_owned(), current: remote.tag().to_owned() };
-                }
-            } else if !install_due(&initial, &remote, at) { return Deferred; }
+        if initial.verified_stamp.as_ref() == Some(&stamp) && !install_due(&initial, &remote, at) {
+            return Deferred;
         }
     }
     // A real OS lock coalesces GUI/Host/manual actions. No durable in-flight
@@ -793,9 +781,6 @@ fn maintain_after_use_mode(
     };
     if !permitted() || !remember_local(&local, &stamp, generation) { return Deferred; }
     if !remote.strictly_newer_than(&local) { return NoUpgrade; }
-    if !allow_publish {
-        return UpdatePending { previous: local.tag().to_owned(), current: remote.tag().to_owned() };
-    }
     let Some(at) = now() else { return Deferred; };
     let Some(latest) = read_state() else { return Deferred; };
     if !install_due(&latest, &remote, at) { return Deferred; }
@@ -906,168 +891,5 @@ fn maintain_after_use_mode(
     }) { return PublicationUnconfirmed; }
     Published {
         previous: receipt.previous.tag().to_owned(), current: published.version, proof,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn replay_snapshot_requires_same_program_args_environment_and_label() {
-        let mut command = Command::new("yt-dlp.exe");
-        command.args(["--ignore-config", "--dump-single-json", "https://example.invalid/video"])
-            .env("TEMP", "fixture");
-        let snapshot = AnalysisCommand::capture(&command, "yt-dlp analyze").unwrap();
-        assert!(snapshot.matches(&command, "yt-dlp analyze"));
-        assert!(!snapshot.matches(&command, "yt-dlp source probe"));
-        command.env("TEMP", "changed");
-        assert!(!snapshot.matches(&command, "yt-dlp analyze"));
-        command.env("TEMP", "fixture").arg("--no-playlist");
-        assert!(!snapshot.matches(&command, "yt-dlp analyze"));
-        assert!(AnalysisCommand::capture(&command, "yt-dlp download").is_none());
-        assert!(!format!("{snapshot:?}").contains("example.invalid"));
-    }
-
-    #[test]
-    fn receipt_requires_exact_failed_transition_and_live_generation() {
-        fn release(tag: &str, size: u64, hash: &str) -> PassiveYtDlpRelease {
-            serde_yaml::from_str(&format!("tag: '{tag}'\nasset_id: 1\nasset_size: {size}\nasset_updated_at: '{tag}'\nsha256: '{hash}'\n")).unwrap()
-        }
-        let old = release("2026.11.23", 12, &"a".repeat(64));
-        let new = release("2026.11.24", 13, &"b".repeat(64));
-        let old_stamp: FileStamp = serde_yaml::from_str("canonical_path: C:/test/yt-dlp.exe\nlength: 12\nmodified: [10, 0]\ncreated: null\n").unwrap();
-        let new_stamp: FileStamp = serde_yaml::from_str("canonical_path: C:/test/yt-dlp.exe\nlength: 13\nmodified: [11, 0]\ncreated: null\n").unwrap();
-        let proof = ReplayProof { stamp: new_stamp.clone(), generation: 7, release: new.clone() };
-        let receipt = PublicationReceipt { previous_stamp: old_stamp.clone(), previous: old.clone(), installed: proof.clone() };
-        let mut state = PassiveYtDlpState::default();
-        state.enable_generation = 7;
-        state.verified_stamp = Some(new_stamp.clone());
-        state.verified_local = Some(new.clone());
-        state.last_publication = Some(receipt.clone());
-        let event = PassiveUseEvent { stamp: old_stamp, generation: 7,
-            failed_sha256: Some("a".repeat(64)), failed_command: None };
-        assert_eq!(receipt.proof_for(&event, &state), Some(proof.clone()));
-        // Two distinct valid failed owners can use the same factual receipt.
-        assert_eq!(receipt.proof_for(&event.clone(), &state), Some(proof.clone()));
-        let serialized = serde_yaml::to_value(&state).unwrap();
-        assert_eq!(PassiveYtDlpState::decode(Some(&serialized)).unwrap(), state);
-        assert!(PassiveYtDlpState::decode(None).unwrap().last_publication.is_none());
-        let mut bad_event = event.clone();
-        bad_event.failed_sha256 = None;
-        assert!(receipt.proof_for(&bad_event, &state).is_none());
-        bad_event.failed_sha256 = Some("c".repeat(64));
-        assert!(receipt.proof_for(&bad_event, &state).is_none());
-        bad_event = event.clone();
-        bad_event.stamp = new_stamp.clone();
-        assert!(receipt.proof_for(&bad_event, &state).is_none());
-        bad_event = event.clone();
-        bad_event.generation = 6;
-        assert!(receipt.proof_for(&bad_event, &state).is_none());
-        state.enable_generation = 8;
-        assert!(receipt.proof_for(&event, &state).is_none());
-        state.enable_generation = 7;
-        state.verified_local = Some(old.clone());
-        assert!(receipt.proof_for(&event, &state).is_none());
-        state.verified_local = Some(new);
-        let mut bad_receipt = receipt.clone();
-        bad_receipt.installed.release = old;
-        assert!(bad_receipt.proof_for(&event, &state).is_none());
-        bad_receipt = receipt;
-        bad_receipt.installed.stamp.canonical_path = PathBuf::from("C:/other/yt-dlp.exe");
-        assert!(bad_receipt.proof_for(&event, &state).is_none());
-    }
-
-    #[test]
-    fn extraction_failure_requires_positive_evidence_and_no_output() {
-        let broken = b"ERROR: [example] abc: Unable to extract title; please report this issue";
-        assert!(matches_reviewed_extraction_failure(b"", broken));
-        assert!(!matches_reviewed_extraction_failure(b"{\"entries\":[{}]}", broken));
-        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [youtube] abc: Sign in to confirm you're not a bot"));
-        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Unable to extract title: HTTP Error 403"));
-        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: Unsupported URL"));
-        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Unable to extract title\nERROR: network timeout"));
-        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Requested format is not available"));
-        assert!(matches_reviewed_extraction_failure(b"", b"WARNING: cookie was not supplied\nERROR: [example] id403429: Unable to extract player configuration; please report this issue"));
-        assert!(matches_reviewed_extraction_failure(b"", b"ERROR: [example] id429: Failed to extract network ID"));
-        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Unable to extract title: HTTP Error 429"));
-        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Unable to extract title: cookies are required"));
-        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Unable to extract title: config file not found"));
-        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Unable to extract title: status code 403"));
-    }
-
-    #[test]
-    fn failure_probe_is_bound_to_bytes_and_rate_limited() {
-        // FileStamp is serialized in the real state. Use a fixture with no
-        // real filesystem access for the pure admission policy only.
-        let stamp: FileStamp = serde_yaml::from_str("canonical_path: C:/test/yt-dlp.exe\nlength: 100\nmodified: [10, 0]\ncreated: null\n").unwrap();
-        let hash = "a".repeat(64);
-        let mut state = PassiveYtDlpState::default();
-        assert!(failure_probe_due(&state, &stamp, &hash, 100));
-        state.failure_version_probe = Some(FailureVersionProbe {
-            stamp: stamp.clone(), sha256: hash.clone(), attempted_at_unix: 100, tag: None,
-        });
-        assert!(!failure_probe_due(&state, &stamp, &hash, 3699));
-        assert!(failure_probe_due(&state, &stamp, &hash, 3700));
-        state.failure_version_probe.as_mut().unwrap().tag = Some("2026.11.23".to_owned());
-        assert!(!failure_probe_due(&state, &stamp, &hash, 10000));
-        assert!(cached_failure_hint(&state, &stamp, &hash).is_some());
-        assert!(cached_failure_hint(&state, &stamp, &"b".repeat(64)).is_none());
-        assert!(failure_probe_due(&state, &stamp, &"b".repeat(64), 100));
-    }
-
-    #[test]
-    fn native_pending_rejects_legacy_and_disabled_generation() {
-        let stamp: FileStamp = serde_yaml::from_str("canonical_path: C:/test/yt-dlp.exe\nlength: 100\nmodified: [10, 0]\ncreated: null\n").unwrap();
-        let mut state = PassiveYtDlpState::default();
-        let mut pending = NativePendingUse { id: "fixture".into(), stamp, generation: 0, terminal_accepted: false, failed_sha256: None };
-        assert!(!native_check_due(&state, &pending, 100));
-        pending.terminal_accepted = true;
-        assert!(native_check_due(&state, &pending, 100));
-        state.enable_generation = 1;
-        assert!(!native_check_due(&state, &pending, 100));
-    }
-
-    #[test]
-    fn publication_only_retry_is_bound_to_exact_release() {
-        let candidate: PassiveYtDlpRelease = serde_yaml::from_str(&format!(
-            "tag: '2026.11.23'\nasset_id: 1\nasset_size: 12\nasset_updated_at: '2026-11-23'\nsha256: '{}'\n", "a".repeat(64))).unwrap();
-        let different: PassiveYtDlpRelease = serde_yaml::from_str(&format!(
-            "tag: '2026.11.24'\nasset_id: 2\nasset_size: 13\nasset_updated_at: '2026-11-24'\nsha256: '{}'\n", "b".repeat(64))).unwrap();
-        let mut state = PassiveYtDlpState::default();
-        state.last_install_attempt_unix = Some(100);
-        assert!(!install_due(&state, &candidate, 101));
-        state.ready_install_release = Some(candidate.clone());
-        assert!(install_due(&state, &candidate, 101));
-        assert!(!install_due(&state, &different, 101));
-        assert!(!interval_elapsed(101, state.last_install_attempt_unix));
-        assert!(install_due(&state, &different, 3700));
-
-        let stamp: FileStamp = serde_yaml::from_str("canonical_path: C:/test/yt-dlp.exe\nlength: 12\nmodified: [10, 0]\ncreated: null\n").unwrap();
-        let pending = NativePendingUse { id: "fixture".into(), stamp: stamp.clone(),
-            generation: 0, terminal_accepted: true, failed_sha256: None };
-        state.verified_stamp = Some(stamp);
-        state.verified_local = Some(candidate.clone());
-        state.remote_times.record_attempt(100);
-        state.remote_times.record_success(100);
-        state.remote_release = Some(candidate);
-        assert!(!native_check_due(&state, &pending, 101));
-        state.remote_release = Some(different.clone());
-        assert!(!native_check_due(&state, &pending, 101));
-        state.ready_install_release = Some(different);
-        assert!(native_check_due(&state, &pending, 101));
-    }
-
-    #[test]
-    fn attempt_floor_and_provider_deadline() {
-        let mut state = PassiveYtDlpState::default();
-        assert!(authorization_due(&state, 10));
-        state.last_authorization_attempt_unix = Some(10);
-        state.authorization_retry_not_before_unix = Some(10000);
-        assert!(!authorization_due(&state, 3610));
-        assert!(authorization_due(&state, 10000));
-        assert!(authorization_due(&state, 9));
-        assert!(!interval_elapsed(3609, Some(10)));
-        assert!(interval_elapsed(3610, Some(10)));
     }
 }

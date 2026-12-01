@@ -167,7 +167,9 @@ fn output_dialog_with_initial_directory(state: &AppState) -> rfd::FileDialog {
 
 fn select_output_folder(state: &mut AppState) {
     if let Some(folder) = output_dialog_with_initial_directory(state).pick_folder() {
-        state.set_output_dir(folder.display().to_string());
+        if let Err(error) = state.set_output_dir(folder.display().to_string()) {
+            state.last_action = format!("Could not save download folder: {error}");
+        }
     }
 }
 

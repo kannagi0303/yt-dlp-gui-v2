@@ -18,7 +18,6 @@ pub(super) enum DownloadErrorKind {
 pub(super) struct DownloadAttemptFailure {
     pub kind: DownloadErrorKind,
     pub message: String,
-    pub recovered_output_path: Option<String>,
 }
 
 impl DownloadAttemptFailure {
@@ -26,7 +25,6 @@ impl DownloadAttemptFailure {
         Self {
             kind,
             message: message.into(),
-            recovered_output_path: None,
         }
     }
 
@@ -46,20 +44,13 @@ impl DownloadAttemptFailure {
         Self::new(kind, message)
     }
 
-    pub fn with_recovered_output_path(mut self, output_path: impl Into<String>) -> Self {
-        self.recovered_output_path = Some(output_path.into());
-        self
-    }
+
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum RecoveryDecision {
     DoNotRecover,
     LogOnly {
-        action: &'static str,
-        detail: &'static str,
-    },
-    KeepMainOutput {
         action: &'static str,
         detail: &'static str,
     },
@@ -105,7 +96,6 @@ impl DownloadResiliencePolicy {
         kind: DownloadErrorKind,
         context: &DownloadAttemptContext,
         request_has_thumbnail: bool,
-        recovered_output_available: bool,
         format_fallback_available: bool,
     ) -> RecoveryDecision {
         match kind {
@@ -115,12 +105,6 @@ impl DownloadResiliencePolicy {
                 RecoveryDecision::RetryWithoutThumbnail {
                     action: "retry without thumbnail",
                     detail: "thumbnail postprocess failed; retrying once without thumbnail embed",
-                }
-            }
-            DownloadErrorKind::PostprocessMetadataFailure if recovered_output_available => {
-                RecoveryDecision::KeepMainOutput {
-                    action: "keep downloaded file",
-                    detail: "metadata postprocess failed, but the main media file was kept",
                 }
             }
             DownloadErrorKind::AuthRequired => RecoveryDecision::LogOnly {

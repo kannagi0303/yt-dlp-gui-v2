@@ -1,3 +1,4 @@
+use crate::infrastructure::cache_lock::CacheLock;
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -11,7 +12,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, Stream};
-use serde::{Deserialize, Serialize};
 use symphonia::core::audio::sample::Sample;
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::CodecRegistry;
@@ -24,7 +24,7 @@ use symphonia::core::units::Time;
 use symphonia_adapter_libopus::OpusDecoder;
 
 use crate::app::music_analysis::spawn_music_analysis_if_needed;
-use crate::app::music_cache_io::{prepare_music_cache_directory, lock_music_cache_writer, verify_music_cache_file};
+use crate::app::music_cache_io::{prepare_music_cache_directory, lock_music_cache_writer, verify_music_cache_file, MusicCacheManifest, MusicCacheRange, read_music_cache_manifest, regular_music_cache_length, open_music_generation_lock};
 use crate::app::music_mix_timeline::{
     MusicMixFrameClock, MusicMixFrameCount, MusicMixOutputFrame, MusicMixSourceFrame,
     MusicMixSourcePosition, source_position_after_rendered_frames,
@@ -37,7 +37,7 @@ mod http_cache;
 use http_cache::run_http_cache_downloader;
 mod yt_dlp_pipe;
 use yt_dlp_pipe::LiveAudioPipe;
-use crate::infrastructure::yaml_store::{read_yaml_file, write_yaml_file};
+use crate::infrastructure::yaml_store::write_yaml_file;
 
 const INITIAL_CACHE_BUFFER_BYTES: u64 = 384 * 1024;
 const PIPE_START_BUFFER_MILLIS: usize = 400;
@@ -124,6 +124,8 @@ pub struct ResolvedMusicStream {
     pub source_url: String,
     pub direct_url: String,
     pub headers: Vec<(String, String)>,
+    pub proxy_url: String,
+    pub no_check_certificates: bool,
     pub title: String,
     pub album_title: String,
     pub thumbnail_url: String,
@@ -1192,6 +1194,7 @@ struct CacheTransferState {
     ranges: Mutex<Vec<MusicCacheRange>>,
     live_pipe: LiveAudioPipe,
     error: Mutex<Option<String>>,
+    generation: Mutex<Option<CacheLock>>,
 }
 
 impl Default for CacheTransferState {
@@ -1204,6 +1207,7 @@ impl Default for CacheTransferState {
             ranges: Mutex::new(Vec::new()),
             live_pipe: LiveAudioPipe::default(),
             error: Mutex::new(None),
+            generation: Mutex::new(None),
         }
     }
 }
@@ -1230,10 +1234,6 @@ impl CacheTransferState {
     fn set_expected_bytes(&self, value: Option<u64>) {
         self.expected_bytes
             .store(value.unwrap_or(0), Ordering::Relaxed);
-    }
-
-    fn set_downloaded_bytes(&self, value: u64) {
-        self.downloaded_bytes.store(value, Ordering::Relaxed);
     }
 
     fn seed_ranges(&self, ranges: Vec<MusicCacheRange>) {
@@ -1310,36 +1310,6 @@ struct MusicCachePaths {
     cover: PathBuf,
     manifest: PathBuf,
     analysis: PathBuf,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-struct MusicCacheManifest {
-    source_url: String,
-    title: String,
-    #[serde(default)]
-    album_title: String,
-    duration_seconds: Option<f64>,
-    ext: String,
-    format_id: String,
-    acodec: String,
-    #[serde(default)]
-    audio_only: bool,
-    #[serde(default)]
-    thumbnail_url: String,
-    #[serde(default)]
-    cover_file: String,
-    expected_bytes: Option<u64>,
-    downloaded_bytes: u64,
-    #[serde(default)]
-    ranges: Vec<MusicCacheRange>,
-    complete: bool,
-    updated_unix_seconds: u64,
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-struct MusicCacheRange {
-    start: u64,
-    end: u64,
 }
 
 pub fn spawn_music_stream_playback(
@@ -1437,17 +1407,14 @@ fn run_music_stream_prefetch(
         .map_err(|e| format!("Could not acquire music cache access: {e}"))?);
     let paths = music_cache_paths(stream)?;
     prepare_music_cache_directory(&stream.cache_root, &paths.dir)?;
-    let _writer = lock_music_cache_writer(&paths.dir, ".audio.lock")?;
+    let _writer = lock_music_cache_writer(&paths.dir, "audio")?;
     if music_cache_cancel_requested(Some(&cancel_requested)) {
         return Err("Music cache download cancelled.".to_owned());
     }
-    prepare_music_audio_cache(&paths)?;
+    let cached = prepare_music_audio_cache(&paths, stream, &cache_state)?;
     cache_cover_image_if_needed(stream, &paths, Arc::clone(&cache_access));
 
-    let existing_bytes = fs::metadata(&paths.media)
-        .map(|meta| meta.len())
-        .unwrap_or(0);
-    if cached_media_is_complete(&paths, stream, existing_bytes) {
+    if let Some(existing_bytes) = cached {
         cache_state.set_expected_bytes(Some(existing_bytes));
         cache_state.seed_ranges(vec![MusicCacheRange { start: 0, end: existing_bytes }]);
         cache_state.set_complete(true);
@@ -1514,23 +1481,19 @@ fn run_stream_playback(
         prepare_music_cache_directory(&stream.cache_root, &paths.dir)?;
         // Transfer ownership to the detached writer, including cookie retry. A
         // waiting playback rechecks the cache once the prior writer has exited.
-        let writer = Arc::new(lock_music_cache_writer(&paths.dir, ".audio.lock")?);
+        let writer = Arc::new(lock_music_cache_writer(&paths.dir, "audio")?);
         if shared.stop_requested.load(Ordering::Relaxed) {
             let _ = event_tx.send(MusicPlaybackEvent::Stopped { item_id: stream.item_id, session_id: stream.session_id });
             return Ok(());
         }
-        prepare_music_audio_cache(&paths)?;
+        let cached = prepare_music_audio_cache(&paths, &stream, &cache_state)?;
         cache_cover_image_if_needed(&stream, &paths, Arc::clone(&cache_access));
 
         if let Some(expected) = stream.expected_bytes.filter(|value| *value > 0) {
             cache_state.set_expected_bytes(Some(expected));
         }
 
-        let existing_bytes = fs::metadata(&paths.media)
-            .map(|meta| meta.len())
-            .unwrap_or(0);
-        let cached_complete = cached_media_is_complete(&paths, &stream, existing_bytes);
-        if cached_complete {
+        if let Some(existing_bytes) = cached {
             cache_state.set_expected_bytes(Some(existing_bytes));
             cache_state.seed_ranges(vec![MusicCacheRange { start: 0, end: existing_bytes }]);
             cache_state.set_complete(true);
@@ -1983,6 +1946,8 @@ struct MusicHttpCacheDownloadInfo {
     source_url: String,
     direct_url: String,
     headers: Vec<(String, String)>,
+    proxy_url: String,
+    no_check_certificates: bool,
     title: String,
     album_title: String,
     duration_seconds: Option<f64>,
@@ -2001,6 +1966,8 @@ impl MusicHttpCacheDownloadInfo {
             source_url: stream.source_url.clone(),
             direct_url: stream.direct_url.clone(),
             headers: stream.headers.clone(),
+            proxy_url: stream.proxy_url.clone(),
+            no_check_certificates: stream.no_check_certificates,
             title: stream.title.clone(),
             album_title: stream.album_title.clone(),
             duration_seconds: stream.duration_seconds,
@@ -2030,68 +1997,49 @@ impl MusicHttpCacheDownloadInfo {
     }
 }
 
-fn prepare_music_audio_cache(paths: &MusicCachePaths) -> Result<(), String> {
+fn prepare_music_audio_cache(
+    paths: &MusicCachePaths, stream: &ResolvedMusicStream, state: &CacheTransferState,
+) -> Result<Option<u64>, String> {
     for path in [&paths.media, &paths.manifest, &paths.analysis] {
         verify_music_cache_file(path)?;
     }
-    if existing_cache_manifest_is_not_fresh(paths) {
-        let _cover_writer = lock_music_cache_writer(&paths.dir, ".cover.lock")?;
-        verify_music_cache_file(&paths.cover)?;
-        for path in [&paths.media, &paths.cover, &paths.manifest, &paths.analysis] {
-            match fs::remove_file(path) {
-                Ok(()) => {},
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
-                Err(e) => return Err(format!("Could not clear expired Music cache {}: {e}", path.display())),
-            }
+    let existing = read_music_cache_manifest(&paths.manifest);
+    let cached = regular_music_cache_length(&paths.media).filter(|len| {
+        existing.as_ref().is_some_and(|manifest| manifest.is_complete_for_length(*len)
+            && manifest.matches_stream(&stream.source_url, &stream.ext, &stream.format_id, &stream.acodec))
+    });
+    let gate = open_music_generation_lock(&paths.dir)?;
+    if cached.is_some() {
+        gate.lock_shared().map_err(|e| format!("Could not read-lock Music cache: {e}"))?;
+    } else {
+        // The audio writer lock is held across this entire preparation and transfer.
+        // Old readers must have exited before changing the generation.
+        gate.try_lock().map_err(|e| format!("Music cache is still in use or cannot be reset: {e:?}"))?;
+        let expired = paths.media.is_file() && existing.as_ref()
+            .is_none_or(|manifest| !cache_manifest_updated_is_fresh(manifest.updated_unix_seconds));
+        if expired {
+            let _cover_writer = lock_music_cache_writer(&paths.dir, "cover")?;
+            verify_music_cache_file(&paths.cover)?;
+            for path in [&paths.media, &paths.cover, &paths.manifest] { remove_music_cache_file(path)?; }
+        } else if existing.as_ref().is_some_and(|manifest| manifest.complete) {
+            // Never expose a prior complete record during the new transfer.
+            remove_music_cache_file(&paths.manifest)?;
         }
+        // Analysis of even an equal-length old generation is not reusable.
+        remove_music_cache_file(&paths.analysis)?;
+        gate.unlock().map_err(|e| format!("Could not release Music cache reset lock: {e}"))?;
+        gate.lock_shared().map_err(|e| format!("Could not read-lock Music cache generation: {e}"))?;
     }
-    Ok(())
+    *state.generation.lock().map_err(|_| "Music cache generation lock is poisoned.")? = Some(gate);
+    Ok(cached)
 }
 
-fn existing_cache_manifest_is_not_fresh(paths: &MusicCachePaths) -> bool {
-    if !paths.media.is_file() {
-        return false;
+fn remove_music_cache_file(path: &Path) -> Result<(), String> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("Could not clear Music cache {}: {e}", path.display())),
     }
-    let Some(manifest) = read_yaml_file::<MusicCacheManifest>(&paths.manifest) else {
-        return true;
-    };
-    !cache_manifest_updated_is_fresh(manifest.updated_unix_seconds)
-}
-
-fn cached_media_is_complete(
-    paths: &MusicCachePaths,
-    stream: &ResolvedMusicStream,
-    media_len: u64,
-) -> bool {
-    if media_len == 0 {
-        return false;
-    }
-    let Some(manifest) = read_yaml_file::<MusicCacheManifest>(&paths.manifest) else {
-        return false;
-    };
-    if !cache_manifest_updated_is_fresh(manifest.updated_unix_seconds) {
-        return false;
-    }
-    let ranges = normalize_ranges(manifest.ranges);
-    let ranges_cover_expected = manifest
-        .expected_bytes
-        .filter(|expected| *expected > 0)
-        .is_some_and(|expected| {
-            ranges
-                .first()
-                .is_some_and(|range| range.start == 0 && range.end >= expected)
-        });
-    manifest.complete
-        && manifest.audio_only
-        && manifest.source_url == stream.source_url
-        && manifest.ext == stream.ext
-        && manifest
-            .expected_bytes
-            .map_or(true, |expected| expected <= media_len)
-        && (ranges_cover_expected
-            || manifest
-                .expected_bytes
-                .map_or(false, |expected| expected == media_len))
 }
 
 // i18n-exempt:
@@ -2132,8 +2080,7 @@ fn run_yt_dlp_cache_downloader(
     cancel_requested: Option<Arc<AtomicBool>>,
 ) -> Result<(), String> {
     let passive = crate::infrastructure::passive_use_events::UseScope::begin();
-    fs::create_dir_all(&paths.dir)
-        .map_err(|error| format!("Could not create music stream cache: {error}"))?;
+    verify_music_cache_file(&paths.media)?;
     if music_cache_cancel_requested(cancel_requested.as_ref()) {
         return Err("Music cache download cancelled.".to_owned());
     }
@@ -2145,11 +2092,12 @@ fn run_yt_dlp_cache_downloader(
 
     let file = File::create(&paths.media)
         .map_err(|error| format!("Could not initialize yt-dlp audio cache: {error}"))?;
+    let file = if pipe_audio { Some(file) } else { drop(file); None };
     command.stdout(if pipe_audio { std::process::Stdio::piped() } else { std::process::Stdio::null() })
         .stderr(std::process::Stdio::piped());
-    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut command)
+    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut command, "yt-dlp music stream cache")
         .map_err(|error| format!("Could not start yt-dlp music cache download: {error}"))?;
-    let _process_guard = crate::infrastructure::track_child_process(&child, "yt-dlp music stream cache");
+
     let Some(mut stderr) = child.stderr.take() else {
         let exited = stop_music_cache_child(&mut child);
         drop(child.stdout.take());
@@ -2171,7 +2119,7 @@ fn run_yt_dlp_cache_downloader(
         }
     };
     let pipe_failed = Arc::new(AtomicBool::new(false));
-    let pipe_reader = if pipe_audio {
+    let pipe_reader = if let Some(file) = file {
         cache_state.live_pipe.activate();
         let state = Arc::clone(&cache_state);
         let failed = Arc::clone(&pipe_failed);
@@ -2197,7 +2145,6 @@ fn run_yt_dlp_cache_downloader(
             }
         }
     } else {
-        drop(file);
         None
     };
 
@@ -2215,7 +2162,7 @@ fn run_yt_dlp_cache_downloader(
         if !pipe_audio {
             update_cache_progress_from_file(&paths.media, &cache_state, manifest_info.expected_bytes);
         }
-        match child.try_wait() {
+        match crate::infrastructure::process_guard::try_wait_tracked_child(&mut child) {
             Ok(Some(status)) => break Ok(status),
             Ok(None) => thread::sleep(CACHE_WAIT_STEP),
             Err(error) => {
@@ -2236,13 +2183,14 @@ fn run_yt_dlp_cache_downloader(
     // Both reader threads have returned (including failed reads/panics), so
     // their owned pipes are closed. A media read failure is not proof of a
     // live process; keep the lease only if actual child exit is uncertain.
-    use_access.finish_successful(exit_confirmed,
+    let tree_complete = use_access.finish_successful(exit_confirmed,
         stderr.is_ok() && pipe_result.is_ok() && status.as_ref().is_ok_and(|status| status.success())
             && !music_cache_cancel_requested(cancel_requested.as_ref()));
     if !pipe_audio {
         update_cache_progress_from_file(&paths.media, &cache_state, manifest_info.expected_bytes);
     }
     let result = (|| -> Result<(), String> {
+        if !tree_complete { return Err("Could not confirm music producer tree completion".into()); }
         pipe_result?;
         let status = status?;
         let stderr = stderr?;
@@ -2266,6 +2214,8 @@ fn run_yt_dlp_cache_downloader(
             return Err("yt-dlp finished without a nonempty regular music cache file.".to_owned());
         }
         let final_len = metadata.len();
+        OpenOptions::new().write(true).open(&paths.media).and_then(|file| file.sync_all())
+            .map_err(|e| format!("Could not sync completed Music cache: {e}"))?;
         // The analysis byte estimate is useful for progress only. Store the
         // actual completed file length in the reusable cache manifest.
         cache_state.set_expected_bytes(Some(final_len));
@@ -2414,7 +2364,7 @@ fn write_cache_manifest(
         thumbnail_url: info.thumbnail_url.clone(),
         cover_file: "cover.img".to_owned(),
         expected_bytes,
-        downloaded_bytes: total_range_bytes(&ranges),
+        downloaded_bytes: Some(total_range_bytes(&ranges)),
         ranges,
         complete,
         updated_unix_seconds: unix_seconds_now(),
@@ -2427,7 +2377,7 @@ fn write_cache_manifest(
     Ok(())
 }
 
-fn cache_cover_image_if_needed(stream: &ResolvedMusicStream, paths: &MusicCachePaths, cache_access: Arc<File>) {
+fn cache_cover_image_if_needed(stream: &ResolvedMusicStream, paths: &MusicCachePaths, cache_access: Arc<CacheLock>) {
     let url = stream.thumbnail_url.trim();
     if url.is_empty() || fs::symlink_metadata(&paths.cover).is_ok_and(|meta| meta.is_file() && meta.len() > 0 && !crate::infrastructure::runtime_paths::cache_metadata_is_link(&meta)) {
         return;
@@ -2435,16 +2385,21 @@ fn cache_cover_image_if_needed(stream: &ResolvedMusicStream, paths: &MusicCacheP
     let cover_path = paths.cover.clone();
     let dir = paths.dir.clone();
     let url = url.to_owned();
+    let proxy_url = stream.proxy_url.clone();
+    let no_check_certificates = stream.no_check_certificates;
     thread::spawn(move || {
         let _cache_access = cache_access;
         let result = (|| -> Result<(), String> {
-            let _writer = lock_music_cache_writer(&dir, ".cover.lock")?;
+            let _writer = lock_music_cache_writer(&dir, "cover")?;
             verify_music_cache_file(&cover_path)?;
             if cover_path.is_file() && fs::metadata(&cover_path).is_ok_and(|meta| meta.len() > 0) {
                 return Ok(());
             }
-            let client = async_http::build_client(ClientOptions::new("yt-dlp-gui-v2 music cover"))?;
-            let data = async_http::block_on(async_http::get_bytes(&client, &url, [], None))
+            let mut options = ClientOptions::new("yt-dlp-gui-v2 music cover");
+            options.proxy_url = Some(&proxy_url);
+            options.danger_accept_invalid_certs = no_check_certificates;
+            let client = async_http::build_client(options)?;
+            let data = async_http::block_on(async_http::get_bytes(&client, &url, [], Some(12 * 1024 * 1024)))
                 .map_err(|error| format!("Could not download cover image: {error}"))?;
             if data.is_empty() {
                 return Err("Cover image response was empty.".to_owned());
@@ -2501,6 +2456,9 @@ fn wait_for_initial_cache(
         if shared.stop_requested.load(Ordering::Relaxed) {
             return Ok(());
         }
+        if cache_state.failed.load(Ordering::Acquire) {
+            return Err(cache_state.error_text().unwrap_or_else(|| "Music stream cache download failed.".to_owned()));
+        }
         let available = cache_state.available_end_from(0).unwrap_or(0);
         let target = cache_state
             .expected_bytes()
@@ -2510,11 +2468,6 @@ fn wait_for_initial_cache(
             || available >= target || cache_state.complete.load(Ordering::Relaxed))
         {
             return Ok(());
-        }
-        if cache_state.failed.load(Ordering::Acquire) {
-            return Err(cache_state
-                .error_text()
-                .unwrap_or_else(|| "Music stream cache download failed.".to_owned()));
         }
         if cache_state.complete.load(Ordering::Relaxed) && available == 0 {
             return Err("Music cache completed without readable audio data.".to_owned());

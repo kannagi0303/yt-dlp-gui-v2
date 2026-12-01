@@ -413,7 +413,7 @@ fn write_new_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("edition-output");
-    let tmp = path.with_file_name(format!(".{file_name}.tmp"));
+    let tmp = path.with_file_name(format!("edition-{file_name}.tmp"));
     if tmp.exists() {
         fs::remove_file(&tmp).map_err(|error| {
             format!(

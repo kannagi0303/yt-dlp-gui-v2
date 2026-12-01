@@ -21,7 +21,7 @@ impl NativeUseOwner {
         let Some(event) = event else { return; };
         let mut slot = self.pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if slot.as_ref().is_some_and(|old| old.outcome == UseOutcome::ExtractionFailed
-            && event.outcome == UseOutcome::Success) { return; }
+            && event.outcome == UseOutcome::Success && old.event.same_identity(&event.event)) { return; }
         *slot = Some(event);
     }
 

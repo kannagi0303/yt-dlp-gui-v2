@@ -86,11 +86,6 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new() -> Self {
-        let (config, tool_paths) = AppConfig::load_runtime();
-        Self::from_runtime(config, tool_paths)
-    }
-
     pub fn from_runtime(mut config: AppConfig, tool_paths: ToolPaths) -> Self {
         let (analyze_result_tx, analyze_result_rx) = mpsc::channel();
         let (queue_refresh_tx, queue_refresh_rx) = mpsc::channel();

@@ -16,7 +16,7 @@ use crate::domain::{QueueItemId, WorkflowRunId};
 use crate::infrastructure::{
     AudioPolicy, ContainerPolicy, SubtitlePolicy, ToolPaths, TranscodeIntentSettings,
     VideoCodecPolicy, configure_background_command, resolve_tool_path, run_tracked_command_output,
-    track_child_process,
+    spawn_tracked_child,
 };
 
 pub(super) const POST_PROCESS_CANCELLED_MESSAGE: &str = "Post-processing cancelled.";
@@ -528,7 +528,8 @@ pub(super) fn run_output_conversion_attempt(
             return Err(POST_PROCESS_CANCELLED_MESSAGE.to_owned());
         }
         let scratch_root = workspace.map_or(cache_root.as_path(), DownloadWorkspace::path);
-        let temp_output = reserve_transcode_temp_output(&final_output, scratch_root)?;
+        let task_id = workspace.map(DownloadWorkspace::id);
+        let temp_output = reserve_transcode_temp_output(&final_output, scratch_root, task_id)?;
         let conversion = run_ffmpeg_output_conversion(
             &ffmpeg,
             &cache_root,
@@ -914,11 +915,8 @@ fn run_ffmpeg_output_conversion(
     println!("[post-process] output encoder: {}", encoder.label());
     println!("[post-process] output command: {command_line}");
 
-    let mut child = command
-        .spawn()
+    let (mut child, mut process_guard) = spawn_tracked_child(&mut command, "ffmpeg post-process")
         .map_err(|error| format!("Could not start FFmpeg: {error}"))?;
-
-    let _process_guard = track_child_process(&child, "ffmpeg post-process");
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -937,6 +935,7 @@ fn run_ffmpeg_output_conversion(
     let status = wait_download_child(child_handle, cancel_requested);
     let stdout_result = join_ffmpeg_stream(stdout_handle, "stdout");
     let stderr_result = join_ffmpeg_stream(stderr_handle, "stderr");
+    let tree_complete = process_guard.finish();
 
     if cancel_requested.load(Ordering::Relaxed) {
         emit_post_process_tool_finished(
@@ -952,6 +951,7 @@ fn run_ffmpeg_output_conversion(
         return Err(POST_PROCESS_CANCELLED_MESSAGE.to_owned());
     }
 
+    if !tree_complete { return Err("Could not confirm FFmpeg process tree completion".into()); }
     let stderr_lines = match (stdout_result, stderr_result) {
         (Ok(_), Ok(stderr)) => stderr,
         (Err(error), _) | (_, Err(error)) => {
@@ -1271,7 +1271,7 @@ fn container_extension(container: ContainerPolicy) -> Option<&'static str> {
 
 /// Reserve a single output in the shared cache root. FFmpeg overwrites only
 /// this freshly created file, never a deterministic name from another run.
-fn reserve_transcode_temp_output(final_output: &Path, cache_root: &Path) -> Result<PathBuf, String> {
+fn reserve_transcode_temp_output(final_output: &Path, cache_root: &Path, task_id: Option<&str>) -> Result<PathBuf, String> {
     let extension = final_output
         .extension()
         .and_then(|value| value.to_str())
@@ -1284,7 +1284,8 @@ fn reserve_transcode_temp_output(final_output: &Path, cache_root: &Path) -> Resu
         getrandom::fill(&mut random)
             .map_err(|error| format!("Could not generate post-process temporary name: {error}"))?;
         let id = u128::from_le_bytes(random);
-        let path = cache_root.join(format!("v2-transcode-{id:032x}.tmp.{extension}"));
+        let prefix = task_id.map_or_else(|| "v2-".to_owned(), |id| format!("{id}."));
+        let path = cache_root.join(format!("{prefix}transcode-{id:032x}.tmp.{extension}"));
         match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(_) => return Ok(path),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,

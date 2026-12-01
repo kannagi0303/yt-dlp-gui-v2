@@ -10,7 +10,8 @@ use std::{
     },
 };
 
-const DIRECTORY: &str = "queue-thumbnails-v1";
+pub(crate) const DIRECTORY: &str = "thumb";
+const MIN_SAVE_EDGE: u32 = 640;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 fn digest(value: &str) -> String {
@@ -52,6 +53,10 @@ impl QueueThumbnailCacheRequest {
             source_hash: primary_url.filter(|url| !url.is_empty()).map(digest),
             bounds,
         }
+    }
+
+    pub(crate) fn save_bounds(&self) -> [u32; 2] {
+        self.bounds.map(|edge| edge.max(MIN_SAVE_EDGE))
     }
 }
 
@@ -180,13 +185,14 @@ impl QueueThumbnailCache {
         request: &QueueThumbnailCacheRequest,
         pixels: &RgbaImage,
     ) -> Result<(), String> {
+        let _access = super::app_instance_registry::try_child_cache_access().map_err(|e| e.to_string())?;
         let Some(hash) = &request.source_hash else {
             return Ok(());
         };
         let name = CacheName {
             owner: request.owner.clone(),
             source_hash: hash.clone(),
-            bounds: request.bounds,
+            bounds: request.save_bounds(),
         };
         if CacheName::parse(&name.filename()).is_none() {
             return Err("Invalid thumbnail cache identity or bounds".into());
@@ -195,15 +201,10 @@ impl QueueThumbnailCache {
         if !self.ownership.lock().unwrap().live.contains(&request.owner) {
             return Ok(());
         }
-        if pixels.width() > request.bounds[0] || pixels.height() > request.bounds[1] {
+        if pixels.width() > name.bounds[0] || pixels.height() > name.bounds[1] {
             return Err("Thumbnail exceeds requested pixel bounds".into());
         }
         self.ensure_root()?;
-        let name = CacheName {
-            owner: request.owner.clone(),
-            source_hash: hash.clone(),
-            bounds: request.bounds,
-        };
         let destination = self.root.join(name.filename());
         if fs::symlink_metadata(&destination).is_ok_and(|meta| is_link(&meta)) {
             return Err("Refusing linked thumbnail cache entry".into());
@@ -251,6 +252,7 @@ impl QueueThumbnailCache {
     }
 
     pub(crate) fn prune(&self) -> Result<(), String> {
+        let _access = super::app_instance_registry::try_child_cache_access().map_err(|e| e.to_string())?;
         let _guard = self.io.lock().unwrap();
         let state = self.ownership.lock().unwrap();
         if !state.cleanup_allowed {
@@ -275,13 +277,23 @@ impl QueueThumbnailCache {
         if !self.root.is_absolute() {
             return Err("Thumbnail cache root must be absolute".into());
         }
-        fs::create_dir_all(&self.root).map_err(|_| "Could not create thumbnail cache directory")?;
+        let parent = self.root.parent().ok_or("Missing thumbnail cache parent")?;
+        super::runtime_paths::ensure_owned_cache_root(parent)?;
+        match fs::create_dir(&self.root) {
+            Ok(()) => {},
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {},
+            Err(error) => return Err(format!("Could not create thumbnail cache directory: {error}")),
+        }
         self.check_root().map(|_| ())
     }
 
     fn check_root(&self) -> Result<bool, String> {
         if !self.root.is_absolute() {
             return Err("Thumbnail cache root must be absolute".into());
+        }
+        let parent = self.root.parent().ok_or("Missing thumbnail cache parent")?;
+        if super::runtime_paths::managed_cache_cleanup_root(parent).map_err(|e| e.to_string())?.is_none() {
+            return Ok(false);
         }
         match fs::symlink_metadata(&self.root) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
@@ -308,6 +320,18 @@ impl QueueThumbnailCache {
         }
         Ok(files)
     }
+}
+
+/// A crash can leave a completed or partial thumbnail write beside its final
+/// name. Only the exact writer-generated name is eligible for idle cleanup.
+pub(super) fn is_interrupted_thumbnail_write(name: &str) -> bool {
+    let Some((destination, writer)) = name.strip_suffix(".tmp").and_then(|name| name.rsplit_once('.')) else { return false; };
+    let Some((pid, sequence)) = writer.split_once('-') else { return false; };
+    CacheName::parse(destination).is_some()
+        && pid.parse::<u32>().is_ok_and(|pid| pid != 0)
+        && sequence.parse::<u64>().is_ok_and(|sequence| sequence != 0)
+        && !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())
+        && !sequence.is_empty() && sequence.bytes().all(|b| b.is_ascii_digit())
 }
 
 struct CacheName {

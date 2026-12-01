@@ -1,6 +1,6 @@
 use super::*;
 use crate::infrastructure::async_http::{self, ClientOptions};
-use crate::infrastructure::download_workspace::DownloadWorkspace;
+use crate::infrastructure::download_workspace::{DownloadWorkspace, workspace_metadata_name};
 use crate::app::download_worker::{reap_failed_download_child, wait_download_child};
 
 pub(super) fn run_music_download_worker(
@@ -15,7 +15,7 @@ pub(super) fn run_music_download_worker(
         && job.choice.embed_cover
         && !job.cover_path.as_ref().is_some_and(|path| path.is_file())
     {
-        job.cover_path = ensure_music_download_cover_path(&job);
+        job.cover_path = ensure_music_download_cover_path(&job, &tool_paths);
     }
     let has_cover =
         job.choice.embed_cover && job.cover_path.as_ref().is_some_and(|path| path.is_file());
@@ -42,6 +42,16 @@ pub(super) fn run_music_download_worker(
         if cancel_requested.load(Ordering::Relaxed) {
             return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
         }
+        // The UI lookup is not a lease. Revalidate only when using local
+        // audio, and keep its generation stable through the export.
+        let _cache_read = if matches!(source_kind, MusicDownloadSourceKind::CacheCopy | MusicDownloadSourceKind::CacheConvert) {
+            let media = job.cache_media_path.as_ref().ok_or("Missing Music cache source.")?;
+            let (guard, manifest) = crate::app::music_cache_io::lock_completed_music_cache(media)?;
+            if !manifest.matches_stream(&job.source_url, &job.source_ext, &job.source_format_id, &job.source_acodec) {
+                return Err("Music cache source changed before export.".to_owned());
+            }
+            Some(guard)
+        } else { None };
         // Cached sources are owned by the playback cache, not the export.
         // A private export attempt may read them but must never move them.
         if matches!(source_kind, MusicDownloadSourceKind::YtDlpOnlineTarget | MusicDownloadSourceKind::YtDlpDownload) {
@@ -57,7 +67,7 @@ pub(super) fn run_music_download_worker(
             let (path_text, chapters_split) = match source_kind {
                 MusicDownloadSourceKind::CacheCopy => copy_music_cache_output(&job, tx.clone(), &cancel_requested, workspace.as_ref()).map(|path| (path, false)),
                 MusicDownloadSourceKind::CacheConvert => convert_music_cache_output(
-                    &tool_paths, &job, tx.clone(), &child_handle, &cancel_requested).map(|path| (path, false)),
+                    &tool_paths, &job, tx.clone(), &child_handle, &cancel_requested, workspace.as_ref()).map(|path| (path, false)),
                 MusicDownloadSourceKind::YtDlpOnlineTarget | MusicDownloadSourceKind::YtDlpDownload =>
                     download_music_output_with_yt_dlp(&tool_paths, &job, source_kind, tx.clone(), &child_handle, &cancel_requested, workspace.as_ref()),
             }?;
@@ -90,7 +100,7 @@ pub(super) fn run_music_download_worker(
                 let primaries = vec![primary];
                 let actual = workspace.discover_media_artifacts(&primaries, false)?;
                 return workspace.deliver_media_artifacts(&primaries, &actual, false, &cancel_requested, |source| {
-                    source.file_name().map(ToOwned::to_owned).ok_or_else(|| "Missing music artifact name.".to_owned())
+                    Ok(workspace_metadata_name(source, workspace.id())?.into())
                 }).map(|path| (path, false));
             }
             Ok((output.display().to_string(), false))
@@ -121,7 +131,7 @@ pub(super) fn run_music_download_worker(
     passive.complete(success && delivered && !cancel_requested.load(Ordering::Acquire));
 }
 
-pub(super) fn ensure_music_download_cover_path(job: &MusicDownloadJob) -> Option<PathBuf> {
+pub(super) fn ensure_music_download_cover_path(job: &MusicDownloadJob, tools: &ToolPaths) -> Option<PathBuf> {
     if let Some(path) = job.cover_path.as_ref().filter(|path| path.is_file()) {
         return Some(path.clone());
     }
@@ -136,13 +146,22 @@ pub(super) fn ensure_music_download_cover_path(job: &MusicDownloadJob) -> Option
     }
     // The detached flat-cover caller already holds this gate; export takes
     // it only for the actual cover-cache operation (no nested tool probes).
-    let Ok(_cache_access) = crate::infrastructure::app_instance_registry::lock_background_cache_access() else {
+    let Ok(_cache_access) = crate::infrastructure::app_instance_registry::try_child_cache_access() else {
         return cached;
     };
-    download_music_cover_to_dir(url, dir).ok().or(cached)
+    download_music_cover_to_dir(url, dir, &tools.proxy_url, tools.no_check_certificates).ok().or(cached)
+}
+
+fn existing_music_cover_directory(dir: &Path) -> bool {
+    let Some(parent) = dir.parent() else { return false; };
+    let audio_root = if parent.file_name() == Some(std::ffi::OsStr::new("covers")) {
+        let Some(root) = parent.parent() else { return false; }; root
+    } else { parent };
+    crate::app::music_cache_io::existing_music_cache_directory(audio_root, dir)
 }
 
 pub(super) fn first_music_cover_file_in_dir(dir: &Path) -> Option<PathBuf> {
+    if !existing_music_cover_directory(dir) { return None; }
     [
         "cover.jpg",
         "cover.jpeg",
@@ -161,17 +180,20 @@ pub(super) fn music_cover_source_url_path(dir: &Path) -> PathBuf {
 }
 
 pub(super) fn cached_music_cover_source_matches(dir: &Path, url: &str) -> bool {
-    fs::read_to_string(music_cover_source_url_path(dir))
+    if !existing_music_cover_directory(dir) { return false; }
+    let path = music_cover_source_url_path(dir);
+    if crate::app::music_cache_io::regular_music_cache_length(&path).is_none() { return false; }
+    fs::read_to_string(path)
         .map(|value| value.trim() == url.trim())
         .unwrap_or(false)
 }
 
-pub(super) fn download_music_cover_to_dir(url: &str, dir: &Path) -> Result<PathBuf, String> {
+pub(super) fn download_music_cover_to_dir(url: &str, dir: &Path, proxy_url: &str, no_check_certificates: bool) -> Result<PathBuf, String> {
     use crate::app::music_cache_io::{prepare_music_cache_directory, lock_music_cache_writer, verify_music_cache_file};
     use crate::infrastructure::yaml_store::write_bytes_atomically;
     let audio_root = dir.parent().and_then(Path::parent).ok_or("Missing flat cover cache root.")?;
     prepare_music_cache_directory(audio_root, dir)?;
-    let _writer = lock_music_cache_writer(dir, ".cover.lock")?;
+    let _writer = lock_music_cache_writer(dir, "cover")?;
     let names = ["cover.jpg", "cover.jpeg", "cover.png", "cover.webp", "cover.img"];
     let marker = music_cover_source_url_path(dir);
     verify_music_cache_file(&marker)?;
@@ -184,8 +206,11 @@ pub(super) fn download_music_cover_to_dir(url: &str, dir: &Path) -> Result<PathB
             return Ok(path);
         }
     }
-    let client = async_http::build_client(ClientOptions::new("yt-dlp-gui-v2 music cover"))?;
-    let data = async_http::block_on(async_http::get_bytes(&client, url, [], None))
+    let mut options = ClientOptions::new("yt-dlp-gui-v2 music cover");
+    options.proxy_url = Some(proxy_url);
+    options.danger_accept_invalid_certs = no_check_certificates;
+    let client = async_http::build_client(options)?;
+    let data = async_http::block_on(async_http::get_bytes(&client, url, [], Some(12 * 1024 * 1024)))
         .map_err(|error| format!("Could not download music cover cache: {error}"))?;
     if data.is_empty() {
         return Err("Downloaded music cover cache is empty.".to_owned());
@@ -600,7 +625,8 @@ pub(super) fn copy_music_cache_output(
     fs::create_dir_all(&job.output_dir)
         .map_err(|error| format!("Could not create music download folder: {error}"))?;
     let output_extension = music_output_extension_for_choice(job.choice, source);
-    let output_path = unique_music_output_path(&job.output_dir, &job.title, &output_extension);
+    let workspace = workspace.ok_or("Music export requires a private workspace.")?;
+    let output_path = music_workspace_output_path(workspace, &job.title, &output_extension)?;
     let _ = tx.send(MusicDownloadEvent::Progress {
         item_id: job.item_id,
         workflow_id: job.workflow_id,
@@ -609,11 +635,7 @@ pub(super) fn copy_music_cache_output(
     if cancel_requested.load(Ordering::Relaxed) {
         return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
     }
-    if let Some(workspace) = workspace {
-        workspace.stage_existing_media(source, &output_path, cancel_requested)?;
-    } else {
-        return Err("Music cache export requires a private workspace.".to_owned());
-    }
+    workspace.stage_existing_media(source, &output_path, cancel_requested)?;
     let _ = tx.send(MusicDownloadEvent::Progress {
         item_id: job.item_id,
         workflow_id: job.workflow_id,
@@ -628,6 +650,7 @@ pub(super) fn convert_music_cache_output(
     tx: Sender<MusicDownloadEvent>,
     child_handle: &Arc<Mutex<Option<Child>>>,
     cancel_requested: &Arc<AtomicBool>,
+    workspace: Option<&DownloadWorkspace>,
 ) -> Result<String, String> {
     let Some(source) = job.cache_media_path.as_ref() else {
         return Err("Music cache file is missing.".to_owned());
@@ -635,7 +658,9 @@ pub(super) fn convert_music_cache_output(
     fs::create_dir_all(&job.output_dir)
         .map_err(|error| format!("Could not create music download folder: {error}"))?;
     let output_extension = music_output_extension_for_choice(job.choice, source);
-    let output_path = unique_music_output_path(&job.output_dir, &job.title, &output_extension);
+    let workspace = workspace.ok_or("Music export requires a private workspace.")?;
+    let output_path = music_workspace_output_path(workspace, &job.title, &output_extension)?;
+    ensure_music_private_target_absent(&output_path)?;
     let ffmpeg = resolve_tool_path(&tool_paths.ffmpeg);
     if !ffmpeg.is_file() {
         return Err(format!(
@@ -732,14 +757,6 @@ pub(super) fn download_music_output_with_yt_dlp(
     cancel_requested: &Arc<AtomicBool>,
     workspace: Option<&DownloadWorkspace>,
 ) -> Result<(String, bool), String> {
-    let chapter_output_dir = job
-        .choice
-        .save_mode
-        .splits_chapters()
-        .then(|| match workspace {
-            Some(workspace) => workspace.music_chapter_directory(),
-            None => unique_music_chapter_output_dir(&job.output_dir, &job.title),
-        });
     let prepared = tool_paths.prepare_music_audio_download_command(
         &job.source_url,
         &job.output_dir,
@@ -749,9 +766,9 @@ pub(super) fn download_music_output_with_yt_dlp(
         job.choice.format_selector(),
         job.choice.embed_cover,
         job.choice.write_tags,
-        chapter_output_dir.as_deref(),
+        job.choice.save_mode.splits_chapters(),
         job.use_cookies,
-        workspace.map(DownloadWorkspace::path),
+        workspace,
     )?;
     println!(
         "[music-download] output: {}",
@@ -764,9 +781,9 @@ pub(super) fn download_music_output_with_yt_dlp(
         command_line,
     } = prepared;
 
-    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut command)
+    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut command, "yt-dlp music cache/download")
         .map_err(|error| format!("Could not start yt-dlp music download: {error}"))?;
-    let _process_guard = track_child_process(&child, "yt-dlp music cache/download");
+
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -811,7 +828,7 @@ pub(super) fn download_music_output_with_yt_dlp(
         || (matches!(&status, Some(Err(_))) && reap_failed_download_child(child_handle));
     let stdout_lines = join_music_reader(stdout_handle, "yt-dlp stdout");
     let stderr_lines = join_music_reader(stderr_handle, "yt-dlp stderr");
-    use_access.finish_successful(
+    let tree_complete = use_access.finish_successful(
         exit_confirmed,
         stdout_lines.is_ok() && stderr_lines.is_ok()
             && matches!(&status, Some(Ok(status)) if status.success()) && !cancel_requested.load(Ordering::Acquire),
@@ -830,6 +847,7 @@ pub(super) fn download_music_output_with_yt_dlp(
         return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned());
     }
 
+    if !tree_complete { return Err("Could not confirm yt-dlp music producer tree completion".into()); }
     let stdout_lines = stdout_lines?;
     let stderr_lines = stderr_lines?;
     let lines: Vec<String> = stdout_lines.iter().chain(&stderr_lines).cloned().collect();
@@ -846,7 +864,7 @@ pub(super) fn download_music_output_with_yt_dlp(
                 success: true,
             });
             let mut confirmed_primaries = None;
-            if let (Some(workspace), Some(chapter_output_dir)) = (workspace, chapter_output_dir.as_ref()) {
+            if let Some(workspace) = workspace.filter(|_| job.choice.save_mode.splits_chapters()) {
                 let primaries = workspace.confirm_yt_dlp_media_outputs(&stdout_lines, &stderr_lines)?;
                 if primaries.len() != 1 {
                     return Err("Expected one full music primary for chapter export; workspace retained.".to_owned());
@@ -854,25 +872,13 @@ pub(super) fn download_music_output_with_yt_dlp(
                 let stem = sanitize_file_name_for_windows(&music_output_stem_for_title(&job.title));
                 let folder_name = if stem.trim().is_empty() { "chapters" } else { stem.trim() };
                 if let Some(delivered) = workspace.deliver_music_chapters(
-                    &primaries, chapter_output_dir, folder_name, cancel_requested,
+                    &primaries, folder_name, cancel_requested,
                 )? {
                     return Ok((delivered, true));
                 }
                 // An empty private chapter directory was removed. Continue
                 // through the existing full-track fallback and publication.
                 confirmed_primaries = Some(primaries);
-            } else if let Some(chapter_output_dir) = chapter_output_dir.as_ref() {
-                if find_latest_music_download_output_for_choice(chapter_output_dir, job.choice)
-                    .is_some()
-                {
-                    let _ = tx.send(MusicDownloadEvent::Progress {
-                        item_id: job.item_id,
-                        workflow_id: job.workflow_id,
-                        percent: 100.0,
-                    });
-                    return Ok((chapter_output_dir.display().to_string(), true));
-                }
-                let _ = fs::remove_dir(chapter_output_dir);
             }
             let output_path = if let Some(workspace) = workspace {
                 let paths = match confirmed_primaries {
@@ -1110,8 +1116,7 @@ fn run_music_post_pass(
 ) -> Result<std::process::Output, String> {
     if cancel_requested.load(Ordering::Relaxed) { return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned()); }
     command.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
-    let mut child = command.spawn().map_err(|e| e.to_string())?;
-    let _process_guard = track_child_process(&child, "ffmpeg music post pass");
+    let (mut child, mut process_guard) = spawn_tracked_child(command, "ffmpeg music post pass").map_err(|e| e.to_string())?;
     let stdout = child.stdout.take().map(|mut pipe| thread::spawn(move || -> std::io::Result<Vec<u8>> {
         let mut bytes = Vec::new(); pipe.read_to_end(&mut bytes)?; Ok(bytes)
     }));
@@ -1122,11 +1127,20 @@ fn run_music_post_pass(
     let status = wait_download_child(child_handle, cancel_requested);
     let stdout = join_music_reader(stdout, "FFmpeg stdout");
     let stderr = join_music_reader(stderr, "FFmpeg stderr");
+    let tree_complete = process_guard.finish();
     if cancel_requested.load(Ordering::Relaxed) { return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned()); }
+    if !tree_complete { return Err("Could not confirm FFmpeg music process tree completion".into()); }
     Ok(std::process::Output {
         status: status.ok_or("Missing FFmpeg child.")?.map_err(|e| e.to_string())?,
         stdout: stdout?, stderr: stderr?,
     })
+}
+
+fn music_workspace_output_path(workspace: &DownloadWorkspace, title: &str, extension: &str) -> Result<PathBuf, String> {
+    let stem = sanitize_file_name_for_windows(&music_output_stem_for_title(title));
+    let stem = if stem.trim().is_empty() { "music" } else { stem.trim() };
+    let id = workspace.id();
+    Ok(workspace.path().join(format!("{id}__{stem}.{}", extension.trim().trim_start_matches('.'))))
 }
 
 pub(super) fn unique_music_output_path(output_dir: &Path, title: &str, extension: &str) -> PathBuf {
@@ -1551,30 +1565,6 @@ pub(super) fn sanitize_music_cache_key(value: &str) -> String {
             }
         })
         .collect()
-}
-
-pub(super) fn music_cache_manifest_progress_ratio(
-    manifest: &AudioCacheManifestSnapshot,
-    fallback_expected_bytes: Option<u64>,
-) -> Option<f32> {
-    // Caller validates freshness before using either the manifest or the
-    // live-file length fallback.
-    if manifest.complete {
-        return Some(1.0);
-    }
-    let expected = manifest
-        .expected_bytes
-        .or(fallback_expected_bytes)
-        .filter(|value| *value > 0)?;
-    let range_bytes = manifest
-        .ranges
-        .iter()
-        .map(|range| range.end.saturating_sub(range.start))
-        .sum::<u64>();
-    let downloaded = (range_bytes > 0)
-        .then_some(range_bytes)
-        .or(manifest.downloaded_bytes)?;
-    Some((downloaded as f32 / expected as f32).clamp(0.0, 1.0))
 }
 
 pub(super) fn sanitize_music_cache_ext(value: &str) -> String {

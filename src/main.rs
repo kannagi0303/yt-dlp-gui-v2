@@ -35,10 +35,10 @@ fn main() -> eframe::Result<()> {
         eprintln!("[runtime-paths] {error}");
     }
 
-    let startup_diagnostics_enabled = infrastructure::enable_startup_diagnostics_if_requested();
+    let startup_diagnostics = infrastructure::startup_diagnostics::enable_startup_diagnostics_if_requested();
     infrastructure::record_startup_checkpoint("main entered");
     infrastructure::record_startup_event("build", env!("YT_DLP_GUI_BUILD_DATE"));
-    if startup_diagnostics_enabled {
+    if startup_diagnostics.is_some() {
         if let Ok(exe_path) = std::env::current_exe() {
             infrastructure::record_startup_event("exe", exe_path.display().to_string());
         }
@@ -191,6 +191,10 @@ fn main() -> eframe::Result<()> {
     );
     if let Err(error) = &result {
         infrastructure::record_startup_error("run_native", format!("{error:?}"));
+    }
+    infrastructure::cleanup_applied_update();
+    if let Ok((config, tools)) = AppConfig::load_runtime() {
+        infrastructure::run_startup_transient_cleanup(&config, &tools);
     }
     result
 }

@@ -125,7 +125,7 @@ pub(super) fn normalized_export_extension(value: &str) -> Option<String> {
 }
 
 pub(super) fn normal_download_base_name(value: &str) -> String {
-    let value = value.trim();
+    let value = value.trim().trim_start_matches(['.', ' ']);
     if value.is_empty() {
         return String::new();
     }
@@ -255,7 +255,7 @@ pub(super) fn flat_music_entries_from_url(
 
     let (mut child, mut use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn_json_lines(&mut command, "yt-dlp music flat import")
         .map_err(|error| format!("Could not start yt-dlp music flat import: {error}"))?;
-    let _process_guard = track_child_process(&child, "yt-dlp music flat import");
+
     let (Some(stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
         terminate_child_process(&mut child);
         let _ = child.wait();
@@ -317,7 +317,7 @@ pub(super) fn flat_music_entries_from_url(
     }
 
     drop(reader);
-    let status = child.wait();
+    let status = crate::infrastructure::process_guard::wait_tracked_child(&mut child);
     if status.is_err() {
         terminate_child_process(&mut child);
         let _ = child.wait();

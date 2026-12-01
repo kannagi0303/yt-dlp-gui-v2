@@ -29,18 +29,16 @@ pub(super) struct ThumbnailPixels {
 }
 
 impl ThumbnailPixels {
-    pub(super) fn from_decoded(image: DynamicImage, bounds: [u32; 2]) -> Self {
+    pub(super) fn from_decoded(image: &DynamicImage, bounds: [u32; 2]) -> Self {
         // Resize before converting to RGBA so large RGB sources do not also need
         // a full-resolution RGBA allocation. Small images are never enlarged.
         let [width, height] = bounds.map(|value| value.max(1));
-        let image = if image.width() > width || image.height() > height {
-            image.resize(width, height, imageops::FilterType::Triangle)
+        let rgba = if image.width() > width || image.height() > height {
+            image.resize(width, height, imageops::FilterType::Triangle).into_rgba8()
         } else {
-            image
+            image.to_rgba8()
         };
-        Self {
-            rgba: image.to_rgba8(),
-        }
+        Self { rgba }
     }
 
     pub(super) fn rgba(&self) -> &RgbaImage {

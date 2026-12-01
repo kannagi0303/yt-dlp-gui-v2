@@ -1,7 +1,6 @@
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::component_update::update_state_dir;
 use super::config::runtime_config_file_path;
@@ -256,7 +255,18 @@ fn push_writable_requirement(
     description: &str,
 ) {
     let system = inspect_path_by_system_rules(path);
-    let write = probe_writable_dir(path);
+    let write = if id == "yt-dlp-cache" {
+        if !path.is_absolute() {
+            failed_write_probe("Cache root must be absolute", &std::io::Error::new(std::io::ErrorKind::InvalidInput, path.display().to_string()))
+        } else {
+            match super::runtime_paths::managed_cache_cleanup_root(path) {
+                Ok(_) => probe_writable_dir(path),
+                Err(error) => failed_write_probe("Unsafe cache directory", &error),
+            }
+        }
+    } else {
+        probe_writable_dir(path)
+    };
 
     let mut detail_parts = Vec::new();
     if !system.detail.is_empty() {
@@ -375,12 +385,13 @@ fn probe_writable_config_file(path: &Path) -> WriteProbeResult {
         );
     };
 
-    if let Err(error) = fs::create_dir_all(parent) {
-        return failed_write_probe("Could not create config folder", &error);
-    }
-
+    // Checking a missing config must not create a folder or follow a linked
+    // settings file. Normal initialization owns actual creation.
     if path.exists() {
-        match fs::metadata(path) {
+        match fs::symlink_metadata(path) {
+            Ok(metadata) if !metadata.is_file() || super::runtime_paths::cache_metadata_is_link(&metadata) => {
+                return failed_write_probe("Unsafe config file", &std::io::Error::new(std::io::ErrorKind::InvalidInput, path.display().to_string()));
+            }
             Ok(metadata) if metadata.permissions().readonly() => {
                 return WriteProbeResult {
                     ok: false,
@@ -393,8 +404,7 @@ fn probe_writable_config_file(path: &Path) -> WriteProbeResult {
         }
 
         return match OpenOptions::new().write(true).open(path) {
-            Ok(file) => {
-                let _ = file.sync_all();
+            Ok(_file) => {
                 WriteProbeResult {
                     ok: true,
                     detail: format!("Can save: {}", path.display()),
@@ -417,55 +427,71 @@ fn probe_writable_dir(path: &Path) -> WriteProbeResult {
         };
     }
 
-    let (probe_dir, target_exists) = if path.is_dir() {
-        (path.to_path_buf(), true)
-    } else {
+    if !path.is_absolute() {
+        return failed_write_probe("Folder path is not absolute", &std::io::Error::new(std::io::ErrorKind::InvalidInput, path.display().to_string()));
+    }
+    if !path.is_dir() {
         let Some(parent) = nearest_existing_parent(path) else {
-            return failed_write_probe(
-                "Could not find an existing parent folder",
-                &std::io::Error::new(std::io::ErrorKind::NotFound, path.display().to_string()),
-            );
+            return failed_write_probe("Could not find an existing parent folder",
+                &std::io::Error::new(std::io::ErrorKind::NotFound, path.display().to_string()));
         };
-        (parent, false)
-    };
+        // A missing directory is not permission to create temporary files in
+        // its parent. Check access without mutation; the real operation still
+        // needs to verify creation and available disk space.
+        return match check_parent_create_access(&parent) {
+            Ok(()) => WriteProbeResult { ok: true,
+                detail: format!("Parent permits directory creation: {}; {} will be checked when created", parent.display(), path.display()),
+                recommendation: String::new() },
+            Err(error) => failed_write_probe("Could not create folder under its parent", &error),
+        };
+    }
 
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
-    let base = format!(".yt-dlp-gui-write-test-{}-{stamp}", std::process::id());
-    let test_path = probe_dir.join(format!("{base}.tmp"));
-    let renamed_path = probe_dir.join(format!("{base}.ok"));
-
+    let mut random = [0u8; 16];
+    if let Err(error) = getrandom::fill(&mut random) {
+        return failed_write_probe("Could not reserve write probe", &std::io::Error::other(error.to_string()));
+    }
+    let probe_dir = path.join(format!("write-probe-{:032x}", u128::from_le_bytes(random)));
+    if let Err(error) = fs::create_dir(&probe_dir) {
+        return failed_write_probe("Could not reserve write probe folder", &error);
+    }
+    let test_path = probe_dir.join("write.tmp");
+    let renamed_path = probe_dir.join("write.ok");
+    let mut owned_file = None;
     let result = (|| -> Result<(), std::io::Error> {
-        let mut file = File::create(&test_path)?;
-        file.write_all(b"yt-dlp-gui write test")?;
+        let mut file = OpenOptions::new().write(true).create_new(true).open(&test_path)?;
+        owned_file = Some(&test_path);
+        file.write_all(b"yt-dlp-gui write probe")?;
         file.sync_all()?;
         drop(file);
         fs::rename(&test_path, &renamed_path)?;
+        owned_file = Some(&renamed_path);
         fs::remove_file(&renamed_path)?;
+        owned_file = None;
+        fs::remove_dir(&probe_dir)?;
         Ok(())
     })();
-
     if let Err(error) = result {
-        let _ = fs::remove_file(&test_path);
-        let _ = fs::remove_file(&renamed_path);
-        return failed_write_probe("Could not create, rename, or delete the test file", &error);
+        if let Some(owned) = owned_file { let _ = fs::remove_file(owned); }
+        // Never recursively delete a diagnostic directory.
+        let _ = fs::remove_dir(&probe_dir);
+        return failed_write_probe("Could not create, rename, or delete the probe file", &error);
     }
+    WriteProbeResult { ok: true, detail: format!("Writable: {}", path.display()), recommendation: String::new() }
+}
 
-    WriteProbeResult {
-        ok: true,
-        detail: if target_exists {
-            format!("Writable: {}", path.display())
-        } else {
-            format!(
-                "Parent writable: {}; {} will be created when needed",
-                probe_dir.display(),
-                path.display()
-            )
-        },
-        recommendation: String::new(),
-    }
+#[cfg(windows)]
+fn check_parent_create_access(path: &Path) -> std::io::Result<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    // FILE_ADD_SUBDIRECTORY | FILE_FLAG_BACKUP_SEMANTICS, no create/truncate.
+    OpenOptions::new().access_mode(0x0004).custom_flags(0x0200_0000)
+        .open(path).map(|_| ())
+}
+
+#[cfg(not(windows))]
+fn check_parent_create_access(path: &Path) -> std::io::Result<()> {
+    if fs::metadata(path)?.permissions().readonly() {
+        Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "Read-only parent"))
+    } else { Ok(()) }
 }
 
 fn nearest_existing_parent(path: &Path) -> Option<std::path::PathBuf> {

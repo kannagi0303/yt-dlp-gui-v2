@@ -18,7 +18,7 @@ pub(super) fn replace_image(path: &Path, original: &[u8], output: &[u8]) -> Resu
     // create_new also avoids touching a stale temporary left by an earlier process.
     for _ in 0..16 {
         let candidate = parent.join(format!(
-            ".gallery-xmp-{}-{}.tmp",
+            "gallery-xmp-{}-{}.tmp",
             std::process::id(),
             SEQUENCE.fetch_add(1, Ordering::Relaxed)
         ));

@@ -1,0 +1,335 @@
+//! Installation-wide OS file locks. Only the handles own locks; idle files
+//! can be retired without allowing two processes to lock different files.
+use std::{
+    fs::{self, File, OpenOptions, TryLockError},
+    io::{self, ErrorKind},
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+
+use super::runtime_paths::{application_root, cache_metadata_is_link, plain_cache_directory};
+
+#[derive(Debug)]
+pub(crate) struct CacheLock {
+    path: PathBuf,
+    file: Mutex<Option<File>>,
+}
+
+pub(crate) fn open(name: &str) -> io::Result<CacheLock> {
+    open_at(&application_root(), name)
+}
+
+/// Detached updaters pass the original installation root explicitly.
+pub(super) fn open_at(root: &Path, name: &str) -> io::Result<CacheLock> {
+    if !is_lock_name(name) {
+        return Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            "Unknown cache lock name",
+        ));
+    }
+    let path = directory(root)?.join(name);
+    let file = open_file(&path, true)?;
+    Ok(CacheLock {
+        path,
+        file: Mutex::new(Some(file)),
+    })
+}
+
+pub(crate) fn open_for_path(kind: &str, path: &Path) -> io::Result<CacheLock> {
+    let canonical = path.canonicalize()?;
+    open_key(kind, canonical)
+}
+
+/// An atomically replaced file may not exist yet. Key on its name in the
+/// canonical parent rather than the identity of any particular file object.
+pub(super) fn open_for_file(kind: &str, path: &Path) -> io::Result<CacheLock> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "Missing lock target name"))?;
+    let parent = parent.canonicalize()?;
+    #[cfg(windows)]
+    let canonical = parent.join(name.to_string_lossy().to_lowercase());
+    #[cfg(not(windows))]
+    let canonical = parent.join(name);
+    open_key(kind, canonical)
+}
+
+fn open_key(kind: &str, path: PathBuf) -> io::Result<CacheLock> {
+    #[cfg(windows)]
+    let bytes: Vec<u8> = {
+        use std::os::windows::ffi::OsStrExt;
+        path.as_os_str()
+            .encode_wide()
+            .flat_map(u16::to_le_bytes)
+            .collect()
+    };
+    #[cfg(not(windows))]
+    let bytes = path.as_os_str().as_encoded_bytes();
+    let key = super::sha256::sha256_hex_bytes(&bytes);
+    open(&format!("{kind}-{key}.lock"))
+}
+
+fn directory(root: &Path) -> io::Result<PathBuf> {
+    let cache = root.join("cache");
+    let locks = cache.join("lock");
+    for path in [&cache, &locks] {
+        match fs::create_dir(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+        if !plain_cache_directory(path) {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "Unsafe cache lock directory",
+            ));
+        }
+    }
+    Ok(locks)
+}
+
+fn is_lock_name(name: &str) -> bool {
+    if matches!(
+        name,
+        "instance.lock"
+            | "component.lock"
+            | "delivery.lock"
+            | "cookies.lock"
+            | "yt-dlp-use.lock"
+            | "ffmpeg-use.lock"
+            | "deno-use.lock"
+            | "aria2c-use.lock"
+            | "gallery-dl-use.lock"
+    ) {
+        return true;
+    }
+    let Some((kind, id)) = name
+        .strip_suffix(".lock")
+        .and_then(|stem| stem.rsplit_once('-'))
+    else {
+        return false;
+    };
+    matches!(
+        kind,
+        "config" | "audio" | "audio-gen" | "cover" | "lyrics" | "operations" | "startup"
+    ) && id.len() == 64
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}
+
+fn validate_file(file: &File) -> io::Result<()> {
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.len() != 0 || cache_metadata_is_link(&metadata) {
+        return Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            "Unsafe cache lock file",
+        ));
+    }
+    Ok(())
+}
+
+fn open_file(path: &Path, create: bool) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options
+        .read(true)
+        .write(true)
+        .create(create)
+        .truncate(false);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        };
+        // Ordinary users, including waiters, prevent the deletion handle from opening.
+        options
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    #[cfg(unix)]
+    if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+        return Err(io::Error::new(
+            ErrorKind::InvalidInput,
+            "Unsafe cache lock file",
+        ));
+    }
+    #[cfg(windows)]
+    let file = {
+        use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION};
+        // A deletion handle holds the name only through one synchronous close.
+        let mut attempt = 0;
+        loop {
+            match options.open(path) {
+                Err(error)
+                    if create
+                        && attempt < 8
+                        && matches!(
+                            error.raw_os_error().map(|code| code as u32),
+                            Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION)
+                        ) =>
+                {
+                    attempt += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                result => break result?,
+            }
+        }
+    };
+    #[cfg(not(windows))]
+    let file = options.open(path)?;
+    validate_file(&file)?;
+    Ok(file)
+}
+
+impl CacheLock {
+    fn acquire(
+        &self,
+        lock: impl Fn(&File) -> Result<(), TryLockError>,
+    ) -> Result<(), TryLockError> {
+        #[allow(unused_mut)]
+        let mut slot = self
+            .file
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        loop {
+            let file = slot.as_ref().expect("live cache lock handle");
+            lock(file)?;
+            #[cfg(unix)]
+            {
+                // An opener may have reached the old inode before idle cleanup.
+                // A lock acquired on that inode gives no right to use the resource.
+                if !is_current_file(&self.path, file).map_err(TryLockError::Error)? {
+                    file.unlock().map_err(TryLockError::Error)?;
+                    *slot = Some(open_file(&self.path, true).map_err(TryLockError::Error)?);
+                    continue;
+                }
+            }
+            return Ok(());
+        }
+    }
+
+    pub(crate) fn lock(&self) -> io::Result<()> {
+        self.acquire(|file| file.lock().map_err(TryLockError::Error))
+            .map_err(io::Error::from)
+    }
+
+    pub(crate) fn lock_shared(&self) -> io::Result<()> {
+        self.acquire(|file| file.lock_shared().map_err(TryLockError::Error))
+            .map_err(io::Error::from)
+    }
+
+    pub(crate) fn try_lock(&self) -> Result<(), TryLockError> {
+        self.acquire(File::try_lock)
+    }
+
+    pub(crate) fn try_lock_shared(&self) -> Result<(), TryLockError> {
+        self.acquire(File::try_lock_shared)
+    }
+
+    pub(crate) fn unlock(&self) -> io::Result<()> {
+        let slot = self
+            .file
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        slot.as_ref().expect("live cache lock handle").unlock()
+    }
+}
+
+impl Drop for CacheLock {
+    fn drop(&mut self) {
+        drop(
+            self.file
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take(),
+        );
+        remove_idle(&self.path);
+    }
+}
+
+/// An interrupted owner cannot run Drop. Sweep only our empty, known lock
+/// files and use the same non-blocking retirement as a normal release.
+pub(super) fn reap_idle_at(root: &Path) {
+    let path = root.join("cache").join("lock");
+    if !plain_cache_directory(&root.join("cache")) || !plain_cache_directory(&path) {
+        return;
+    }
+    if let Ok(entries) = fs::read_dir(path) {
+        for entry in entries.flatten() {
+            if entry.file_name().to_str().is_some_and(is_lock_name) {
+                remove_idle(&entry.path());
+            }
+        }
+    }
+}
+
+fn remove_idle(path: &Path) {
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    if plain_cache_directory(parent) && parent.parent().is_some_and(plain_cache_directory) {
+        retire_file(path);
+    }
+}
+
+#[cfg(windows)]
+fn retire_file(path: &Path) {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::{
+        DELETE, FILE_DISPOSITION_INFO, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+        FileDispositionInfo, SetFileInformationByHandle,
+    };
+    let Ok(file) = OpenOptions::new()
+        .access_mode(DELETE | FILE_READ_ATTRIBUTES)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+    else {
+        return;
+    };
+    if validate_file(&file).is_err() {
+        return;
+    }
+    let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
+    // Use the validated, exclusive handle through close. No path-based unlink
+    // follows a separate idle check that another opener could race.
+    unsafe {
+        SetFileInformationByHandle(
+            file.as_raw_handle(),
+            FileDispositionInfo,
+            (&disposition as *const FILE_DISPOSITION_INFO).cast(),
+            std::mem::size_of_val(&disposition) as u32,
+        );
+    }
+}
+
+#[cfg(unix)]
+fn is_current_file(path: &Path, file: &File) -> io::Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let opened = file.metadata()?;
+    match fs::symlink_metadata(path) {
+        Ok(current) => {
+            Ok(current.is_file() && current.dev() == opened.dev() && current.ino() == opened.ino())
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(unix)]
+fn retire_file(path: &Path) {
+    let Ok(file) = open_file(path, false) else {
+        return;
+    };
+    if file.try_lock().is_ok() && is_current_file(path, &file).unwrap_or(false) {
+        let _ = fs::remove_file(path);
+    }
+}
+
+#[cfg(not(any(windows, unix)))]
+fn retire_file(_: &Path) {}

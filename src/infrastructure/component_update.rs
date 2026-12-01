@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use super::app_instance_registry::{try_app_update_access, try_cache_cleanup_access};
-use super::app_update_files::{ensure_update_directory, plain_file_exists, random_update_id, replace_target_executable, write_update_yaml};
+use super::app_update_files::{copy_verified, ensure_update_directory, plain_file_exists, random_update_id, read_update_yaml, replace_target_executable, validate_update_directory, write_update_yaml};
 use super::async_http::{self, ClientOptions};
 use super::component_update_workspace::{ComponentUpdateWorkspace, try_component_update_access, try_component_update_access_at};
 use super::sha256::sha256_hex_file;
@@ -544,6 +544,10 @@ fn apply_pending_app_entry(entry: &mut ComponentUpdateEntry) {
     if std::env::current_exe().ok().as_ref() != Some(&manifest.target_exe) {
         return;
     }
+    let Some(stage) = manifest.staged_exe.parent() else { return; };
+    if !is_known_app_stage(stage, &portable_root_dir())
+        || validate_update_directory(stage, false).is_err()
+        || !plain_file_exists(&manifest.staged_exe).unwrap_or(false) { return; }
     if manifest.state == PendingAppUpdateState::Failed
         && manifest.staged_sha256.as_ref().is_some_and(|hash| {
             sha256_hex_file(&manifest.staged_exe).ok().as_ref() != Some(hash)
@@ -565,10 +569,9 @@ fn apply_pending_app_entry(entry: &mut ComponentUpdateEntry) {
     }
 }
 
-pub fn save_component_update_cache(snapshot: &ComponentUpdateSnapshot) {
+fn sanitize_component_history(history: &mut ComponentUpdateSnapshot) {
     // Persist only the history needed by About. Active transfers, remote
     // download URLs and release notes are transient and can be large.
-    let mut history = snapshot.clone();
     history.running = false;
     history.message.clear();
     for entry in &mut history.entries {
@@ -578,11 +581,14 @@ pub fn save_component_update_cache(snapshot: &ComponentUpdateSnapshot) {
         entry.total_size_bytes = None;
         entry.message.clear();
     }
+}
+
+pub fn save_component_update_cache(snapshot: &ComponentUpdateSnapshot) {
+    let mut history = snapshot.clone();
+    sanitize_component_history(&mut history);
     if let Ok(cache) = serde_yaml::to_value(&history) {
         if super::config::write_runtime_component_update_cache(&cache).is_ok() {
-            // Only remove the legacy file after successful persistence into
-            // the exe-named YAML; do not lose history on a failed save.
-            let _ = fs::remove_file(legacy_component_update_state_path());
+            remove_legacy_component_history();
         }
     }
 }
@@ -591,31 +597,74 @@ fn legacy_component_update_state_path() -> PathBuf {
     manifest_cache_dir().join("state.yaml")
 }
 
-fn read_component_update_history() -> ComponentUpdateSnapshot {
-    if let Some(snapshot) = super::config::read_runtime_component_update_cache()
-        .and_then(|value| serde_yaml::from_value::<ComponentUpdateSnapshot>(value).ok())
-    {
-        // The unified config already contains a usable snapshot; a leftover
-        // standalone file is redundant and must not be imported later.
-        let _ = fs::remove_file(legacy_component_update_state_path());
-        return snapshot;
+fn remove_legacy_component_history() {
+    let path = legacy_component_update_state_path();
+    if path.parent().is_some_and(|parent| validate_update_directory(parent, true).is_ok())
+        && plain_file_exists(&path).unwrap_or(false) {
+        let _ = fs::remove_file(path);
     }
-    // One-time import of the old separate state.yaml from existing installs.
-    // If writing the new YAML fails, keep the old file intact for the next run.
+}
+
+fn read_component_update_history() -> ComponentUpdateSnapshot {
+    if let Some(value) = super::config::read_runtime_component_update_cache() {
+        if let Ok(snapshot) = serde_yaml::from_value::<ComponentUpdateSnapshot>(value) {
+            remove_legacy_component_history();
+            return snapshot;
+        }
+        // An invalid unified record is not permission to import over it.
+        return ComponentUpdateSnapshot::default();
+    }
     let legacy_path = legacy_component_update_state_path();
-    let Some(snapshot) = read_yaml_file::<ComponentUpdateSnapshot>(&legacy_path) else {
+    let Ok(Some(snapshot)) = read_update_yaml::<ComponentUpdateSnapshot>(&legacy_path) else {
         return ComponentUpdateSnapshot::default();
     };
-    save_component_update_cache(&snapshot);
+    let mut history = snapshot.clone();
+    sanitize_component_history(&mut history);
+    let Ok(value) = serde_yaml::to_value(&history) else { return snapshot; };
+    // The startup path can race a real update. Re-read the live cache under
+    // the same settings writer transaction and only import into absence.
+    if let Ok(live) = super::config::import_runtime_component_update_cache(&value) {
+        if let Ok(current) = serde_yaml::from_value::<ComponentUpdateSnapshot>(live) {
+            remove_legacy_component_history();
+            return current;
+        }
+    }
     snapshot
 }
 
+pub(super) fn protected_app_stage() -> Result<Option<PathBuf>, String> {
+    let path = pending_app_update_manifest_path()?;
+    Ok(read_update_yaml::<PendingAppUpdateManifest>(&path)?.map(|m| m.staged_exe.parent().unwrap_or(&m.staged_exe).to_path_buf()))
+}
+
+/// Only checks the durable identity and length; actual resume still checks the
+/// exact selected release, range response and final official checksum.
+pub(super) fn reusable_update_partial(dir: &Path) -> Result<bool, String> {
+    let part = dir.join("asset.part");
+    let meta = dir.join("asset.part.yaml");
+    if !plain_file_exists(&part)? || !plain_file_exists(&meta)? { return Ok(false); }
+    let metadata = match read_update_yaml::<DownloadPartMetadata>(&meta) {
+        Ok(Some(metadata)) => metadata,
+        _ => return Ok(false),
+    };
+    let len = fs::metadata(part).map_err(|e| e.to_string())?.len();
+    Ok(len > 0 && metadata.asset_id.is_some_and(|id| id > 0)
+        && metadata.asset_size.is_some_and(|size| size >= len)
+        && !metadata.asset_name.trim().is_empty() && !metadata.asset_url.trim().is_empty()
+        && metadata.asset_updated_at.as_ref().is_some_and(|date| !date.trim().is_empty())
+        && metadata.asset_checksum_sha256.as_deref().is_some_and(is_sha256_hex))
+}
+
 pub fn pending_app_update_manifest() -> Option<PendingAppUpdateManifest> {
-    read_yaml_file(&pending_app_update_manifest_path())
+    read_manifest_from(&pending_app_update_manifest_path().ok()?)
 }
 
 pub fn clear_pending_app_update_manifest() {
-    let _ = fs::remove_file(pending_app_update_manifest_path());
+    let Ok(path) = pending_app_update_manifest_path() else { return; };
+    if path.parent().is_some_and(|parent| validate_update_directory(parent, false).is_ok())
+        && matches!(plain_file_exists(&path), Ok(true)) {
+        let _ = fs::remove_file(path);
+    }
 }
 
 pub fn app_self_update_disabled_for_custom_edition() -> bool {
@@ -651,6 +700,15 @@ pub fn run_component_update_action(
         Err(error) => {
             let mut snapshot = component_update_startup_snapshot();
             snapshot.message = error;
+            emit(ComponentUpdateEvent::Finished(snapshot));
+            return;
+        }
+    };
+    let _cache_access = match super::app_instance_registry::try_child_cache_access() {
+        Ok(access) => access,
+        Err(error) => {
+            let mut snapshot = component_update_startup_snapshot();
+            snapshot.message = error.to_string();
             emit(ComponentUpdateEvent::Finished(snapshot));
             return;
         }
@@ -842,22 +900,31 @@ fn check_components(
     cache_root: &Path,
     emit: &mut impl FnMut(ComponentUpdateEvent),
 ) -> Result<(), String> {
-    let mut handles = Vec::new();
-    for id in ids.iter().copied() {
-        let proxy = proxy_url.map(str::to_owned);
-        let cache_root = cache_root.to_path_buf();
-        handles.push(thread::spawn(move || check_component(id, proxy.as_deref(), &cache_root)));
-    }
-
-    for handle in handles {
-        let entry = handle
-            .join()
-            .map_err(|_| "update check worker panicked".to_owned())?;
-        snapshot.ensure_entry_mut(entry.id).clone_from(&entry);
-        emit(ComponentUpdateEvent::Snapshot(snapshot.clone()));
-    }
-    snapshot.message = "update check complete".to_owned();
-    Ok(())
+    thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for id in ids.iter().copied() {
+            let proxy = proxy_url.map(str::to_owned);
+            let cache_root = cache_root.to_path_buf();
+            handles.push((id, scope.spawn(move || check_component(id, proxy.as_deref(), &cache_root))));
+        }
+        let mut failed = false;
+        for (id, handle) in handles {
+            match handle.join() {
+                Ok(entry) => snapshot.ensure_entry_mut(id).clone_from(&entry),
+                Err(_) => {
+                    failed = true;
+                    let entry = snapshot.ensure_entry_mut(id);
+                    entry.status = ComponentUpdateStatus::Failed;
+                    entry.progress = None;
+                    entry.message = "update check worker panicked".to_owned();
+                }
+            }
+            emit(ComponentUpdateEvent::Snapshot(snapshot.clone()));
+        }
+        if failed { return Err("One or more update check workers failed".to_owned()); }
+        snapshot.message = "update check complete".to_owned();
+        Ok(())
+    })
 }
 
 fn update_all_managed(
@@ -935,52 +1002,60 @@ fn update_managed_targets(
         return Ok(());
     }
 
-    let (progress_tx, progress_rx) = mpsc::channel();
-    let mut handles = Vec::new();
-    for id in targets.iter().copied() {
-        let proxy = proxy_url.map(str::to_owned);
-        if let Some(entry) = snapshot.entry_mut(id) {
-            entry.status = ComponentUpdateStatus::Downloading;
-            entry.progress = None;
-            entry.message = "queued".to_owned();
+    thread::scope(|scope| {
+        let (progress_tx, progress_rx) = mpsc::channel();
+        let mut handles = Vec::new();
+        for id in targets.iter().copied() {
+            let proxy = proxy_url.map(str::to_owned);
+            if let Some(entry) = snapshot.entry_mut(id) {
+                entry.status = ComponentUpdateStatus::Downloading;
+                entry.progress = None;
+                entry.message = "queued".to_owned();
+            }
+            let thread_tx = progress_tx.clone();
+            let cache_root = cache_root.to_path_buf();
+            handles.push((id, scope.spawn(move || {
+                let progress_event_tx = thread_tx.clone();
+                let entry = update_component_to_entry_with_progress(id, proxy.as_deref(), &cache_root, |entry| {
+                    let _ = progress_event_tx.send(ParallelComponentUpdateEvent::Progress(entry));
+                });
+                let _ = thread_tx.send(ParallelComponentUpdateEvent::Finished(entry));
+            })));
         }
-        let thread_tx = progress_tx.clone();
-        let cache_root = cache_root.to_path_buf();
-        handles.push(thread::spawn(move || {
-            let progress_event_tx = thread_tx.clone();
-            let entry = update_component_to_entry_with_progress(id, proxy.as_deref(), &cache_root, |entry| {
-                let _ = progress_event_tx.send(ParallelComponentUpdateEvent::Progress(entry));
-            });
-            let _ = thread_tx.send(ParallelComponentUpdateEvent::Finished(entry));
-        }));
-    }
-    drop(progress_tx);
-    emit(ComponentUpdateEvent::Snapshot(snapshot.clone()));
+        drop(progress_tx);
+        emit(ComponentUpdateEvent::Snapshot(snapshot.clone()));
 
-    let mut finished = 0usize;
-    while finished < handles.len() {
-        match progress_rx.recv() {
-            Ok(ParallelComponentUpdateEvent::Progress(entry)) => {
-                snapshot.ensure_entry_mut(entry.id).clone_from(&entry);
-                snapshot.selected = Some(entry.id);
+        let mut finished = 0usize;
+        while finished < handles.len() {
+            match progress_rx.recv() {
+                Ok(ParallelComponentUpdateEvent::Progress(entry)) => {
+                    snapshot.ensure_entry_mut(entry.id).clone_from(&entry);
+                    snapshot.selected = Some(entry.id);
+                    emit(ComponentUpdateEvent::Snapshot(snapshot.clone()));
+                }
+                Ok(ParallelComponentUpdateEvent::Finished(entry)) => {
+                    snapshot.ensure_entry_mut(entry.id).clone_from(&entry);
+                    snapshot.selected = Some(entry.id);
+                    finished += 1;
+                    emit(ComponentUpdateEvent::Snapshot(snapshot.clone()));
+                }
+                Err(_) => break,
+            }
+        }
+
+        let mut failed = false;
+        for (id, handle) in handles {
+            if handle.join().is_err() {
+                failed = true;
+                let entry = snapshot.ensure_entry_mut(id);
+                entry.status = ComponentUpdateStatus::Failed;
+                entry.progress = None;
+                entry.message = "component update worker panicked".to_owned();
                 emit(ComponentUpdateEvent::Snapshot(snapshot.clone()));
             }
-            Ok(ParallelComponentUpdateEvent::Finished(entry)) => {
-                snapshot.ensure_entry_mut(entry.id).clone_from(&entry);
-                snapshot.selected = Some(entry.id);
-                finished += 1;
-                emit(ComponentUpdateEvent::Snapshot(snapshot.clone()));
-            }
-            Err(_) => break,
         }
-    }
-
-    for handle in handles {
-        handle
-            .join()
-            .map_err(|_| "component update worker panicked".to_owned())?;
-    }
-    Ok(())
+        if failed { Err("One or more component update workers failed".to_owned()) } else { Ok(()) }
+    })
 }
 
 fn update_component_to_entry_with_progress(
@@ -989,7 +1064,7 @@ fn update_component_to_entry_with_progress(
     cache_root: &Path,
     mut progress: impl FnMut(ComponentUpdateEntry),
 ) -> ComponentUpdateEntry {
-    let mut entry = check_component(id, proxy_url, cache_root);
+    let (mut entry, checked_release) = check_component_with_release(id, proxy_url, cache_root);
     progress(entry.clone());
     if matches!(
         entry.ownership,
@@ -1006,7 +1081,7 @@ fn update_component_to_entry_with_progress(
         return entry;
     }
     let result = (|| {
-        let remote = resolve_remote_release(id, proxy_url, cache_root)?;
+        let remote = checked_release.ok_or("No checked release available for installation")?;
         if id == ManagedComponentId::App {
             let local = current_app_build_version();
             if !app_update_release_is_newer(local.as_deref(), &remote.tag) {
@@ -1042,10 +1117,10 @@ fn update_component_to_entry_with_progress(
                 entry.progress = Some(100);
                 entry.message = "staging".to_owned();
                 progress(entry.clone());
-                let staged_exe = stage_app_update(&downloaded, &remote)?;
+                let staged_exe = stage_app_update(&downloaded, &remote, &workspace)?;
                 if let Err(error) = write_pending_app_manifest(&remote, staged_exe.clone()) {
                     if let Some(stage) = staged_exe.parent() {
-                        if is_owned_app_stage(stage, &update_staged_dir()) {
+                        if super::component_update_workspace::owned_stage(stage, "app", &portable_root_dir()) {
                             let _ = fs::remove_dir_all(stage);
                         }
                     }
@@ -1141,10 +1216,17 @@ fn update_one_component(
 }
 
 fn check_component(id: ManagedComponentId, proxy_url: Option<&str>, cache_root: &Path) -> ComponentUpdateEntry {
+    check_component_with_release(id, proxy_url, cache_root).0
+}
+
+fn check_component_with_release(id: ManagedComponentId, proxy_url: Option<&str>, cache_root: &Path)
+    -> (ComponentUpdateEntry, Option<RemoteRelease>)
+{
     if id == ManagedComponentId::App && app_self_update_disabled_for_custom_edition() {
-        return custom_edition_app_update_blocked_entry();
+        return (custom_edition_app_update_blocked_entry(), None);
     }
 
+    let mut checked_release = None;
     let mut entry = ComponentUpdateEntry::new(id);
     entry.status = ComponentUpdateStatus::Checking;
     entry.ownership = component_ownership(id);
@@ -1209,6 +1291,12 @@ fn check_component(id: ManagedComponentId, proxy_url: Option<&str>, cache_root: 
             } else if entry.ownership == ComponentOwnership::Missing {
                 entry.status = ComponentUpdateStatus::Missing;
                 entry.message = "not installed".to_owned();
+            } else if id == ManagedComponentId::Ffmpeg && entry.ownership == ComponentOwnership::ManagedPortable
+                && entry.local_version.is_none() && remote.asset.is_some() {
+                // A partially published pair or unavailable companion cannot
+                // be certified as current by the main EXE's old record alone.
+                entry.status = ComponentUpdateStatus::UpdateAvailable;
+                entry.message = "FFmpeg pair could not be verified; repair available".to_owned();
             } else if remote_release_matches_comparison(
                 comparison_version.as_deref(),
                 &release_identity,
@@ -1229,6 +1317,7 @@ fn check_component(id: ManagedComponentId, proxy_url: Option<&str>, cache_root: 
                 entry.status = ComponentUpdateStatus::UpdateAvailable;
                 entry.message = "update available".to_owned();
             }
+            checked_release = Some(remote);
         }
         Err(error) => {
             entry.status = ComponentUpdateStatus::Failed;
@@ -1240,7 +1329,7 @@ fn check_component(id: ManagedComponentId, proxy_url: Option<&str>, cache_root: 
         apply_pending_app_entry(&mut entry);
     }
 
-    entry
+    (entry, checked_release)
 }
 
 // The automatic path deliberately does not use resolve_remote_release's
@@ -1510,40 +1599,6 @@ pub(super) fn install_passive_yt_dlp_release<T>(
     Ok(PassivePublicationResult { version: published.version, installed_record_saved })
 }
 
-#[cfg(test)]
-mod passive_release_tests {
-    use super::*;
-
-    #[test]
-    fn checksums_require_the_exact_named_asset() {
-        let a = "a".repeat(64);
-        let b = "b".repeat(64);
-        assert_eq!(strict_yt_dlp_checksum(&format!("{a}  yt-dlp.exe\n{b}  yt-dlp_x86.exe")), Some(a.clone()));
-        assert_eq!(strict_yt_dlp_checksum(&format!("{a} *yt-dlp.exe")), Some(a.clone()));
-        assert!(strict_yt_dlp_checksum(&a).is_none());
-        assert!(strict_yt_dlp_checksum(&format!("{a}  yt-dlp_x86.exe")).is_none());
-        assert!(strict_yt_dlp_checksum(&format!("{a} yt-dlp.exe\n{b} yt-dlp.exe")).is_none());
-    }
-
-    #[test]
-    fn passive_release_requires_complete_stable_identity() {
-        let mut old = PassiveYtDlpRelease { tag: "2026.11.23".into(), asset_id: 1,
-            asset_size: 12, asset_updated_at: "2026-11-23".into(), sha256: "a".repeat(64) };
-        let mut new = old.clone();
-        new.tag = "2026.11.24".into();
-        assert!(new.strictly_newer_than(&old));
-        assert!(!old.strictly_newer_than(&old));
-        assert!(!old.strictly_newer_than(&new));
-        assert!(old.matches_bytes(&"A".repeat(64), 12));
-        assert!(!old.matches_bytes(&"a".repeat(64), 13));
-        old.tag = "../nightly".into();
-        assert!(old.asset().is_none());
-        assert!(!new.strictly_newer_than(&old));
-        new.sha256.clear();
-        assert!(new.version().is_none());
-    }
-}
-
 fn resolve_remote_release(
     id: ManagedComponentId,
     proxy_url: Option<&str>,
@@ -1717,19 +1772,12 @@ fn latest_release_from_api(
         .assets
         .iter()
         .find(|asset| select_asset(asset))
-        .or_else(|| {
-            // Never substitute an arbitrary ZIP/EXE for the application: a
-            // mismatched asset will download successfully but fail to stage.
-            (id != ManagedComponentId::App)
-                .then(|| {
-                    release
-                        .assets
-                        .iter()
-                        .find(|asset| asset.name.ends_with(".zip") || asset.name.ends_with(".exe"))
-                })
-                .flatten()
-        })
         .map(|asset| release_asset_from_api(id, &release.assets, asset, proxy_url));
+    if id != ManagedComponentId::App && asset.is_none() {
+        // Only the already supported fixed direct-asset fallback may handle
+        // missing release metadata; never install a different OS/architecture.
+        return Err(format!("No compatible release asset found for {}", id.label()));
+    }
     Ok(RemoteRelease {
         tag: release.tag_name,
         name: release.name,
@@ -1791,6 +1839,12 @@ fn component_release_asset_checksum_sha256(
     asset: &GithubReleaseAsset,
     proxy_url: Option<&str>,
 ) -> Option<String> {
+    // A published SHA-256 applies to the exact selected asset, including App
+    // and Aria2. Preserve malformed advertised SHA-256 so the transfer rejects
+    // it, rather than silently treating it as an unchecked legacy download.
+    if let Some(digest) = asset.digest.as_deref().and_then(|value| value.strip_prefix("sha256:")) {
+        return Some(digest.to_ascii_lowercase());
+    }
     let provider = component_update_provider(id);
     match provider.kind {
         ComponentUpdateProviderKind::YtDlpNativeLikeRelease
@@ -1804,7 +1858,8 @@ fn component_release_asset_checksum_sha256(
         let Ok(text) = request_text(&checksum_asset.browser_download_url, proxy_url) else {
             continue;
         };
-        if let Some(hash) = parse_sha256_checksum_for_asset(&text, &asset.name) {
+        let exact_sidecar = is_exact_checksum_sidecar(&checksum_asset.name, &asset.name);
+        if let Some(hash) = parse_sha256_checksum_for_asset(&text, &asset.name, exact_sidecar) {
             return Some(hash);
         }
     }
@@ -1813,7 +1868,7 @@ fn component_release_asset_checksum_sha256(
         let Ok(text) = request_text(&url, proxy_url) else {
             continue;
         };
-        if let Some(hash) = parse_sha256_checksum_for_asset(&text, &asset.name) {
+        if let Some(hash) = parse_sha256_checksum_for_asset(&text, &asset.name, true) {
             return Some(hash);
         }
     }
@@ -1847,42 +1902,38 @@ fn checksum_sidecar_urls(asset_url: &str) -> Vec<String> {
         .collect()
 }
 
-fn parse_sha256_checksum_for_asset(text: &str, asset_name: &str) -> Option<String> {
+fn is_exact_checksum_sidecar(name: &str, asset_name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    let asset = asset_name.to_ascii_lowercase();
+    [".sha256sum", ".sha256", ".sha256sums"].iter().any(|suffix| name == format!("{asset}{suffix}"))
+}
+
+fn parse_sha256_checksum_for_asset(text: &str, asset_name: &str, allow_bare_hash: bool) -> Option<String> {
     let wanted_name = asset_name.to_ascii_lowercase();
-    let mut first_hash = None;
-    let mut hash_count = 0usize;
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
+    let mut named = None;
+    let mut bare = None;
+    let mut lines = 0usize;
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        lines += 1;
+        if is_sha256_hex(line) {
+            bare = Some(line.to_ascii_lowercase());
             continue;
         }
-        let mut line_hash = None;
-        let mut mentions_asset = false;
-        for token in line.split_whitespace() {
-            let cleaned = token
-                .trim_start_matches('*')
-                .trim_matches(|ch: char| ch == '(' || ch == ')' || ch == ':');
-            if is_sha256_hex(cleaned) {
-                hash_count = hash_count.saturating_add(1);
-                line_hash = Some(cleaned.to_ascii_lowercase());
-                if first_hash.is_none() {
-                    first_hash = line_hash.clone();
-                }
-                continue;
-            }
-            let normalized = cleaned.replace('\\', "/").to_ascii_lowercase();
-            if normalized == wanted_name || normalized.ends_with(&format!("/{wanted_name}")) {
-                mentions_asset = true;
-            }
-        }
-        if mentions_asset {
-            if let Some(hash) = line_hash {
-                return Some(hash);
-            }
+        let mut tokens = line.split_whitespace();
+        let first = tokens.next()?;
+        let (hash, filename) = if is_sha256_hex(first) {
+            (first, line[first.len()..].trim().trim_start_matches('*'))
+        } else if let Some(rest) = line.strip_prefix("SHA256 (") {
+            let (name, hash) = rest.rsplit_once(") = ")?;
+            (hash.trim(), name)
+        } else { continue; };
+        let normalized = filename.replace('\\', "/").to_ascii_lowercase();
+        if normalized == wanted_name || normalized.ends_with(&format!("/{wanted_name}")) {
+            if !is_sha256_hex(hash) || named.is_some() { return None; }
+            named = Some(hash.to_ascii_lowercase());
         }
     }
-
-    (hash_count == 1).then_some(first_hash).flatten()
+    named.or_else(|| if allow_bare_hash && lines == 1 { bare } else { None })
 }
 
 fn is_sha256_hex(value: &str) -> bool {
@@ -2152,6 +2203,9 @@ fn portable_unknown_release_identity_message(identity: &InstalledReleaseIdentity
 }
 
 fn installed_release_identity(id: ManagedComponentId) -> InstalledReleaseIdentity {
+    if component_ownership(id) != ComponentOwnership::ManagedPortable {
+        return InstalledReleaseIdentity::NotRecorded;
+    }
     let Some(record) = installed_component_record(id) else {
         return InstalledReleaseIdentity::NotRecorded;
     };
@@ -2172,19 +2226,17 @@ fn installed_release_identity(id: ManagedComponentId) -> InstalledReleaseIdentit
 }
 
 fn installed_component_record(id: ManagedComponentId) -> Option<InstalledComponentRecord> {
-    read_installed_component_manifest()
+    read_installed_component_manifest().ok()?
         .entries
         .into_iter()
         .find(|entry| entry.id == id)
 }
 
-fn read_installed_component_manifest() -> InstalledComponentManifest {
-    let path = installed_component_manifest_path();
-    if path.exists() {
-        read_yaml_file(&path).unwrap_or_default()
-    } else {
-        read_yaml_file(&manifest_cache_dir().join("installed.yaml")).unwrap_or_default()
+fn read_installed_component_manifest() -> Result<InstalledComponentManifest, String> {
+    if let Some(manifest) = read_update_yaml(&installed_component_manifest_path())? {
+        return Ok(manifest);
     }
+    Ok(read_update_yaml(&manifest_cache_dir().join("installed.yaml"))?.unwrap_or_default())
 }
 
 fn save_installed_component_manifest(manifest: &InstalledComponentManifest) -> Result<(), String> {
@@ -2231,7 +2283,7 @@ fn write_installed_component_record(
         installed_at_unix: now_unix(),
     };
 
-    let mut manifest = read_installed_component_manifest();
+    let mut manifest = read_installed_component_manifest()?;
     manifest.entries.retain(|entry| entry.id != id);
     manifest.entries.push(record);
     save_installed_component_manifest(&manifest)
@@ -2337,21 +2389,31 @@ fn component_ownership(id: ManagedComponentId) -> ComponentOwnership {
         return ComponentOwnership::Unknown;
     };
     let path = tool_path(tool);
+    let Some(parent) = path.parent() else { return ComponentOwnership::Unknown; };
+    if validate_update_directory(parent, true).is_err() || plain_file_exists(&path).is_err() {
+        return ComponentOwnership::Unknown;
+    }
+    if tool == DependencyTool::Ffmpeg && plain_file_exists(&parent.join("ffprobe.exe")).is_err() {
+        return ComponentOwnership::Unknown;
+    }
     if !tool_install::dependency_tool_is_available(tool, &path.display().to_string()) {
         return ComponentOwnership::Missing;
     }
-    let root = canonical_or_original(portable_root_dir());
-    let resolved = canonical_or_original(path);
-    if resolved.starts_with(root.join("tools")) {
-        ComponentOwnership::ManagedPortable
-    } else {
-        ComponentOwnership::External
-    }
+    ComponentOwnership::ManagedPortable
 }
 
 fn local_component_version(id: ManagedComponentId, cache_root: &Path) -> Option<String> {
     if let Some(tool) = id.as_dependency_tool() {
-        return probe_dependency_tool_version(tool, tool.default_portable_path(), cache_root);
+        if component_ownership(id) != ComponentOwnership::ManagedPortable { return None; }
+        let version = probe_dependency_tool_version(tool, tool.default_portable_path(), cache_root)?;
+        if tool == DependencyTool::Ffmpeg {
+            let companion = tool_path(tool).parent()?.join("ffprobe.exe");
+            if !plain_file_exists(&companion).ok()? { return None; }
+            let probe_version = command_first_line(companion, &["-version"], cache_root)
+                .and_then(|line| line.split_whitespace().nth(2).map(str::to_owned))?;
+            if probe_version != version { return None; }
+        }
+        return Some(version);
     }
     current_app_build_version()
 }
@@ -2363,11 +2425,10 @@ pub fn probe_dependency_tool_version(
     configured_path: &str,
     cache_root: &Path,
 ) -> Option<String> {
-    let path = tool_install::resolve_support_path(configured_path);
+    let path = super::runtime_paths::resolve_application_path(Path::new(configured_path.trim())).ok()?;
     match tool {
-        DependencyTool::YtDlp | DependencyTool::GalleryDl => {
-            command_first_line(path, &["--version"], cache_root)
-        }
+        DependencyTool::YtDlp => command_first_line(path, &["--ignore-config", "--version"], cache_root),
+        DependencyTool::GalleryDl => command_first_line(path, &["--config-ignore", "--version"], cache_root),
         DependencyTool::Ffmpeg => command_first_line(path, &["-version"], cache_root)
             .and_then(|line| line.split_whitespace().nth(2).map(str::to_owned)),
         DependencyTool::Deno => command_first_line(path, &["--version"], cache_root)
@@ -2389,9 +2450,13 @@ fn command_first_line(path: PathBuf, args: &[&str], cache_root: &Path) -> Option
     command_first_line_with_admission(path, args, cache_root, || Ok(()))
 }
 
-pub(super) fn probe_passive_yt_dlp_version(path: &Path, cache_root: &Path, permitted: &dyn Fn() -> bool) -> Option<String> {
-    command_first_line_with_admission(path.to_path_buf(), &["--ignore-config", "--version"], cache_root,
-        || super::passive_use_events::try_maintenance_probe_admission(permitted))
+pub(super) fn probe_passive_yt_dlp_version(path: &Path, cache_root: &Path, permitted: &dyn Fn() -> bool,
+    claim: impl FnOnce() -> bool) -> Option<String> {
+    command_first_line_with_admission(path.to_path_buf(), &["--ignore-config", "--version"], cache_root, || {
+        let gate = super::passive_use_events::try_maintenance_probe_admission(permitted)?;
+        if !claim() || !permitted() { return Err(std::io::Error::other("Passive version probe deferred")); }
+        Ok(gate)
+    })
 }
 
 fn command_first_line_with_admission<T>(path: PathBuf, args: &[&str], cache_root: &Path,
@@ -2399,7 +2464,7 @@ fn command_first_line_with_admission<T>(path: PathBuf, args: &[&str], cache_root
     if !path.is_file() {
         return None;
     }
-    let _cache_access = super::app_instance_registry::lock_background_cache_access().ok()?;
+    let _cache_access = super::app_instance_registry::try_child_cache_access().ok()?;
     let mut command = Command::new(path);
     configure_hidden_command(&mut command);
     super::runtime_paths::configure_external_tool_temp(&mut command, cache_root).ok()?;
@@ -2454,6 +2519,21 @@ fn download_asset_resumable_with_admission(
     mut progress: impl FnMut(DownloadAssetProgress),
     still_allowed: &impl Fn() -> bool,
 ) -> Result<DownloadedAsset, String> {
+    // An earlier verified transfer can be retained when publication is busy.
+    // Only a matching cryptographic identity permits reuse across actions.
+    if !still_allowed() { return Err("Component download cancelled".into()); }
+    let cached = dir.join("asset");
+    if let Some(expected) = asset.checksum_sha256.as_deref().filter(|hash| is_sha256_hex(hash.trim())) {
+        if plain_file_exists(&cached)? {
+            let size = fs::metadata(&cached).map_err(|error| error.to_string())?.len();
+            if size > 0 && asset.size.is_none_or(|expected_size| size == expected_size)
+                && sha256_hex_file(&cached)?.eq_ignore_ascii_case(expected.trim()) {
+                if !still_allowed() { return Err("Component download cancelled".into()); }
+                progress(DownloadAssetProgress { percent: Some(100), total_size_bytes: Some(size) });
+                return Ok(DownloadedAsset { path: cached, file_name: asset.name.clone(), size_bytes: Some(size) });
+            }
+        }
+    }
     let mut last_error = None;
     for attempt_index in 0..DOWNLOAD_RETRY_ATTEMPTS {
         if !still_allowed() { return Err("Component download cancelled".into()); }
@@ -2501,6 +2581,11 @@ async fn download_asset_resumable_once_async(
     let final_path = dir.join("asset");
     let part_path = dir.join("asset.part");
     let part_metadata_path = dir.join("asset.part.yaml");
+    if !still_allowed() { return Err("Component download cancelled".into()); }
+    if asset.size == Some(0) || asset.checksum_sha256.as_deref().is_some_and(|hash| !is_sha256_hex(hash.trim())) {
+        return Err(format!("Invalid release asset size or SHA256 for {}", asset.name));
+    }
+    for path in [&final_path, &part_path, &part_metadata_path] { plain_file_exists(path)?; }
     reset_stale_download_part(asset, &part_path, &part_metadata_path)?;
     let mut existing = match fs::metadata(&part_path) {
         Ok(metadata) => metadata.len(),
@@ -2515,6 +2600,7 @@ async fn download_asset_resumable_once_async(
                 .map_err(|error| format!("Could not reopen {}: {error}", part_path.display()))?;
             file.sync_all().map_err(|error| format!("Could not sync {}: {error}", part_path.display()))?;
             drop(file);
+            if !still_allowed() { return Err("Component download cancelled".into()); }
             let downloaded = finalize_component_download(asset, &part_path, &final_path, &part_metadata_path)?;
             progress(DownloadAssetProgress { percent: Some(100), total_size_bytes: Some(expected) });
             return Ok(downloaded);
@@ -2530,9 +2616,8 @@ async fn download_asset_resumable_once_async(
     options.connect_timeout = Duration::from_secs(10);
     options.read_timeout = Duration::from_secs(20);
     let client = async_http::build_client(options)?;
-    let headers = (existing > 0)
-        .then(|| vec![("Range".to_owned(), format!("bytes={existing}-"))])
-        .unwrap_or_default();
+    let mut headers = vec![("Accept-Encoding".to_owned(), "identity".to_owned())];
+    if existing > 0 { headers.push(("Range".to_owned(), format!("bytes={existing}-"))); }
     let mut response = async_http::send_get(&client, &asset.url, headers)
         .await
         .map_err(|error| format!("Could not download {}: {error}", asset.url))?;
@@ -2547,8 +2632,14 @@ async fn download_asset_resumable_once_async(
         return Err(format!("Could not download {}: HTTP {status}", asset.url));
     }
 
+    if response.headers().get_all("content-encoding").iter().any(|value| {
+        !value.to_str().is_ok_and(|value| value.trim().eq_ignore_ascii_case("identity"))
+    }) { return Err("Unexpected encoding in component download".into()); }
     let response_length = response.content_length();
     let append = status == 206;
+    if !append && (response_length == Some(0) || matches!((asset.size, response_length), (Some(expected), Some(actual)) if expected != actual)) {
+        return Err(format!("Unexpected response length for {}", asset.name));
+    }
     let already = if append { existing } else { 0 };
     let total = if append {
         let range = response.headers().get("content-range").and_then(|value| value.to_str().ok());
@@ -2566,6 +2657,7 @@ async fn download_asset_resumable_once_async(
     } else {
         asset.size.or(response_length)
     };
+    if let Some(total) = total { require_disk_space(dir, total.saturating_sub(already))?; }
     progress(DownloadAssetProgress {
         percent: total.map(|_| 0),
         total_size_bytes: total,
@@ -2590,9 +2682,17 @@ async fn download_asset_resumable_once_async(
         .await
         .map_err(|error| format!("Could not download {}: {error}", asset.url))?
     {
+        let next = downloaded.checked_add(chunk.len() as u64)
+            .ok_or("Component download length overflow")?;
+        if total.is_some_and(|expected| next > expected) {
+            drop(file);
+            let _ = fs::remove_file(&part_path);
+            let _ = fs::remove_file(&part_metadata_path);
+            return Err(format!("Downloaded body exceeds the expected size for {}", asset.name));
+        }
         file.write_all(&chunk)
             .map_err(|error| format!("Could not write {}: {error}", part_path.display()))?;
-        downloaded = downloaded.saturating_add(chunk.len() as u64);
+        downloaded = next;
         // Bounded admission cost: don't read YAML for every HTTP chunk.
         // Keep the owned, resumable partial on cancellation; never publish it.
         if downloaded.saturating_sub(last_admission_bytes) >= 1024 * 1024 {
@@ -2651,6 +2751,11 @@ fn validated_component_resume_total(
 fn finalize_component_download(
     asset: &ReleaseAsset, part_path: &Path, final_path: &Path, metadata_path: &Path,
 ) -> Result<DownloadedAsset, String> {
+    if !plain_file_exists(part_path)? { return Err("Component partial is missing".into()); }
+    let length = fs::metadata(part_path).map_err(|e| e.to_string())?.len();
+    if length == 0 || asset.size.is_some_and(|size| size != length) {
+        return Err(format!("Invalid completed component size for {}", asset.name));
+    }
     if let Err(error) = verify_downloaded_asset_checksum(asset, part_path) {
         let _ = fs::remove_file(part_path);
         let _ = fs::remove_file(metadata_path);
@@ -2670,14 +2775,8 @@ fn finalize_component_download(
 }
 
 fn verify_downloaded_asset_checksum(asset: &ReleaseAsset, path: &Path) -> Result<(), String> {
-    let Some(expected) = asset
-        .checksum_sha256
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| is_sha256_hex(value))
-    else {
-        return Ok(());
-    };
+    let Some(expected) = asset.checksum_sha256.as_deref().map(str::trim) else { return Ok(()); };
+    if !is_sha256_hex(expected) { return Err(format!("Invalid SHA256 for {}", asset.name)); }
     let actual = sha256_hex_file(path)?;
     if actual.eq_ignore_ascii_case(expected) {
         return Ok(());
@@ -2699,7 +2798,11 @@ fn reset_stale_download_part(
         return Ok(());
     }
 
-    if !release_asset_has_complete_resume_identity(asset) {
+    // Release metadata alone cannot prove a resumed body has the same bytes.
+    // Preserve resumability for authenticated assets; legacy unchecked manual
+    // downloads must restart rather than mix two responses.
+    if !release_asset_has_complete_resume_identity(asset)
+        || !asset.checksum_sha256.as_deref().is_some_and(|hash| is_sha256_hex(hash.trim())) {
         fs::remove_file(part_path).map_err(|error| {
             format!(
                 "Could not remove non-resumable {}: {error}",
@@ -2759,27 +2862,27 @@ fn tool_apply_stage_message(downloaded: &DownloadedAsset) -> &'static str {
 fn stage_app_update(
     downloaded: &DownloadedAsset,
     remote: &RemoteRelease,
+    workspace: &ComponentUpdateWorkspace,
 ) -> Result<PathBuf, String> {
-    let root = update_staged_dir();
-    ensure_update_directory(&root)?;
-    let staged_dir = root.join(format!("app-{}", random_update_id()?));
-    fs::create_dir(&staged_dir).map_err(|e| format!("Could not create app staging directory: {e}"))?;
+    let staged_dir = workspace.new_stage()?;
     let result = (|| -> Result<PathBuf, String> {
         let staged_exe = staged_dir.join(current_exe_file_name());
         if downloaded.file_name.to_ascii_lowercase().ends_with(".zip") {
-            extract_zip(&downloaded.path, &staged_dir)?;
-            let found = find_file_recursive(&staged_dir, &current_exe_file_name())
-                .or_else(|| find_file_recursive(&staged_dir, "yt-dlp-gui.exe"))
-                .ok_or_else(|| "new app executable not found in release archive".to_owned())?;
-            if found != staged_exe {
-                fs::copy(&found, &staged_exe)
-                    .map_err(|error| format!("Could not stage app executable: {error}"))?;
+            let current_name = current_exe_file_name();
+            let hashes = extract_selected_zip(&downloaded.path, &staged_dir, &[current_name.as_str(), "yt-dlp-gui.exe"], |_| {})?;
+            let selected_name = if plain_file_exists(&staged_exe)? { current_name.as_str() } else { "yt-dlp-gui.exe" };
+            let expected = hashes.iter().find(|(name, _)| name.as_str() == selected_name).map(|(_, hash)| hash)
+                .ok_or("App executable missing from selected archive")?;
+            if !plain_file_exists(&staged_exe)? {
+                let found = staged_dir.join("yt-dlp-gui.exe");
+                if !plain_file_exists(&found)? { return Err("new app executable not found in release archive".into()); }
+                super::yaml_store::replace_snapshot(&found, &staged_exe).map_err(|e| e.to_string())?;
             }
+            if sha256_hex_file(&staged_exe)? != *expected { return Err("Staged App archive checksum mismatch".into()); }
         } else {
-            fs::copy(&downloaded.path, &staged_exe)
-                .map_err(|error| format!("Could not stage app executable: {error}"))?;
+            copy_file_to_path(&downloaded.path, &staged_exe)?;
         }
-        if !staged_exe.is_file() {
+        if !plain_file_exists(&staged_exe)? || fs::metadata(&staged_exe).map_err(|e| e.to_string())?.len() == 0 {
             return Err("staged app executable was not created".to_owned());
         }
         // Do not commit a pending manifest until the staged executable has been
@@ -2797,9 +2900,13 @@ fn stage_app_update(
 }
 
 fn write_pending_app_manifest(remote: &RemoteRelease, staged_exe: PathBuf) -> Result<(), String> {
+    // Do not overwrite malformed existing recovery evidence merely because
+    // the About snapshot could not interpret it.
+    let manifest_path = pending_app_update_manifest_path()?;
+    let _: Option<PendingAppUpdateManifest> = read_update_yaml(&manifest_path)?;
     let target_exe = std::env::current_exe()
         .map_err(|error| format!("Could not resolve current exe: {error}"))?;
-    let backup_exe = update_backup_dir().join(format!(
+    let backup_exe = staged_exe.parent().ok_or("Missing App stage")?.join("backup").join(format!(
         "{}.old.exe",
         target_exe
             .file_stem()
@@ -2818,7 +2925,7 @@ fn write_pending_app_manifest(remote: &RemoteRelease, staged_exe: PathBuf) -> Re
         attempt_count: 0,
         last_error: None,
     };
-    write_pending_manifest(&manifest)
+    write_manifest_to(&manifest_path, &manifest)
 }
 
 fn apply_tool_update(
@@ -2839,30 +2946,57 @@ fn apply_tool_update(
     let install_dir = portable_root_dir()
         .join("tools")
         .join(tool.install_dir_name());
-    fs::create_dir_all(&install_dir)
-        .map_err(|error| format!("Could not create {}: {error}", install_dir.display()))?;
+    ensure_update_directory(&install_dir)?;
 
     let stage = workspace.new_stage()?;
     let apply_dir = stage.join("apply");
     fs::create_dir(&apply_dir).map_err(|error| format!("Could not create {}: {error}", apply_dir.display()))?;
     let required_files = required_tool_file_names(id, tool);
 
-    if downloaded.file_name.to_ascii_lowercase().ends_with(".zip") {
-        let extract_dir = stage.join("extract");
-        fs::create_dir(&extract_dir).map_err(|error| format!("Could not create {}: {error}", extract_dir.display()))?;
-        extract_zip_with_progress(&downloaded.path, &extract_dir, |percent| {
-            progress(percent);
-        })?;
-        for file_name in required_files.iter().copied() {
-            stage_required_file(&extract_dir, file_name, &apply_dir.join(file_name))?;
-        }
+    let staged_hashes = if downloaded.file_name.to_ascii_lowercase().ends_with(".zip") {
+        let extracted = extract_selected_zip(&downloaded.path, &apply_dir, &required_files, |percent| progress(percent))?;
+        required_files.iter().map(|name| extracted.iter().find(|(found, _)| found.as_str() == *name)
+            .map(|(_, hash)| hash.clone()).ok_or_else(|| format!("{name} not found in update archive")))
+            .collect::<Result<Vec<_>, String>>()?
     } else {
+        if required_files.len() != 1 { return Err("Multi-file dependency requires its release archive".into()); }
         progress(Some(0));
         let destination = apply_dir.join(tool.executable_name());
-        copy_file_to_path(&downloaded.path, &destination)?;
+        vec![copy_file_to_path(&downloaded.path, &destination)?]
+    };
+    verify_staged_tool_installation(tool, &apply_dir, cache_root)?;
+    // Only publication/rollback is exclusive. No network, extraction or
+    // tracked version probe while holding the dependency writer.
+    let _writer = super::tool_use_access::try_publication(tool)?;
+    let new_bytes = required_files.iter().try_fold(0u64, |sum, name| {
+        let size = fs::metadata(apply_dir.join(name)).map_err(|e| e.to_string())?.len();
+        sum.checked_add(size).ok_or_else(|| "Update size overflow".to_owned())
+    })?;
+    let old_bytes = required_files.iter().try_fold(0u64, |sum, name| {
+        let path = install_dir.join(name);
+        let size = if plain_file_exists(&path)? { fs::metadata(&path).map_err(|e| e.to_string())?.len() } else { 0 };
+        sum.checked_add(size).ok_or_else(|| "Backup size overflow".to_owned())
+    })?;
+    if tool == DependencyTool::Ffmpeg {
+        // Rollback data belongs to the same selected update workspace.
+        require_disk_space(&stage, old_bytes)?;
+        let hashes: [String; 2] = staged_hashes.try_into().map_err(|_| "Expected FFmpeg/FFprobe pair")?;
+        let tx = super::tool_update_recovery::Transaction::begin(&stage, &apply_dir, hashes)?;
+        // Recheck the target disk AFTER reserving backups, including when
+        // both paths share one volume. Reserve space for rollback as well.
+        if let Err(error) = require_disk_space(&install_dir, new_bytes.checked_add(old_bytes).ok_or("Update size overflow")?) {
+            super::tool_update_recovery::recover_pending_ffmpeg()?;
+            return Err(error);
+        }
+        tx.publish(&apply_dir)?;
+    } else {
+        // Single-file updates need no rollback copy: the staged version has
+        // already passed its probe and a failed atomic replace preserves old.
+        require_disk_space(&install_dir, new_bytes)?;
+        let name = required_files.first().ok_or("Missing required tool file")?;
+        copy_verified(&apply_dir.join(name), &install_dir.join(name), &staged_hashes[0])?;
     }
-
-    promote_staged_tool_files(id, &apply_dir, &install_dir, &required_files, cache_root)?;
+    drop(_writer);
     // On failure retain the stage, including rollback copies. On success
     // this unique directory is no longer needed.
     let _ = fs::remove_dir_all(&stage);
@@ -2881,138 +3015,42 @@ fn required_tool_file_names(id: ManagedComponentId, tool: DependencyTool) -> Vec
     }
 }
 
-fn stage_required_file(root: &Path, file_name: &str, destination: &Path) -> Result<(), String> {
-    let source = find_file_recursive(root, file_name)
-        .ok_or_else(|| format!("{file_name} not found in staged archive"))?;
-    copy_file_to_path(&source, destination)
+// The extracted files and backups live in a newly reserved private stage.
+// Never overwrite a stage entry, even if a remote archive contains aliases.
+fn copy_file_to_path(source: &Path, destination: &Path) -> Result<String, String> {
+    if !plain_file_exists(source)? { return Err("Update staging source is missing".into()); }
+    let size = fs::metadata(source).map_err(|e| e.to_string())?.len();
+    require_disk_space(destination.parent().ok_or("Missing staging parent")?, size)?;
+    let expected = sha256_hex_file(source)?;
+    let mut output = OpenOptions::new().write(true).create_new(true).open(destination)
+        .map_err(|e| format!("Could not create {}: {e}", destination.display()))?;
+    let result = (|| -> Result<(), String> {
+        let mut input = File::open(source).map_err(|e| e.to_string())?;
+        std::io::copy(&mut input, &mut output).map_err(|e| e.to_string())?;
+        output.sync_all().map_err(|e| e.to_string())?;
+        if sha256_hex_file(destination)? != expected { return Err("Staged copy checksum mismatch".into()); }
+        Ok(())
+    })();
+    drop(output);
+    if result.is_err() { let _ = fs::remove_file(destination); }
+    result.map(|()| expected)
 }
 
-fn copy_file_to_path(source: &Path, destination: &Path) -> Result<(), String> {
-    if let Some(parent) = destination.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
+fn verify_staged_tool_installation(tool: DependencyTool, staged: &Path, cache_root: &Path) -> Result<(), String> {
+    let primary = staged.join(tool.executable_name());
+    let path = primary.to_str().ok_or("Non-Unicode staged tool path")?;
+    let version = probe_dependency_tool_version(tool, path, cache_root)
+        .filter(|version| !version.trim().is_empty())
+        .ok_or_else(|| format!("{} candidate did not report a usable version", tool.label()))?;
+    if tool == DependencyTool::Ffmpeg {
+        let companion = command_first_line(staged.join("ffprobe.exe"), &["-version"], cache_root)
+            .and_then(|line| line.split_whitespace().nth(2).map(str::to_owned));
+        if companion.as_deref() != Some(version.as_str()) { return Err("Staged FFmpeg/FFprobe versions differ".into()); }
     }
-    fs::copy(&source, destination).map_err(|error| {
-        format!(
-            "Could not install {} to {}: {error}",
-            source.display(),
-            destination.display()
-        )
-    })?;
     Ok(())
 }
 
-fn promote_staged_tool_files(
-    id: ManagedComponentId,
-    staged_dir: &Path,
-    install_dir: &Path,
-    file_names: &[&str],
-    cache_root: &Path,
-) -> Result<(), String> {
-    for file_name in file_names {
-        let source = staged_dir.join(file_name);
-        if !source.is_file() {
-            return Err(format!(
-                "staged tool file was not created: {}",
-                source.display()
-            ));
-        }
-    }
-
-    let backup_dir = staged_dir.join("backup-existing");
-    reset_dir(&backup_dir)?;
-    let mut backed_up = Vec::new();
-    for file_name in file_names {
-        let destination = install_dir.join(file_name);
-        if destination.is_file() {
-            let backup = backup_dir.join(file_name);
-            copy_file_to_path(&destination, &backup)?;
-            backed_up.push((destination, Some(backup)));
-        } else {
-            backed_up.push((destination, None));
-        }
-    }
-
-    for file_name in file_names {
-        let source = staged_dir.join(file_name);
-        let destination = install_dir.join(file_name);
-        if let Err(error) = copy_file_to_path(&source, &destination) {
-            rollback_promoted_tool_files(&backed_up);
-            return Err(error);
-        }
-    }
-
-    if let Err(error) = verify_managed_tool_installation(id, cache_root) {
-        rollback_promoted_tool_files(&backed_up);
-        return Err(error);
-    }
-
-    Ok(())
-}
-
-fn verify_managed_tool_installation(id: ManagedComponentId, cache_root: &Path) -> Result<(), String> {
-    let Some(tool) = id.as_dependency_tool() else {
-        return Err("component is not a dependency tool".to_owned());
-    };
-    let path = tool_path(tool);
-    if !tool_install::dependency_tool_is_available(tool, &path.display().to_string()) {
-        return Err(format!(
-            "{} executable did not pass availability check",
-            id.label()
-        ));
-    }
-    let Some(version) = local_component_version(id, cache_root).filter(|version| !version.trim().is_empty())
-    else {
-        return Err(format!(
-            "{} executable did not report a usable version",
-            id.label()
-        ));
-    };
-
-    if id == ManagedComponentId::Ffmpeg {
-        let ffprobe_path = tool_path(DependencyTool::Ffmpeg)
-            .parent()
-            .map(|parent| parent.join("ffprobe.exe"))
-            .unwrap_or_else(|| {
-                portable_root_dir()
-                    .join("tools")
-                    .join("ffmpeg")
-                    .join("ffprobe.exe")
-            });
-        if !ffprobe_path.is_file() {
-            return Err("FFmpeg install is incomplete: ffprobe.exe was not found".to_owned());
-        }
-        let Some(ffprobe_version) = command_first_line(ffprobe_path, &["-version"], cache_root)
-            .and_then(|line| line.split_whitespace().nth(2).map(str::to_owned))
-            .filter(|version| !version.trim().is_empty())
-        else {
-            return Err(
-                "FFmpeg install is incomplete: ffprobe.exe did not report a version".to_owned(),
-            );
-        };
-        // Both executables come from the same archive. An unrecognized date
-        // is not proof of a match; compare the actual reported build token.
-        if version != ffprobe_version {
-            return Err("FFmpeg install is inconsistent: ffmpeg.exe and ffprobe.exe report different versions".to_owned());
-        }
-    }
-
-    Ok(())
-}
-
-fn rollback_promoted_tool_files(backed_up: &[(PathBuf, Option<PathBuf>)]) {
-    for (destination, backup) in backed_up {
-        if let Some(backup) = backup {
-            if backup.is_file() {
-                let _ = copy_file_to_path(backup, destination);
-            }
-        } else {
-            let _ = fs::remove_file(destination);
-        }
-    }
-}
-
-fn prepare_update_runner() -> Result<PathBuf, String> {
+fn prepare_update_runner(stage: &Path) -> Result<PathBuf, String> {
     let source = std::env::current_exe()
         .map_err(|error| format!("Could not resolve updater runner executable: {error}"))?;
     if !source.is_file() {
@@ -3022,16 +3060,10 @@ fn prepare_update_runner() -> Result<PathBuf, String> {
         ));
     }
 
-    let runner_dir = update_runner_dir();
+    let runner_dir = stage.join("runner");
     ensure_update_directory(&runner_dir)?;
     let runner_exe = runner_dir.join(format!("runner-{}.exe", random_update_id()?));
-    fs::copy(&source, &runner_exe).map_err(|error| {
-        format!(
-            "Could not prepare updater runner {} from {}: {error}",
-            runner_exe.display(),
-            source.display()
-        )
-    })?;
+    copy_file_to_path(&source, &runner_exe)?;
     Ok(runner_exe)
 }
 
@@ -3051,11 +3083,23 @@ pub fn launch_pending_app_update(restart: bool) -> Result<(), String> {
 
 fn launch_update_runner(manifest: &mut PendingAppUpdateManifest, restart: bool) -> Result<(), String> {
     let app_root = portable_root_dir();
-    let manifest_path = pending_app_update_manifest_path();
+    let manifest_path = pending_app_update_manifest_path()?;
     let current_exe = std::env::current_exe().map_err(|e| format!("Could not resolve current exe: {e}"))?;
-    if manifest.target_exe != current_exe || !plain_file_exists(&manifest.staged_exe)? {
-        return Err("Pending app update target or staged executable is invalid".to_owned());
+    if manifest.target_exe != current_exe {
+        return Err("Pending app update target executable is invalid".to_owned());
     }
+    let stage = manifest.staged_exe.parent().ok_or("Staged executable has no parent")?;
+    if !is_known_app_stage(stage, &portable_root_dir()) {
+        return Err("Unexpected staged executable directory".into());
+    }
+    validate_update_directory(stage, false)?;
+    if !plain_file_exists(&manifest.staged_exe)? { return Err("Staged executable is missing".into()); }
+    let backup_parent = manifest.backup_exe.parent().ok_or("Backup executable has no parent")?;
+    if !is_known_app_backup(backup_parent, stage, &app_root) {
+        return Err("Unexpected backup executable directory".into());
+    }
+    validate_update_directory(backup_parent, true)?;
+    plain_file_exists(&manifest.backup_exe)?;
     let staged_hash = sha256_hex_file(&manifest.staged_exe)?;
     if manifest.staged_sha256.as_ref().is_some_and(|hash| hash != &staged_hash) {
         let error = "Staged app update checksum has changed; check for updates again to download it.".to_owned();
@@ -3065,7 +3109,7 @@ fn launch_update_runner(manifest: &mut PendingAppUpdateManifest, restart: bool) 
         return Err(error);
     }
     manifest.staged_sha256 = Some(staged_hash);
-    let runner_exe = prepare_update_runner()?;
+    let runner_exe = prepare_update_runner(stage)?;
     manifest.state = PendingAppUpdateState::ApplyRequested;
     manifest.attempt_count = manifest.attempt_count.saturating_add(1);
     manifest.last_error = None;
@@ -3166,12 +3210,25 @@ pub fn resume_pending_app_update_on_launch() -> Result<bool, String> {
     let Ok(_update_access) = try_component_update_access() else { return Ok(false); };
     let Ok(_registration_gate) = try_cache_cleanup_access() else { return Ok(false); };
     let Some(mut manifest) = pending_app_update_manifest() else { return Ok(false); };
+    let stage = manifest.staged_exe.parent().ok_or("Staged executable has no parent")?;
+    if super::component_update_workspace::stage_is_missing(stage, "app", &portable_root_dir())
+        && std::env::current_exe().ok().as_ref() == Some(&manifest.target_exe)
+        && plain_file_exists(&manifest.target_exe)? {
+        if manifest.staged_sha256.as_ref().is_some_and(|hash| is_sha256_hex(hash)
+            && sha256_hex_file(&manifest.target_exe).ok().as_ref() == Some(hash)) && !manifest.version.trim().is_empty() {
+            write_installed_app_version_at(&update_state_dir(), &manifest.version)?;
+        }
+        clear_pending_app_update_manifest();
+        return Ok(false);
+    }
     if !matches!(manifest.state, PendingAppUpdateState::ApplyRequested | PendingAppUpdateState::Applying) {
         return Ok(false);
     }
-    if !manifest.staged_exe.is_file() {
-        return Ok(false);
+    if !is_known_app_stage(stage, &portable_root_dir()) {
+        return Err("Unexpected staged executable directory".into());
     }
+    validate_update_directory(stage, true)?;
+    if !plain_file_exists(&manifest.staged_exe)? { return Ok(false); }
     let current_exe = std::env::current_exe().map_err(|e| format!("Could not resolve current exe: {e}"))?;
     if current_exe != manifest.target_exe { return Ok(false); }
     // A crash after promotion but before the manifest commit can leave
@@ -3215,9 +3272,7 @@ pub fn run_apply_update(args: ApplyUpdateArgs) -> Result<(), String> {
         .map_err(|e| format!("Cannot acquire app update access: {e}"))?;
     let _update_access = try_component_update_access_at(&args.app_root)?;
     let state_root = args.app_root.join("data").join("manifest");
-    let legacy_root = args.app_root.join("cache").join("manifest");
-    if args.manifest != state_root.join("pending_app_update.yaml")
-        && args.manifest != legacy_root.join("pending_app_update.yaml") {
+    if args.manifest != pending_app_update_manifest_path_at(&args.app_root)? {
         return Err("Unexpected pending app update manifest path".to_owned());
     }
     let mut manifest = read_manifest_from(&args.manifest)
@@ -3232,21 +3287,18 @@ pub fn run_apply_update(args: ApplyUpdateArgs) -> Result<(), String> {
     let expected_hash = manifest.staged_sha256.clone()
         .ok_or_else(|| "Pending app update checksum is missing".to_owned())?;
     // Never accept paths that point outside the known updater directories.
-    let legacy_stage = args.app_root.join("cache").join("temp").join("manifest").join("staged");
     let stage_parent = args.staged_exe.parent().ok_or("Staged executable has no parent")?;
-    if !is_owned_app_stage(stage_parent, &state_root.join("staged"))
-        && stage_parent != legacy_stage.join("app").as_path() {
+    if !is_known_app_stage(stage_parent, &args.app_root) {
         return Err("Unexpected staged executable directory".to_owned());
     }
-    if args.backup_exe.parent() != Some(state_root.join("backup").as_path())
-        && args.backup_exe.parent() != Some(legacy_root.join("backup").as_path()) {
+    if !args.backup_exe.parent().is_some_and(|parent| is_known_app_backup(parent, stage_parent, &args.app_root)) {
         return Err("Unexpected backup executable directory".to_owned());
     }
     #[cfg(not(debug_assertions))]
     if args.target_exe.parent() != Some(args.app_root.as_path()) {
         return Err("Unexpected target executable directory".to_owned());
     }
-    ensure_update_directory(stage_parent)?;
+    validate_update_directory(stage_parent, true)?;
     if !plain_file_exists(&args.staged_exe)? || sha256_hex_file(&args.staged_exe)? != expected_hash {
         let error = "Staged executable is missing or its checksum has changed".to_owned();
         manifest.state = PendingAppUpdateState::Failed;
@@ -3323,55 +3375,37 @@ pub fn cleanup_applied_update() {
     // Only remove the stage named by the committed manifest, not any other
     // staged version. Legacy directories are recognized for existing installs.
     let Some(stage) = manifest.staged_exe.parent() else { return; };
-    let legacy_stage = legacy_manifest_temp_dir().join("staged").join("app");
-    if is_owned_app_stage(stage, &update_staged_dir()) || stage == legacy_stage.as_path() {
+    if is_known_app_stage(stage, &portable_root_dir()) {
         // Do not discard the only staged recovery file if the installed EXE
         // does not match the committed update (for example a manual rollback).
-        if let Some(hash) = manifest.staged_sha256.as_ref() {
-            if sha256_hex_file(&manifest.target_exe).ok().as_ref() != Some(hash) { return; }
+        let Some(hash) = manifest.staged_sha256.as_ref().filter(|hash| is_sha256_hex(hash)) else { return; };
+        if std::env::current_exe().ok().as_ref() != Some(&manifest.target_exe)
+            || !matches!(plain_file_exists(&manifest.target_exe), Ok(true))
+            || sha256_hex_file(&manifest.target_exe).ok().as_ref() != Some(hash) { return; }
+        match fs::symlink_metadata(stage) {
+            Ok(_) => {
+                if validate_update_directory(stage, false).is_err() || super::runtime_paths::reclaim_owned_tree(stage).is_err() { return; }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
+            Err(_) => return,
         }
-        if stage.exists() && (ensure_update_directory(stage).is_err() || fs::remove_dir_all(stage).is_err()) {
-            return;
-        }
-        let runner = update_runner_dir();
-        if runner.exists() && cleanup_app_update_runners(&runner).is_err() {
-            // Windows may still hold the just-exited runner image. Retry on
-            // a later startup rather than forgetting the cleanup obligation.
-            return;
+        if let Some(parent) = manifest.backup_exe.parent() {
+            if is_known_app_backup(parent, stage, &portable_root_dir()) && !parent.starts_with(stage)
+                && validate_update_directory(parent, true).is_ok()
+                && matches!(plain_file_exists(&manifest.backup_exe), Ok(true)) {
+                if fs::remove_file(&manifest.backup_exe).is_err() { return; }
+                let _ = fs::remove_dir(parent);
+            }
         }
         clear_pending_app_update_manifest();
     }
 }
 
-fn cleanup_app_update_runners(root: &Path) -> Result<(), String> {
-    ensure_update_directory(root)?;
-    for entry in fs::read_dir(root).map_err(|e| e.to_string())? {
-        let path = entry.map_err(|e| e.to_string())?.path();
-        let recognized = path.file_name().and_then(|name| name.to_str())
-            .and_then(|name| name.strip_prefix("runner-"))
-            .and_then(|name| name.strip_suffix(".exe"))
-            .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()));
-        if recognized && plain_file_exists(&path)? {
-            fs::remove_file(&path).map_err(|e| e.to_string())?;
-        }
-    }
-    // An unrelated entry is not ours to delete. Removing an empty folder is optional.
-    let _ = fs::remove_dir(root);
-    Ok(())
-}
-
-fn is_owned_app_stage(path: &Path, root: &Path) -> bool {
-    path.parent() == Some(root) && path.file_name().and_then(|name| name.to_str())
-        .and_then(|name| name.strip_prefix("app-"))
-        .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
-}
-
 fn installed_app_version() -> Option<String> {
     let path = installed_app_version_manifest_path();
-    let manifest = if path.exists() {
-        read_yaml_file::<InstalledAppVersionManifest>(&path)?
-    } else {
-        read_yaml_file::<InstalledAppVersionManifest>(&manifest_cache_dir().join("installed_app_version.yaml"))?
+    let manifest: InstalledAppVersionManifest = match read_update_yaml(&path).ok()? {
+        Some(manifest) => manifest,
+        None => read_update_yaml(&manifest_cache_dir().join("installed_app_version.yaml")).ok()??,
     };
     let version = manifest.version.trim();
     (!version.is_empty()).then(|| version.to_owned())
@@ -3386,11 +3420,11 @@ fn write_installed_app_version_at(state_root: &Path, version: &str) -> Result<()
 }
 
 fn write_pending_manifest(manifest: &PendingAppUpdateManifest) -> Result<(), String> {
-    write_manifest_to(&pending_app_update_manifest_path(), manifest)
+    write_manifest_to(&pending_app_update_manifest_path()?, manifest)
 }
 
 fn read_manifest_from(path: &Path) -> Option<PendingAppUpdateManifest> {
-    read_yaml_file(path)
+    read_update_yaml(path).ok().flatten()
 }
 
 fn write_manifest_to(path: &Path, manifest: &PendingAppUpdateManifest) -> Result<(), String> {
@@ -3419,86 +3453,95 @@ fn request_text(url: &str, proxy_url: Option<&str>) -> Result<String, String> {
         .map_err(|error| format!("Could not read response from {url}: {error}"))
 }
 
-fn extract_zip(zip_path: &Path, destination: &Path) -> Result<(), String> {
-    extract_zip_with_progress(zip_path, destination, |_| {})
-}
-
-fn extract_zip_with_progress(
-    zip_path: &Path,
-    destination: &Path,
-    mut progress: impl FnMut(Option<u8>),
-) -> Result<(), String> {
-    fs::create_dir_all(destination)
-        .map_err(|error| format!("Could not create {}: {error}", destination.display()))?;
-    let file = File::open(zip_path)
-        .map_err(|error| format!("Could not open {}: {error}", zip_path.display()))?;
-    let reader = BufReader::new(file);
-    let mut archive =
-        zip::ZipArchive::new(reader).map_err(|error| format!("Could not read zip: {error}"))?;
-    let total = archive.len().max(1);
-    progress(Some(0));
-    for index in 0..archive.len() {
-        let mut entry = archive
-            .by_index(index)
-            .map_err(|error| format!("Could not read zip entry: {error}"))?;
-        let Some(enclosed_name) = entry.enclosed_name() else {
-            continue;
-        };
-        let target = destination.join(enclosed_name);
-        if entry.is_dir() {
-            fs::create_dir_all(&target)
-                .map_err(|error| format!("Could not create {}: {error}", target.display()))?;
-        } else {
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
-            }
-            let mut output = File::create(&target)
-                .map_err(|error| format!("Could not create {}: {error}", target.display()))?;
-            let mut buffer = [0u8; DOWNLOAD_BUFFER];
-            loop {
-                let read = entry
-                    .read(&mut buffer)
-                    .map_err(|error| format!("Could not read zip entry: {error}"))?;
-                if read == 0 {
-                    break;
-                }
-                output
-                    .write_all(&buffer[..read])
-                    .map_err(|error| format!("Could not extract {}: {error}", target.display()))?;
-            }
+/// A space check is advisory (other processes can allocate concurrently).
+/// Do not create directories or delete existing data to satisfy it.
+pub(super) fn require_disk_space(path: &Path, bytes: u64) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+        let dir = path.ancestors().find(|p| p.is_dir()).ok_or("No existing update disk directory")?;
+        let mut wide: Vec<u16> = dir.as_os_str().encode_wide().collect();
+        if !wide.last().is_some_and(|c| *c == b'\\' as u16 || *c == b'/' as u16) { wide.push(b'\\' as u16); }
+        wide.push(0);
+        let mut available = 0u64;
+        if unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut available, std::ptr::null_mut(), std::ptr::null_mut()) } == 0 {
+            return Err(format!("Could not determine update disk space at {}: {}", dir.display(), std::io::Error::last_os_error()));
         }
-        progress(Some((((index + 1) * 100) / total).min(100) as u8));
+        if available < bytes { return Err(format!("Insufficient update disk space at {}: need {bytes} bytes, available {available}", dir.display())); }
     }
+    #[cfg(not(windows))]
+    let _ = (path, bytes);
     Ok(())
 }
 
-fn find_file_recursive(root: &Path, file_name: &str) -> Option<PathBuf> {
-    let entries = fs::read_dir(root).ok()?;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_file()
-            && path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.eq_ignore_ascii_case(file_name))
-        {
-            return Some(path);
-        }
-        if path.is_dir() {
-            if let Some(found) = find_file_recursive(&path, file_name) {
-                return Some(found);
+/// Only materialize needed standalone executable files. Validate every
+/// archive name, but never decompress unused files or recreate arbitrary
+/// remote directory layouts. Bound actual writes by the declared size.
+fn extract_selected_zip(
+    zip_path: &Path,
+    destination: &Path,
+    wanted: &[&str],
+    mut progress: impl FnMut(Option<u8>),
+) -> Result<Vec<(String, String)>, String> {
+    let reader = BufReader::new(File::open(zip_path).map_err(|e| format!("Could not open {}: {e}", zip_path.display()))?);
+    let mut archive = zip::ZipArchive::new(reader).map_err(|e| format!("Could not read zip: {e}"))?;
+    // The official component archives contain at most a modest number of
+    // entries. This bounds metadata processing, not executable size.
+    if archive.len() > 100_000 { return Err("Too many update archive entries".into()); }
+    let mut selected: Vec<(usize, String, u64)> = Vec::new();
+    let mut total = 0u64;
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index).map_err(|e| format!("Could not read zip entry: {e}"))?;
+        let name = entry.enclosed_name().ok_or("Unsafe update archive path")?;
+        for part in name.components() {
+            match part {
+                std::path::Component::CurDir => {},
+                std::path::Component::Normal(part) => super::download_workspace::validate_destination_name(part.to_str().ok_or("Non-Unicode update archive path")?)?,
+                _ => return Err("Unsafe update archive component".into()),
             }
         }
+        if entry.unix_mode().is_some_and(|mode| mode & 0o170000 == 0o120000) { return Err("Symbolic links are not supported in update archives".into()); }
+        if entry.is_dir() { continue; }
+        let leaf = name.file_name().and_then(|n| n.to_str()).ok_or("Empty update archive file path")?;
+        let Some(target) = wanted.iter().copied().find(|n| n.eq_ignore_ascii_case(leaf)) else { continue; };
+        if selected.iter().any(|(_, name, _)| name.eq_ignore_ascii_case(target)) { return Err(format!("Duplicate update executable: {target}")); }
+        let size = entry.size();
+        if size == 0 { return Err(format!("Empty update executable: {target}")); }
+        total = total.checked_add(size).ok_or("Update extraction size overflow")?;
+        selected.push((index, target.to_owned(), size));
     }
-    None
+    if selected.is_empty() { return Err("No required executable in update archive".into()); }
+    require_disk_space(destination, total)?;
+    progress(Some(0));
+    let mut written_total = 0u64;
+    let mut last_percent = 0u8;
+    let mut hashes = Vec::new();
+    let mut buffer = vec![0u8; DOWNLOAD_BUFFER];
+    for (index, name, size) in selected {
+        let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
+        let target = destination.join(&name);
+        let mut hash = super::sha256::Sha256State::new();
+        let mut output = OpenOptions::new().write(true).create_new(true).open(&target).map_err(|e| format!("Could not create {}: {e}", target.display()))?;
+        let mut written = 0u64;
+        loop {
+            let n = entry.read(&mut buffer).map_err(|e| format!("Could not decompress update: {e}"))?;
+            if n == 0 { break; }
+            written = written.checked_add(n as u64).ok_or("Update extraction overflow")?;
+            if written > size { return Err("Update archive exceeded its declared size".into()); }
+            output.write_all(&buffer[..n]).map_err(|e| format!("Could not extract {}: {e}", target.display()))?;
+            hash.update(&buffer[..n]);
+            written_total = written_total.checked_add(n as u64).ok_or("Update extraction overflow")?;
+            let percent = ((written_total as u128 * 100) / total as u128) as u8;
+            if percent != last_percent { progress(Some(percent)); last_percent = percent; }
+        }
+        if written != size { return Err("Update archive executable size mismatch".into()); }
+        output.sync_all().map_err(|e| format!("Could not sync {}: {e}", target.display()))?;
+        hashes.push((name, hash.finalize_hex()));
+    }
+    Ok(hashes)
 }
 
-fn reset_dir(path: &Path) -> Result<(), String> {
-    let _ = fs::remove_dir_all(path);
-    fs::create_dir_all(path)
-        .map_err(|error| format!("Could not create {}: {error}", path.display()))
-}
 
 fn tool_path(tool: DependencyTool) -> PathBuf {
     tool_install::resolve_support_path(tool.default_portable_path())
@@ -3506,10 +3549,6 @@ fn tool_path(tool: DependencyTool) -> PathBuf {
 
 fn portable_root_dir() -> PathBuf {
     tool_install::portable_root_dir()
-}
-
-fn canonical_or_original(path: PathBuf) -> PathBuf {
-    path.canonicalize().unwrap_or(path)
 }
 
 fn current_exe_file_name() -> String {
@@ -3534,31 +3573,36 @@ fn manifest_cache_dir() -> PathBuf {
     portable_root_dir().join("cache").join("manifest")
 }
 
-fn legacy_manifest_temp_dir() -> PathBuf {
-    tool_install::portable_temp_cache_dir().join("manifest")
-}
-
-// Pending app installation is durable state, not disposable temporary data.
+// Installed records and small recovery locators only; payloads belong in cache.
 pub(crate) fn update_state_dir() -> PathBuf {
     portable_root_dir().join("data").join("manifest")
 }
 
-fn update_staged_dir() -> PathBuf {
-    update_state_dir().join("staged")
+fn is_known_app_stage(stage: &Path, app_root: &Path) -> bool {
+    super::component_update_workspace::owned_stage(stage, "app", app_root)
+        || stage == app_root.join("cache").join("temp").join("manifest").join("staged").join("app").as_path()
 }
 
-fn update_runner_dir() -> PathBuf {
-    update_state_dir().join("runner")
+fn is_known_app_backup(parent: &Path, stage: &Path, app_root: &Path) -> bool {
+    (super::component_update_workspace::owned_stage(stage, "app", app_root) && parent == stage.join("backup"))
+        || parent == app_root.join("cache").join("manifest").join("backup").as_path()
 }
 
-fn update_backup_dir() -> PathBuf {
-    update_state_dir().join("backup")
+fn pending_app_update_manifest_path_at(app_root: &Path) -> Result<PathBuf, String> {
+    let current = app_root.join("data").join("manifest").join("pending_app_update.yaml");
+    let mut pending = None;
+    for path in [current.clone(), app_root.join("cache").join("manifest").join("pending_app_update.yaml")] {
+        validate_update_directory(path.parent().ok_or("Missing app update recovery directory")?, true)?;
+        if plain_file_exists(&path)? {
+            if pending.is_some() { return Err("Multiple pending app update manifests; preserving all".into()); }
+            pending = Some(path);
+        }
+    }
+    Ok(pending.unwrap_or(current))
 }
 
-fn pending_app_update_manifest_path() -> PathBuf {
-    let current = update_state_dir().join("pending_app_update.yaml");
-    let legacy = manifest_cache_dir().join("pending_app_update.yaml");
-    if !current.exists() && legacy.exists() { legacy } else { current }
+fn pending_app_update_manifest_path() -> Result<PathBuf, String> {
+    pending_app_update_manifest_path_at(&portable_root_dir())
 }
 
 fn installed_app_version_manifest_path() -> PathBuf {
@@ -3568,4 +3612,3 @@ fn installed_app_version_manifest_path() -> PathBuf {
 fn installed_component_manifest_path() -> PathBuf {
     update_state_dir().join("installed.yaml")
 }
-

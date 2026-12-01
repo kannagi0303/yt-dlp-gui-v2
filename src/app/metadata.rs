@@ -426,6 +426,7 @@ pub(super) fn extract_requested_ids(json: &Value) -> Vec<String> {
 
 pub fn sanitize_file_name_for_windows(file_name: &str) -> String {
     file_name
+        .trim_start_matches(['.', ' '])
         .chars()
         .map(|ch| {
             if is_forbidden_file_name_char(ch) || ch.is_control() {

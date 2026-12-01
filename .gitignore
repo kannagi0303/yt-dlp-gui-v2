@@ -27,6 +27,7 @@
 
 # Local app configuration and secrets.
 /yt-dlp-gui.yaml
+/yt-dlp-gui.yaml.lock
 /edition.example.yaml
 /.env
 /.env.*

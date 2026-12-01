@@ -6,49 +6,41 @@ pub(super) fn run_http_cache_downloader(
     cache_state: Arc<CacheTransferState>,
     cancel_requested: Option<Arc<AtomicBool>>,
 ) -> Result<(), String> {
+    if stream.direct_url.trim().is_empty() {
+        return Err("The completed Music cache is no longer available; resolve the audio source again.".to_owned());
+    }
     let info = stream.manifest_info();
-    let existing = read_yaml_file::<MusicCacheManifest>(&paths.manifest);
-    let prefix = existing
-        .filter(|manifest| {
-            !manifest.complete
-                && manifest.source_url == info.source_url
-                && manifest.format_id == info.format_id
-                && manifest.ext == info.ext
-                && manifest.acodec == info.acodec
-        })
-        .and_then(|manifest| {
-            normalize_ranges(manifest.ranges)
-                .into_iter()
-                .next()
-                .filter(|range| {
-                    range.start == 0
-                        && range.end <= fs::metadata(&paths.media).ok().map_or(0, |m| m.len())
-                })
-        });
-    cache_state.seed_ranges(prefix.into_iter().collect());
+    let existing = read_music_cache_manifest(&paths.manifest);
+    let mut offset = existing
+        .filter(|manifest| !manifest.complete && manifest.audio_only
+            && manifest.matches_stream(&info.source_url, &info.ext, &info.format_id, &info.acodec))
+        .and_then(|manifest| normalize_ranges(manifest.ranges).into_iter().next())
+        .filter(|range| range.start == 0
+            && range.end <= regular_music_cache_length(&paths.media).unwrap_or(0))
+        .map_or(0, |range| range.end);
+    // A saved prefix is only a candidate. Do not let a decoder read it before
+    // this response verifies every byte. No signed URL or HTTP credentials are
+    // persisted. Strong validators are scoped to this transfer only.
+    cache_state.seed_ranges(Vec::new());
     cache_state.set_complete(false);
-    write_cache_manifest(
-        &paths,
-        &info,
-        false,
-        cache_state.expected_bytes(),
-        cache_state.ranges_snapshot(),
-    )?;
-
-    // An extractor estimate or an old manifest can inform progress, but only
-    // a validated HTTP response and clean EOF can authorize completion.
     let mut total = None;
+    let mut identity = None;
     let mut retry_count = 0;
     loop {
-        let offset = cache_state.contiguous_end_from_start();
+        let mut prefix_invalid = false;
         let result = download_cache_response(
-            &stream,
-            &paths,
-            &cache_state,
-            offset,
-            &mut total,
-            cancel_requested.as_ref(),
+            &stream, &paths, &cache_state, offset, &mut total, &mut identity,
+            &mut prefix_invalid, cancel_requested.as_ref(),
         );
+        if prefix_invalid {
+            // Do not truncate or reset ranges exposed to an active reader.
+            // Invalidate the persisted prefix for the next independent task.
+            write_cache_manifest(&paths, &info, false, None, Vec::new())?;
+            return result.and_then(|_| Err("Audio cache prefix is no longer valid.".to_owned()));
+        }
+        offset = offset.max(cache_state.contiguous_end_from_start());
+        let ranges = (offset > 0).then_some(MusicCacheRange { start: 0, end: offset })
+            .into_iter().collect();
         match result {
             Ok(true) => {
                 write_cache_manifest(&paths, &info, true, total, cache_state.ranges_snapshot())?;
@@ -56,31 +48,41 @@ pub(super) fn run_http_cache_downloader(
                 return Ok(());
             }
             Ok(false) => {
+                // A successful partial response must advance the offset.
                 retry_count = 0;
-                write_cache_manifest(&paths, &info, false, total, cache_state.ranges_snapshot())?;
+                write_cache_manifest(&paths, &info, false, total, ranges)?;
             }
             Err(error) => {
-                let _ = write_cache_manifest(
-                    &paths,
-                    &info,
-                    false,
-                    total,
-                    cache_state.ranges_snapshot(),
-                );
+                write_cache_manifest(&paths, &info, false, total, ranges)?;
                 if music_cache_cancel_requested(cancel_requested.as_ref())
-                    || cache_state.contiguous_end_from_start() == 0
-                    || retry_count >= 8
-                {
+                    || offset == 0 || retry_count >= 8 {
                     return Err(error);
                 }
                 retry_count += 1;
-                eprintln!(
-                    "[music-stream] retrying audio cache download ({retry_count}/8): {error}"
-                );
+                eprintln!("[music-stream] retrying audio cache download ({retry_count}/8): {error}");
                 thread::sleep(Duration::from_millis(700));
             }
         }
     }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct ResumeIdentity {
+    // HTTP strong ETags identify representations of a resource, not arbitrary
+    // other URLs. A redirected URL must match too, before any 206 is appended.
+    url: String,
+    etag: String,
+}
+
+fn response_identity(response: &reqwest::Response) -> Option<ResumeIdentity> {
+    let tags = response.headers().get_all("etag");
+    let mut values = tags.iter();
+    let etag = values.next()?.to_str().ok()?;
+    if values.next().is_some() || etag.len() < 2 || !etag.starts_with('"')
+        || !etag.ends_with('"') || etag[1..etag.len()-1].bytes().any(|b| b == b'"' || b <= 0x20 || b == 0x7f) {
+        return None;
+    }
+    Some(ResumeIdentity { url: response.url().as_str().to_owned(), etag: etag.to_owned() })
 }
 
 struct ResponseRange {
@@ -146,6 +148,8 @@ fn download_cache_response(
     cache_state: &CacheTransferState,
     offset: u64,
     known_total: &mut Option<u64>,
+    identity: &mut Option<ResumeIdentity>,
+    prefix_invalid: &mut bool,
     cancel_requested: Option<&Arc<AtomicBool>>,
 ) -> Result<bool, String> {
     let check_cancelled = || {
@@ -164,14 +168,25 @@ fn download_cache_response(
                 && !value.trim().is_empty()
                 && !name.trim().eq_ignore_ascii_case("range")
                 && !name.trim().eq_ignore_ascii_case("accept-encoding")
+                && !name.trim().eq_ignore_ascii_case("if-range")
+                && !name.trim().eq_ignore_ascii_case("if-none-match")
+                && !name.trim().eq_ignore_ascii_case("if-modified-since")
+                && !name.trim().eq_ignore_ascii_case("if-match")
+                && !name.trim().eq_ignore_ascii_case("if-unmodified-since")
         })
         .map(|(name, value)| (name.trim().to_owned(), value.trim().to_owned()))
         .collect::<Vec<_>>();
     headers.push(("Accept-Encoding".to_owned(), "identity".to_owned()));
-    if offset > 0 {
+    let requested_identity = identity.clone().filter(|_| offset > 0
+        && cache_state.contiguous_end_from_start() == offset);
+    if let Some(validator) = requested_identity.as_ref() {
         headers.push(("Range".to_owned(), format!("bytes={offset}-")));
+        headers.push(("If-Range".to_owned(), validator.etag.clone()));
     }
-    let client = async_http::build_client(ClientOptions::new("yt-dlp-gui-v2 music stream"))?;
+    let mut options = ClientOptions::new("yt-dlp-gui-v2 music stream");
+    options.proxy_url = Some(&stream.proxy_url);
+    options.danger_accept_invalid_certs = stream.no_check_certificates;
+    let client = async_http::build_client(options)?;
     async_http::block_on(async {
         let mut response = async_http::send_get(&client, &stream.direct_url, headers)
             .await
@@ -187,28 +202,40 @@ fn download_cache_response(
         {
             return Err("Audio cache received an unsupported HTTP Content-Encoding.".to_owned());
         }
-        let content_range = response
-            .headers()
-            .get("content-range")
-            .map(|value| value.to_str().unwrap_or(""));
-        let range = ResponseRange::from_response(
-            response.status().as_u16(),
-            offset,
-            response.content_length(),
-            content_range,
-        )?;
-        if offset > 0
-            && known_total
-                .zip(range.total)
-                .is_some_and(|(previous, current)| previous != current)
-        {
+        let status = response.status().as_u16();
+        let current_identity = response_identity(&response);
+        if status == 206 && (requested_identity.is_none() || current_identity != requested_identity) {
+            // A 206 without the exact requested strong validator is never
+            // appendable. The next bounded attempt must fetch the full body.
+            *identity = None;
+            return Err("Audio resume response did not match the requested representation.".to_owned());
+        }
+        if status == 416 && requested_identity.is_some() {
+            *identity = None;
+            return Err("Audio resume range was rejected; retrying with a full response.".to_owned());
+        }
+        if status == 200 && response.content_length().is_some_and(|len| len < offset) {
+            *prefix_invalid = true;
+            return Err("Audio response is shorter than its saved prefix.".to_owned());
+        }
+        let content_range = response.headers().get("content-range").map(|value| value.to_str().unwrap_or(""));
+        let range = match ResponseRange::from_response(status, offset, response.content_length(), content_range) {
+            Ok(range) => range,
+            Err(error) => { if status == 206 { *identity = None; } return Err(error); }
+        };
+        if offset > 0 && known_total.zip(range.total).is_some_and(|(previous, current)| previous != current) {
+            *prefix_invalid = true;
             return Err("Audio stream size changed while resuming the cache.".to_owned());
         }
         if let Some(total) = range.total {
             *known_total = Some(total);
             cache_state.set_expected_bytes(Some(total));
         }
+        // A full response's validator only becomes eligible for a subsequent
+        // Range once the old prefix has been completely verified below.
+        *identity = if range.start == offset { current_identity.clone() } else { None };
 
+        verify_music_cache_file(&paths.media)?;
         let mut file = OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -216,6 +243,10 @@ fn download_cache_response(
             .write(true)
             .open(&paths.media)
             .map_err(|error| format!("Could not open audio stream cache: {error}"))?;
+        if file.metadata().map_err(|error| format!("Could not inspect audio cache: {error}"))?.len() < offset {
+            *prefix_invalid = true;
+            return Err("Saved audio cache prefix disappeared.".to_owned());
+        }
         file.set_len(offset)
             .and_then(|()| file.seek(SeekFrom::Start(range.start)))
             .map_err(|error| format!("Could not position audio stream cache: {error}"))?;
@@ -241,8 +272,14 @@ fn download_cache_response(
                 file.read_exact(&mut prefix)
                     .map_err(|error| format!("Could not verify cached audio prefix: {error}"))?;
                 if prefix != chunk[..overlap] {
+                    *prefix_invalid = true;
                     return Err("Audio stream changed while resuming the cached prefix.".to_owned());
                 }
+            }
+            if cursor < offset && next >= offset {
+                // All saved bytes are now verified, not just the last chunk.
+                cache_state.add_range(0, offset);
+                *identity = current_identity.clone();
             }
             file.write_all(&chunk[overlap..])
                 .map_err(|error| format!("Could not write audio stream cache: {error}"))?;
@@ -250,8 +287,11 @@ fn download_cache_response(
             cursor = next;
         }
         check_cancelled()?;
+        if cursor < offset {
+            *prefix_invalid = true;
+            return Err("Audio response ended before its saved prefix could be verified.".to_owned());
+        }
         if cursor == 0
-            || cursor < offset
             || range.end.is_some_and(|end| cursor != end)
             || (range.end.is_none() && known_total.is_some_and(|total| cursor != total))
         {
@@ -259,8 +299,8 @@ fn download_cache_response(
                 "Audio stream ended before completing its declared HTTP byte range.".to_owned(),
             );
         }
-        file.flush()
-            .map_err(|error| format!("Could not flush audio stream cache: {error}"))?;
+        file.sync_all()
+            .map_err(|error| format!("Could not sync audio stream cache: {error}"))?;
         let total = *known_total.get_or_insert(cursor);
         cache_state.set_expected_bytes(Some(total));
         Ok(cursor == total)

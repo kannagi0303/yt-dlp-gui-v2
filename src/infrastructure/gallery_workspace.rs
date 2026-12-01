@@ -1,6 +1,6 @@
 //! Shared private gallery workspace and actual nested output validation.
 use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, sync::atomic::{AtomicBool, Ordering}};
-use super::{download_workspace::{DownloadWorkspace, DELIVERY_CANCELLED}, runtime_paths::{cache_metadata_is_link, plain_cache_directory}};
+use super::{download_workspace::{DownloadWorkspace, DELIVERY_CANCELLED, validate_destination_name}, runtime_paths::{cache_metadata_is_link, plain_cache_directory}};
 
 pub(crate) struct GalleryFilesWorkspace {
     workspace: DownloadWorkspace,
@@ -34,9 +34,7 @@ pub(crate) fn verified_gallery_media(root: &Path, reported: &Path) -> Result<Pat
     let mut current = root.to_path_buf();
     let mut parts = relative.split('/').peekable();
     while let Some(part) = parts.next() {
-        if part == "." || part == ".." || part.ends_with(['.', ' ']) {
-            return Err("Invalid gallery workspace path component.".to_owned());
-        }
+        validate_destination_name(part)?;
         current.push(part);
         let metadata = fs::symlink_metadata(&current).map_err(|e| format!("Could not inspect gallery output: {e}"))?;
         if cache_metadata_is_link(&metadata)
@@ -54,7 +52,7 @@ fn is_unfinished_gallery_file(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let scratch = |part: &str| matches!(part, "part" | "tmp" | "temp" | "aria2" | "ytdl")
         || part.starts_with("part-frag");
-    lower.starts_with(".gallery-xmp-") || lower.rsplit_once('.').is_some_and(|(stem, suffix)| {
+    lower.rsplit_once('.').is_some_and(|(stem, suffix)| {
         scratch(suffix) || stem.rsplit_once('.').is_some_and(|(_, part)| scratch(part))
     })
 }
@@ -72,7 +70,8 @@ pub(crate) fn gallery_files(directory: &Path, cancelled: &AtomicBool) -> Result<
             let path = entry.map_err(|error| format!("Could not inspect gallery file: {error}"))?.path();
             let metadata = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
             let name = path.file_name().and_then(|n| n.to_str()).ok_or("Invalid gallery filename.")?;
-            if cache_metadata_is_link(&metadata) || name.contains(['/', '\\', ':']) || name.ends_with(['.', ' ']) {
+            validate_destination_name(name)?;
+            if cache_metadata_is_link(&metadata) {
                 return Err(format!("Unsafe gallery workspace entry: {}", path.display()));
             }
             let relative = path.strip_prefix(directory).map_err(|e| e.to_string())?;

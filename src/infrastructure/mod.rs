@@ -9,6 +9,7 @@ mod browser_gallery_path;
 mod browser_gallery_timeline;
 mod browser_native_cookies;
 pub(crate) mod browser_native_messaging;
+pub(crate) mod cache_lock;
 mod app_update_files;
 mod component_update;
 mod component_update_workspace;
@@ -35,7 +36,11 @@ pub(crate) mod passive_use_events;
 mod passive_native_maintenance;
 mod portable_cleanup;
 mod prepare_check;
-mod process_guard;
+pub(crate) mod process_guard;
+#[cfg(windows)]
+mod windows_tool_job;
+mod tool_use_access;
+mod tool_update_recovery;
 pub(crate) mod queue_store;
 pub(crate) mod queue_thumbnail_cache;
 pub(crate) mod render_backend;
@@ -93,10 +98,10 @@ pub use prepare_check::{
 pub(crate) use process_guard::terminate_process_tree;
 pub use process_guard::{
     force_cleanup_tracked_processes, install_process_cleanup_panic_hook,
-    run_tracked_command_output, track_child_process,
+    run_tracked_command_output, spawn_tracked_child,
 };
 pub use startup_diagnostics::{
-    enable_startup_diagnostics_if_requested, record_startup_checkpoint, record_startup_error,
+    record_startup_checkpoint, record_startup_error,
     record_startup_event,
 };
 pub use tool_install::{

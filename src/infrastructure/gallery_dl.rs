@@ -383,7 +383,13 @@ impl GalleryDlBackend {
         configure_background_command(&mut command);
         let root = tool_paths.effective_cache_root();
         super::runtime_paths::configure_external_tool_temp(&mut command, &root)?;
-        command.arg("--cache-file").arg(root.join(super::runtime_paths::GALLERY_CACHE_FILE));
+        use super::runtime_paths::{GALLERY_CACHE_FILE, verify_cache_directory_entry, verify_cache_file_entry};
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            verify_cache_file_entry(&root.join(format!("{GALLERY_CACHE_FILE}{suffix}")))?;
+        }
+        verify_cache_directory_entry(&root.join("yt-dlp"))?;
+        verify_cache_directory_entry(&root.join("deno"))?;
+        command.arg("--cache-file").arg(root.join(GALLERY_CACHE_FILE));
         // Both gallery-dl's ytdl extractor and downloader construct their own
         // YoutubeDL instance. TEMP/TMP does not select its signature cache.
         // JSON preserves Windows backslashes and spaces without shell quoting.

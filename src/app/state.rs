@@ -82,7 +82,7 @@ use crate::infrastructure::{
     normalize_cookie_rescue_target_url, normalize_ui_scale_percent,
     resolve_output_dir, resolve_tool_path, run_tracked_command_output,
     run_youtube_login_rescue_cookie_export,
-    send_download_failed_windows_toast, send_download_finished_windows_toast, track_child_process,
+    send_download_failed_windows_toast, send_download_finished_windows_toast, spawn_tracked_child,
     youtube_url_force_single_video, youtube_url_has_video_and_playlist, yt_dlp_configs_dir_display,
 };
 

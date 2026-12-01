@@ -1,64 +1,168 @@
-//! Cache maintenance for terminal, non-replacement download workspaces.
+//! Cache maintenance for inactive, non-replacement download workspaces.
 //! The caller holds the installation cleanup gate and verifies protected paths.
 use super::{Journal, RECORD, read_regular_yaml, workspace_id};
 use super::super::runtime_paths::{cache_metadata_is_link, plain_cache_directory};
-use std::{collections::HashSet, fs, io, path::{Path, PathBuf}};
+use super::super::download_workspace::{artifact_id, flat_record_id};
+use std::{fs, io, path::{Path, PathBuf}};
 
-pub(crate) fn is_download_workspace(path: &Path) -> bool { workspace_id(path).is_some() }
+pub(crate) fn is_download_workspace(path: &Path) -> bool {
+    flat_record_id(path).is_some() || gallery_journal(path).is_some()
+}
 
-/// A cleanup plan is deliberately flat and closed: every remaining payload
-/// must be an explicitly cancelled, unpublished source. Completed journals
-/// can be removed only when no payload remains. Unknown files/dirs, links,
-/// ambiguous publication and replacement records are never disposable here.
-fn plan(path: &Path, allow_cancelled_payload: bool) -> io::Result<Option<Vec<PathBuf>>> {
-    if !is_download_workspace(path) || !plain_cache_directory(path) { return Ok(None); }
-    let record = path.join(RECORD);
-    let Some(journal) = read_regular_yaml::<Journal>(&record) else { return Ok(None); };
-    if journal.workspace.is_some() || journal.recovery_directory.is_some()
-        || !matches!(journal.operation.as_str(), "media_download" | "subtitle_export" | "gallery_zip" | "gallery_files" | "music_chapters") {
-        return Ok(None);
+pub(crate) fn flat_workspace_bytes(root: &Path) -> u64 {
+    fs::read_dir(root).ok().into_iter().flatten().filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            let id = artifact_id(path.file_name()?.to_str()?)?;
+            let record = root.join(format!("{id}{}", super::super::download_workspace::FLAT_RECORD_SUFFIX));
+            let metadata = fs::symlink_metadata(path).ok()?;
+            (metadata.is_file() && !cache_metadata_is_link(&metadata)
+                && fs::symlink_metadata(record).is_ok_and(|m| m.is_file() && !cache_metadata_is_link(&m)))
+                .then_some(metadata.len())
+        }).fold(0, u64::saturating_add)
+}
+
+fn gallery_journal(path: &Path) -> Option<Journal> {
+    workspace_id(path)?;
+    if !plain_cache_directory(path) { return None; }
+    let journal = read_regular_yaml::<Journal>(&path.join(RECORD))?;
+    matches!(journal.operation.as_str(), "gallery_zip" | "gallery_files").then_some(journal)
+}
+
+/// New lifetime-managed private workspaces may contain arbitrary tool scratch
+/// names. The directory, not a guessed extension list, is the disposal unit.
+/// Confirmed but unpublished media and ambiguous or replacement delivery remain
+/// protected. Unreleased intermediate journal formats are not migrated.
+fn disposable_private_tree(path: &Path) -> bool {
+    let Some(journal) = gallery_journal(path) else { return false; };
+    if !journal.managed_lifecycle || journal.workspace.is_some() || journal.recovery_record.is_some()
+        {
+        return false;
+    }
+    let Some(destination) = journal.destination.as_ref() else { return false; };
+    // The task was admitted outside its own cache. Recheck a reachable
+    // destination before deleting. An offline destination is not proof of an
+    // unpublished/committed payload, but a downloading journal never delivered.
+    if !destination.is_absolute() || destination.starts_with(path) { return false; }
+    if matches!(journal.state.as_str(), "downloading" | "discarded") {
+        return journal.source.is_none() && journal.artifacts.is_none() && journal.publication.is_none()
+            && (journal.state == "discarded" || scratch_only(path));
+    }
+    let journal_only = fs::read_dir(path).ok().is_some_and(|mut entries| {
+        entries.next().is_some_and(|entry| entry.is_ok_and(|e| e.file_name() == RECORD))
+            && entries.next().is_none()
+    });
+    if !outside_workspace(path, destination) && !(journal.state == "delivered" && journal_only) { return false; }
+    let cancelled = journal.state == "delivery_cancelled";
+    if !cancelled && journal.state != "delivered" { return false; }
+    if let Some(artifacts) = &journal.artifacts {
+        !artifacts.is_empty() && artifacts.iter().all(|a| {
+            a.state == (if cancelled { "pending" } else { "committed" })
+                && a.staged.is_none() && a.backup.is_none() && a.replacement_publication.is_none()
+                && (!cancelled || (a.publication.is_none() && a.directory_publication.is_none()))
+                && a.destination.as_deref().is_some_and(|target| outside_workspace(path, target)
+                    || (!cancelled && journal_only && target.is_absolute() && !target.starts_with(path)))
+        })
+    } else {
+        matches!(journal.operation.as_str(), "subtitle_export" | "lyrics_cache") && journal.source.is_some() && (!cancelled || journal.publication.is_none())
+    }
+}
+
+// A crash can occur after the tool produced a complete file but before the
+// journal advances. Only automatically discard recognizable unfinished files
+// in an uncommitted workspace, unless a retry explicitly superseded it.
+fn scratch_only(path: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(path) else { return false; };
+    entries.into_iter().all(|entry| {
+        let Ok(entry) = entry else { return false; };
+        let Ok(meta) = fs::symlink_metadata(entry.path()) else { return false; };
+        if cache_metadata_is_link(&meta) { return false; }
+        if meta.is_dir() { return scratch_only(&entry.path()); }
+        if !meta.is_file() { return false; }
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        name == RECORD || unfinished(&name, meta.len())
+    })
+}
+
+fn unfinished(name: &str, bytes: u64) -> bool {
+    bytes == 0 || [".part", ".aria2", ".ytdl", ".tmp"].iter().any(|suffix| name.ends_with(*suffix))
+        || name.rsplit_once('.').and_then(|(stem, _)| stem.rsplit_once('.'))
+            .is_some_and(|(_, suffix)| matches!(suffix, "tmp" | "part" | "cover-pass" | "metadata-pass"))
+        || name.rsplit_once(".part-frag").is_some_and(|(_, id)| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+}
+
+pub(super) fn flat_source(record: &Path, source: &Path) -> bool {
+    let Some(id) = flat_record_id(record) else { return false; };
+    let Some(name) = source.file_name().and_then(|name| name.to_str()) else { return false; };
+    if artifact_id(name) != Some(id) || flat_record_id(source).is_some() { return false; }
+    source.parent() == record.parent()
+        || source.parent().and_then(|path| path.canonicalize().ok())
+            .is_some_and(|parent| record.parent().and_then(|path| path.canonicalize().ok()) == Some(parent))
+}
+
+pub(super) fn flat_members(record: &Path) -> io::Result<Vec<(PathBuf, u64)>> {
+    let root = record.parent().filter(|root| plain_cache_directory(root))
+        .ok_or_else(|| io::Error::other("Unsafe download cache directory."))?;
+    let mut members = Vec::new();
+    for entry in fs::read_dir(root)? {
+        let path = entry?.path();
+        if !flat_source(record, &path) { continue; }
+        let info = fs::symlink_metadata(&path)?;
+        if !info.is_file() || cache_metadata_is_link(&info) {
+            return Err(io::Error::other("Unsafe download attempt entry."));
+        }
+        members.push((path, info.len()));
+    }
+    Ok(members)
+}
+
+fn disposable_flat(record: &Path) -> Option<Vec<(PathBuf, u64)>> {
+    let journal = read_regular_yaml::<Journal>(record)?;
+    if !journal.managed_lifecycle || !journal.belongs_to(record) || journal.workspace.is_some() || journal.recovery_record.is_some()
+        || !matches!(journal.operation.as_str(), "media_download" | "subtitle_export" | "lyrics_cache" | "music_chapters") {
+        return None;
+    }
+    let destination = journal.destination.as_deref().filter(|path| path.is_absolute() && !flat_source(record, path))?;
+    if destination == record { return None; }
+    let members = flat_members(record).ok()?;
+    if matches!(journal.state.as_str(), "downloading" | "discarded") {
+        return (journal.source.is_none() && journal.artifacts.is_none() && journal.publication.is_none()
+            && (journal.state == "discarded" || members.iter().all(|(path, size)| {
+                path.file_name().and_then(|name| name.to_str()).is_some_and(|name| unfinished(&name.to_ascii_lowercase(), *size))
+            }))).then_some(members);
     }
     let cancelled = journal.state == "delivery_cancelled";
-    let completed = journal.state == "delivered";
-    if !cancelled && !completed { return Ok(None); }
-    if cancelled && !journal.destination.as_deref().is_some_and(|target| outside_workspace(path, target)) {
-        return Ok(None);
-    }
-    let mut allowed = HashSet::new();
+    if !cancelled && journal.state != "delivered" { return None; }
+    let mut recorded = Vec::new();
     if let Some(artifacts) = &journal.artifacts {
-        if artifacts.is_empty() || artifacts.iter().any(|a| {
-            a.state != (if cancelled { "pending" } else { "committed" })
-                || a.staged.is_some() || a.backup.is_some() || a.replacement_publication.is_some()
-                || (cancelled && (a.publication.is_some() || a.directory_publication.is_some()))
-        }) { return Ok(None); }
-        if cancelled {
-            for artifact in artifacts {
-                let Some(source) = &artifact.source else { return Ok(None); };
-                if !insert_source(path, source, &mut allowed)
-                    || !artifact.destination.as_deref().is_some_and(|target| outside_workspace(path, target)) { return Ok(None); }
-            }
+        if artifacts.is_empty() { return None; }
+        for artifact in artifacts {
+            if artifact.state != (if cancelled { "pending" } else { "committed" })
+                || artifact.backup.is_some() || artifact.replacement_publication.is_some()
+                || artifact.staged.as_ref().is_some_and(|path| !fs::symlink_metadata(path).is_err_and(|e| e.kind() == io::ErrorKind::NotFound))
+                || cancelled && (artifact.publication.is_some() || artifact.directory_publication.is_some()) { return None; }
+            let source = artifact.source.as_deref().filter(|source| flat_source(record, source))?;
+            let target = artifact.destination.as_deref().filter(|target| target.is_absolute() && *target != record && !flat_source(record, target))?;
+            if !members.is_empty() && !target.parent().is_some_and(plain_cache_directory) { return None; }
+            recorded.push(source);
         }
     } else {
-        // The sole non-group delivery record is a subtitle export.
-        if journal.operation != "subtitle_export" { return Ok(None); }
-        let Some(source) = &journal.source else { return Ok(None); };
-        if cancelled && (journal.publication.is_some()
-            || !insert_source(path, source, &mut allowed)) { return Ok(None); }
+        if !matches!(journal.operation.as_str(), "subtitle_export" | "lyrics_cache")
+            || cancelled && journal.publication.is_some() { return None; }
+        recorded.push(journal.source.as_deref().filter(|source| flat_source(record, source))?);
     }
-    let mut files = Vec::new();
-    for entry in fs::read_dir(path)? {
-        let entry = entry?;
-        let file = entry.path();
-        let metadata = fs::symlink_metadata(&file)?;
-        if !metadata.is_file() || cache_metadata_is_link(&metadata) { return Ok(None); }
-        if file == record { continue; }
-        if !cancelled || !allow_cancelled_payload || !allowed.contains(&entry.file_name()) { return Ok(None); }
-        files.push(file);
+    recorded.extend(journal.chapter_files.iter().map(PathBuf::as_path));
+    members.iter().all(|(file, _)| recorded.contains(&file.as_path())).then_some(members)
+}
+
+pub(super) fn remove_flat_members(record: &Path, members: Vec<(PathBuf, u64)>) -> io::Result<u64> {
+    let mut bytes = fs::symlink_metadata(record)?.len();
+    for (file, size) in members {
+        fs::remove_file(file)?;
+        bytes = bytes.saturating_add(size);
     }
-    // A missing record (including an external race) is not a cleanup plan.
-    if !fs::symlink_metadata(&record).is_ok_and(|m| m.is_file() && !cache_metadata_is_link(&m)) { return Ok(None); }
-    files.push(record); // keep the journal until the last payload is removed
-    Ok(Some(files))
+    fs::remove_file(record)?;
+    Ok(bytes)
 }
 
 // A destination inside the private directory is never disposable. For an
@@ -74,40 +178,23 @@ fn outside_workspace(workspace: &Path, target: &Path) -> bool {
     }
 }
 
-fn insert_source(workspace: &Path, source: &Path, names: &mut HashSet<std::ffi::OsString>) -> bool {
-    let Some(parent) = source.parent() else { return false; };
-    let Some(name) = source.file_name() else { return false; };
-    source.is_absolute() && plain_cache_directory(parent)
-        && parent.canonicalize().ok().as_deref() == Some(workspace)
-        && !name.to_string_lossy().eq_ignore_ascii_case(RECORD)
-        && !name.to_string_lossy().contains(':') && names.insert(name.to_os_string())
-}
-
-pub(crate) fn disposable_workspaces(root: &Path, allow_cancelled_payload: bool) -> io::Result<Vec<PathBuf>> {
+pub(crate) fn disposable_workspaces(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut result = Vec::new();
     for entry in fs::read_dir(root)? {
         let path = entry?.path();
-        if plan(&path, allow_cancelled_payload)?.is_some() { result.push(path); }
+        if flat_record_id(&path).is_some() {
+            if disposable_flat(&path).is_some() { result.push(path); }
+        } else if disposable_private_tree(&path) { result.push(path); }
     }
     Ok(result)
 }
 
-/// Revalidate immediately before deleting. No recursive deletion, no target
-/// media access and no deletion based merely on a name, age or file count.
-pub(crate) fn reclaim_workspace(path: &Path, allow_cancelled_payload: bool) -> io::Result<Option<u64>> {
-    let Some(files) = plan(path, allow_cancelled_payload)? else { return Ok(None); };
-    let mut bytes = 0u64;
-    for file in files {
-        if !plain_cache_directory(path) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Workspace directory changed during cleanup."));
-        }
-        let metadata = fs::symlink_metadata(&file)?;
-        if !metadata.is_file() || cache_metadata_is_link(&metadata) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Workspace changed during cleanup."));
-        }
-        fs::remove_file(file)?;
-        bytes = bytes.saturating_add(metadata.len());
+/// Revalidate immediately before deleting the owned private tree. The
+/// current journal is removed last by the common reclamation routine.
+pub(crate) fn reclaim_workspace(path: &Path) -> io::Result<Option<u64>> {
+    if flat_record_id(path).is_some() {
+        return disposable_flat(path).map(|members| remove_flat_members(path, members)).transpose();
     }
-    fs::remove_dir(path)?;
-    Ok(Some(bytes))
+    if !disposable_private_tree(path) { return Ok(None); }
+    super::super::runtime_paths::reclaim_journaled_tree(path, RECORD).map(Some)
 }

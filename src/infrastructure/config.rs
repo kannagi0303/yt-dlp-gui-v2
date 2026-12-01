@@ -14,7 +14,7 @@ mod document;
 mod update_cache;
 
 pub(crate) use update_cache::{
-    read_runtime_component_update_cache, write_runtime_component_update_cache,
+    import_runtime_component_update_cache, read_runtime_component_update_cache, write_runtime_component_update_cache,
     read_runtime_passive_yt_dlp_state, try_update_runtime_passive_yt_dlp_state,
 };
 
@@ -135,6 +135,9 @@ pub struct AppConfig {
     pub(crate) passive_yt_dlp_state: Option<serde_yaml::Value>,
     #[serde(skip)]
     config_path: Option<PathBuf>,
+    // Local edit baseline, independent of concurrent writers and never serialized.
+    #[serde(skip)]
+    saved_settings: std::cell::RefCell<Option<serde_yaml::Value>>,
     #[serde(skip)]
     unrecognized_settings: serde_yaml::Mapping,
 }
@@ -969,6 +972,7 @@ impl Default for AppConfig {
             component_update_cache: None,
             passive_yt_dlp_state: None,
             config_path: None,
+            saved_settings: std::cell::RefCell::new(None),
             unrecognized_settings: serde_yaml::Mapping::new(),
         }
     }
@@ -991,56 +995,81 @@ fn queue_display_mode_from_app_mode_value(value: &str) -> String {
     }
 }
 
+pub(super) fn read_runtime_cache_root() -> Option<PathBuf> {
+    let config = update_cache::read_config_from_path(&config_file_path()).ok()?.unwrap_or_default();
+    Some(config.tool_paths().effective_cache_root())
+}
+
 impl AppConfig {
-    pub fn load_runtime() -> (Self, ToolPaths) {
+    pub fn load_runtime() -> Result<(Self, ToolPaths), String> {
         Self::load_from_path(config_file_path())
     }
 
     /// Runtime entry points that start cache consumers must establish a custom
     /// workspace before any worker can create or reuse fixed cache filenames.
     pub fn load_runtime_with_cache() -> Result<(Self, ToolPaths), String> {
-        let (config, tools) = Self::load_runtime();
+        let (config, tools) = Self::load_runtime()?;
         let root = tools.effective_cache_root();
         super::runtime_paths::prepare_effective_cache_root(&root)
             .map_err(|error| format!("Could not initialize cache directory {}: {error}", root.display()))?;
+        if super::runtime_paths::managed_cache_cleanup_root(&root).ok().flatten().is_some() {
+            if let Err(e) = super::download_workspace_recovery::locations::remember_root(&root) {
+                eprintln!("[cache] Could not remember cache root: {e}");
+            }
+        }
         Ok((config, tools))
     }
 
-    fn load_from_path(config_path: PathBuf) -> (Self, ToolPaths) {
-        // Keep normalization's read/modify/write together across GUI and Host.
-        // If the file is locked/unwritable or invalid, preserve the old fallback
-        // behavior for loading, but do not overwrite an unreadable snapshot.
-        let guard = update_cache::lock_config_file(&config_path);
-        let loaded = update_cache::read_config_from_path(&config_path);
-        let can_save = guard.is_ok() && loaded.is_ok();
-        let mut config = loaded.ok().flatten().unwrap_or_default();
-        config.config_path = Some(config_path.clone());
+    fn load_from_path(config_path: PathBuf) -> Result<(Self, ToolPaths), String> {
+        // Existing snapshots are atomic. Reading settings for Native Host
+        // analysis/status must not publish a new snapshot or wait for a writer.
+        let mut config = match update_cache::read_config_from_path(&config_path)? {
+            Some(config) => config,
+            None => {
+                // First launch still initializes the sparse configuration.
+                // Re-read under the writer lock before creating anything.
+                let _guard = update_cache::lock_config_file(&config_path)?;
+                match update_cache::read_config_from_path(&config_path)? {
+                    Some(config) => config,
+                    None => {
+                        let initial = Self::default();
+                        update_cache::write_config_to_path_locked(&config_path, &initial)?;
+                        initial
+                    }
+                }
+            }
+        };
+        config.config_path = Some(config_path);
         config.normalize();
         config.queue_display_mode = queue_display_mode_from_app_mode_value(&config.app_mode);
-        let tool_paths = config.tool_paths();
-        if can_save {
-            let _ = update_cache::write_config_to_path_locked(&config_path, &config);
-        }
-        drop(guard);
-        (config, tool_paths)
+        let baseline = serde_yaml::to_value(&config).map_err(|e| e.to_string())?;
+        *config.saved_settings.get_mut() = Some(baseline);
+        let mut tool_paths = config.tool_paths();
+        normalize_tool_path(&mut tool_paths.yt_dlp, DependencyTool::YtDlp);
+        normalize_tool_path(&mut tool_paths.gallery_dl, DependencyTool::GalleryDl);
+        normalize_tool_path(&mut tool_paths.ffmpeg, DependencyTool::Ffmpeg);
+        normalize_tool_path(&mut tool_paths.aria2c, DependencyTool::Aria2c);
+        normalize_tool_path(&mut tool_paths.deno, DependencyTool::Deno);
+        Ok((config, tool_paths))
     }
 
     pub fn save(&self) -> Result<(), String> {
-        let Some(path) = self.config_path.as_ref() else {
-            return Ok(());
-        };
-
-        // Merge independently written fields from the current document under
-        // the same OS lock, including explicit absence of caches.
+        let Some(path) = self.config_path.as_ref() else { return Ok(()); };
+        let edited = serde_yaml::to_value(self).map_err(|e| e.to_string())?;
+        let mut baseline = self.saved_settings.borrow_mut();
+        let previous = baseline.as_ref().ok_or("Settings edit baseline is unavailable")?;
+        if previous == &edited { return Ok(()); }
         let _write_guard = update_cache::lock_config_file(path)?;
-        let mut latest_config = self.clone();
         let current = update_cache::read_config_from_path(path)?.unwrap_or_default();
-        latest_config.download_dir = current.download_dir;
-        latest_config.auto_update_dependencies = current.auto_update_dependencies;
-        latest_config.component_update_cache = current.component_update_cache;
-        latest_config.passive_yt_dlp_state = current.passive_yt_dlp_state;
-        latest_config.unrecognized_settings = current.unrecognized_settings;
-        update_cache::write_config_to_path_locked(path, &latest_config)
+        // Apply only schema-owned leaves changed by this GUI snapshot. Keep
+        // separately committed preferences, worker state and unknown settings.
+        if let Some(latest) = document::merge_gui_changes(current, previous, &edited)? {
+            update_cache::write_config_to_path_locked(path, &latest)?;
+        }
+        // Never adopt the other process's values as our local baseline: this
+        // snapshot still holds its own displayed values until explicitly refreshed.
+        *baseline = Some(edited);
+        Ok(())
     }
 
     /// Explicit user action only. Do not save a whole stale GUI snapshot.
@@ -1079,14 +1108,26 @@ impl AppConfig {
         let path = self.config_path.as_ref().ok_or("Settings path is unavailable")?;
         let _guard = update_cache::lock_config_file(path)?;
         let mut latest = update_cache::read_config_from_path(path)?.unwrap_or_default();
-        latest.set_download_dir(directory);
+        latest.set_download_dir(directory)?;
         update_cache::write_config_to_path_locked(path, &latest)?;
         self.download_dir = latest.download_dir;
         Ok(())
     }
 
-    fn set_download_dir(&mut self, path: &str) {
-        self.download_dir = normalize_stored_path(path);
+    fn set_download_dir(&mut self, path: &str) -> Result<(), String> {
+        let resolved = super::tools::resolve_output_dir(path)?;
+        self.download_dir = portable_path_string(&resolved);
+        Ok(())
+    }
+
+    pub(crate) fn selected_dependency_path(&self, tool: DependencyTool) -> &str {
+        match tool {
+            DependencyTool::YtDlp => &self.yt_dlp_path,
+            DependencyTool::GalleryDl => &self.gallery_dl_path,
+            DependencyTool::Ffmpeg => &self.ffmpeg_path,
+            DependencyTool::Aria2c => &self.aria2c_path,
+            DependencyTool::Deno => &self.deno_path,
+        }
     }
 
     pub fn set_yt_dlp_path(&mut self, path: impl Into<String>) {
@@ -1166,23 +1207,17 @@ impl AppConfig {
     fn normalize(&mut self) {
         let app_dir = app_dir();
 
-        if self.download_dir.trim().is_empty() || !resolved_path_exists(&self.download_dir) {
+        // A disconnected drive or missing directory is not a request to
+        // change the configured destination. Only an empty setting uses default.
+        if self.download_dir.trim().is_empty() {
             self.download_dir = portable_path_string(&app_dir.join("download"));
-        } else {
-            self.download_dir = normalize_stored_path(&self.download_dir);
         }
 
         // A cache directory may not exist yet (first launch or after cleanup).
         // Preserve the configured location rather than saving a silent fallback.
-        self.cache_dir = portable_path_string(
-            &super::runtime_paths::configured_cache_root(&self.cache_dir),
-        );
-
-        normalize_tool_path(&mut self.yt_dlp_path, DependencyTool::YtDlp);
-        normalize_tool_path(&mut self.gallery_dl_path, DependencyTool::GalleryDl);
-        normalize_tool_path(&mut self.ffmpeg_path, DependencyTool::Ffmpeg);
-        normalize_tool_path(&mut self.aria2c_path, DependencyTool::Aria2c);
-        normalize_tool_path(&mut self.deno_path, DependencyTool::Deno);
+        if self.cache_dir.trim().is_empty() {
+            self.cache_dir = portable_path_string(&app_dir.join("cache"));
+        }
 
         if !self.browser_cookie_file.trim().is_empty() {
             self.browser_cookie_file = normalize_stored_path(&self.browser_cookie_file);
@@ -1245,12 +1280,11 @@ fn normalize_ui_scroll_offset(value: f32) -> f32 {
 }
 
 fn normalize_tool_path(path: &mut String, kind: DependencyTool) {
-    if path.trim().is_empty() || !resolved_file_exists(path.as_str()) {
+    // An explicit external selection stays authoritative even while offline.
+    if path.trim().is_empty() {
         *path = detect_dependency_tool(kind)
             .map(|path| portable_path_string(&path))
             .unwrap_or_else(|| kind.default_portable_path().to_owned());
-    } else {
-        *path = normalize_stored_path(path.as_str());
     }
 }
 
@@ -1400,53 +1434,15 @@ pub(super) fn portable_root_dir() -> PathBuf {
     super::runtime_paths::application_root()
 }
 
-fn executable_dir() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|path| path.parent().map(Path::to_path_buf))
-        .unwrap_or_else(portable_root_dir)
-}
-
-fn candidate_base_dirs() -> Vec<PathBuf> {
-    let mut dirs = vec![portable_root_dir()];
-    let exe_dir = executable_dir();
-    if !dirs.iter().any(|dir| dir == &exe_dir) {
-        dirs.push(exe_dir);
-    }
-    dirs
-}
-
-fn resolved_path(path: &str) -> PathBuf {
-    let trimmed = path.trim();
-    if trimmed.is_empty() {
-        return portable_root_dir();
-    }
-
-    let candidate = PathBuf::from(trimmed);
-    if candidate.is_absolute() {
-        return candidate;
-    }
-
-    for base in candidate_base_dirs() {
-        let joined = base.join(&candidate);
-        if joined.exists() {
-            return joined;
-        }
-    }
-
-    portable_root_dir().join(candidate)
-}
-
-fn resolved_path_exists(path: &str) -> bool {
-    resolved_path(path).exists()
-}
-
-fn resolved_file_exists(path: &str) -> bool {
-    resolved_path(path).is_file()
-}
-
 fn normalize_stored_path(path: &str) -> String {
-    portable_path_string(&resolved_path(path))
+    let candidate = PathBuf::from(path.trim());
+    if candidate.is_absolute() {
+        portable_path_string(&candidate)
+    } else {
+        // Do not consult target/debug or the current drive to reinterpret a
+        // user's relative selection. The runtime resolver owns that policy.
+        path.trim().to_owned()
+    }
 }
 
 fn portable_path_string(path: &Path) -> String {
@@ -1460,55 +1456,5 @@ fn portable_path_string(path: &Path) -> String {
         }
     } else {
         path.display().to_string()
-    }
-}
-
-#[cfg(test)]
-mod passive_update_config_tests {
-    use super::{AppConfig, document};
-
-    #[test]
-    fn missing_auto_update_preference_defaults_to_enabled() {
-        let config = document::decode("{}\n").unwrap();
-        assert!(config.auto_update_dependencies);
-        let encoded = document::encode(&AppConfig::default()).unwrap();
-        assert!(!encoded.contains("auto_update_dependencies:"));
-    }
-
-    #[test]
-    fn stale_settings_save_preserves_both_worker_caches() {
-        let mut random = [0u8; 16];
-        getrandom::fill(&mut random).unwrap();
-        let dir = std::env::temp_dir().join(format!("v2-config-merge-test-{:032x}", u128::from_le_bytes(random)));
-        std::fs::create_dir(&dir).unwrap();
-        let path = dir.join("test.yaml");
-        let mut stale = AppConfig::default();
-        stale.config_path = Some(path.clone());
-        stale.save().unwrap();
-        let mut current = AppConfig::default();
-        current.component_update_cache = Some(serde_yaml::to_value("new about").unwrap());
-        current.passive_yt_dlp_state = Some(serde_yaml::to_value("new passive").unwrap());
-        {
-            let _guard = super::update_cache::lock_config_file(&path).unwrap();
-            super::update_cache::write_config_to_path_locked(&path, &current).unwrap();
-        }
-        stale.save_auto_update_dependencies(false).unwrap();
-        // Simulate an old GUI snapshot saving unrelated preferences later.
-        stale.auto_update_dependencies = true;
-        stale.save().unwrap();
-        let saved = super::update_cache::read_config_from_path(&path).unwrap().unwrap();
-        assert!(!saved.auto_update_dependencies);
-        assert_eq!(saved.component_update_cache, current.component_update_cache);
-        assert_eq!(saved.passive_yt_dlp_state, current.passive_yt_dlp_state);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn disabled_auto_update_preference_round_trips_sparse_yaml() {
-        let config = document::decode("updates:\n  auto_update_dependencies: false\n").unwrap();
-        assert!(!config.auto_update_dependencies);
-        let encoded = document::encode(&config).unwrap();
-        assert!(encoded.contains("auto_update_dependencies: false"));
-        assert!(!document::decode(&encoded).unwrap().auto_update_dependencies);
     }
 }

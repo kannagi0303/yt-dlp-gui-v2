@@ -1,3 +1,4 @@
+use crate::infrastructure::cache_lock::CacheLock;
 use super::*;
 use crate::infrastructure::runtime_paths::managed_cache_cleanup_root;
 
@@ -146,7 +147,7 @@ impl AppState {
 
     /// Do not signal cancellation and immediately delete files: cancellation is
     /// asynchronous. Refuse while known workflows or another registered app run.
-    fn manual_cache_root(&self, all: bool) -> std::io::Result<Option<(PathBuf, std::fs::File, Vec<PathBuf>)>> {
+    fn manual_cache_root(&self, all: bool) -> std::io::Result<Option<(PathBuf, CacheLock, Vec<PathBuf>)>> {
         use std::io::{Error, ErrorKind};
         if self.has_active_work()
             || self.gallery_route_pending
@@ -168,7 +169,7 @@ impl AppState {
         };
         let targets: Vec<PathBuf> = if all {
             let mut paths: Vec<_> = manual_cache_targets(&root).collect();
-            paths.extend(crate::infrastructure::download_workspace_recovery::cleanup::disposable_workspaces(&root, true)?);
+            paths.extend(crate::infrastructure::download_workspace_recovery::cleanup::disposable_workspaces(&root)?);
             paths
         } else {
             vec![root.join("audio")]

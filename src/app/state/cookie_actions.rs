@@ -375,13 +375,16 @@ impl AppState {
                     return;
                 }
             };
-        let mut index = read_cookie_site_index_or_default(&cookie_dir);
+        let mut index = match crate::infrastructure::cookie_site_index::read_cookie_site_index(&cookie_dir) {
+            Ok(index) => index.unwrap_or_default(),
+            Err(error) => { self.last_action = error; return; }
+        };
         let Some(position) = index.sites.iter().position(|entry| entry.id == id) else {
             self.last_action = "Cookie file entry was not found.".to_owned();
             return;
         };
         let entry = index.sites.remove(position);
-        if let Some(path) = cookie_file_path_owned_by_cookie_dir(&cookie_dir, &entry.cookie_file) {
+        if let Some(path) = cookie_file_path_owned_by_cookie_dir(&cookie_dir, &entry.id, &entry.cookie_file) {
             if path.is_file() {
                 if let Err(error) = fs::remove_file(&path) {
                     self.last_action =
@@ -469,23 +472,16 @@ fn saved_cookie_file_from_index_entry(entry: CookieSiteIndexEntry) -> SavedCooki
     }
 }
 
-fn cookie_file_path_owned_by_cookie_dir(cookie_dir: &Path, cookie_file: &str) -> Option<PathBuf> {
-    let cookie_file = cookie_file.trim();
-    if cookie_file.is_empty() {
-        return None;
-    }
-
-    let candidate = PathBuf::from(cookie_file);
-    let path = if candidate.is_absolute() {
-        candidate
-    } else {
-        cookie_dir.join(candidate)
-    };
-    let normalized_cookie_dir = normalized_path_for_safety(cookie_dir);
-    let normalized_path = normalized_path_for_safety(&path);
-    normalized_path
-        .starts_with(&normalized_cookie_dir)
-        .then_some(path)
+fn cookie_file_path_owned_by_cookie_dir(cookie_dir: &Path, id: &str, cookie_file: &str) -> Option<PathBuf> {
+    use crate::infrastructure::runtime_paths::{cache_metadata_is_link, plain_cache_directory};
+    let expected = format!("{id}.cookies.txt");
+    if id.is_empty() || expected.contains(['/', '\\', ':']) || !plain_cache_directory(cookie_dir) { return None; }
+    let candidate = PathBuf::from(cookie_file.trim());
+    let path = if candidate.is_absolute() { candidate } else { cookie_dir.join(candidate) };
+    if path.file_name().and_then(|name| name.to_str()) != Some(expected.as_str())
+        || path.parent()?.canonicalize().ok()? != cookie_dir.canonicalize().ok()? { return None; }
+    let metadata = fs::symlink_metadata(&path).ok()?;
+    (metadata.is_file() && !cache_metadata_is_link(&metadata)).then_some(path)
 }
 
 fn cookie_rescue_cookie_dir_path() -> PathBuf {

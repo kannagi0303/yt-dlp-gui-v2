@@ -31,9 +31,7 @@ pub(crate) fn gallery_browser_relative_path(
         let segment = segment
             .to_str()
             .ok_or_else(|| "gallery-dl browser path is not valid Unicode.".to_owned())?;
-        if segment.is_empty() || segment.contains(['/', '\\', ':']) {
-            return Err("gallery-dl browser path contains an invalid component.".to_owned());
-        }
+        super::download_workspace::validate_destination_name(segment)?;
         segments.push(segment);
     }
     if segments.is_empty() {

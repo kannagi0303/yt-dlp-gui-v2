@@ -516,31 +516,7 @@ pub(super) struct CachedLrcTrack {
     pub(super) missing_checked_at: Option<Instant>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
-pub(super) struct AudioCacheManifestSnapshot {
-    pub(super) source_url: String,
-    pub(super) title: String,
-    pub(super) album_title: String,
-    pub(super) duration_seconds: Option<f64>,
-    pub(super) ext: String,
-    pub(super) format_id: String,
-    pub(super) acodec: String,
-    #[serde(default)]
-    pub(super) audio_only: bool,
-    pub(super) thumbnail_url: String,
-    pub(super) expected_bytes: Option<u64>,
-    pub(super) downloaded_bytes: Option<u64>,
-    pub(super) ranges: Vec<AudioCacheRangeSnapshot>,
-    pub(super) complete: bool,
-    pub(super) updated_unix_seconds: u64,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-pub(super) struct AudioCacheRangeSnapshot {
-    pub(super) start: u64,
-    pub(super) end: u64,
-}
+pub(super) use crate::app::music_cache_io::MusicCacheManifest as AudioCacheManifestSnapshot;
 
 #[derive(Clone, Debug)]
 pub(super) struct LrcLine {
@@ -580,6 +556,8 @@ pub(super) struct MusicDownloadJob {
     pub(super) output_dir: PathBuf,
     pub(super) choice: MusicDownloadChoice,
     pub(super) source_acodec: String,
+    pub(super) source_format_id: String,
+    pub(super) source_ext: String,
     pub(super) cache_media_path: Option<PathBuf>,
     pub(super) cover_path: Option<PathBuf>,
     pub(super) cover_cache_dir: Option<PathBuf>,

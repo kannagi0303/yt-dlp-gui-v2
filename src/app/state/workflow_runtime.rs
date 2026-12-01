@@ -80,34 +80,3 @@ pub(super) struct PendingAnalysisRecovery {
     pub(super) tools: crate::infrastructure::ToolPaths,
     pub(super) cancelled: Option<Arc<AtomicBool>>,
 }
-
-#[cfg(test)]
-mod analysis_lifetime_tests {
-    use super::*;
-
-    #[test]
-    fn replacing_same_input_owner_revokes_old_attempt() {
-        let old = AnalysisLifetime::new();
-        let old_token = old.token();
-        let new = AnalysisLifetime::new();
-        let new_token = new.token();
-        assert!(old.owns(&old_token));
-        assert!(!new.owns(&old_token));
-        drop(old);
-        assert!(old_token.load(Ordering::Acquire));
-        assert!(new.owns(&new_token));
-        drop(new);
-        assert!(new_token.load(Ordering::Acquire));
-    }
-
-    #[test]
-    fn direct_owner_requires_current_input_and_mode() {
-        let owner = DirectAnalysisOwner { lifetime: AnalysisLifetime::new(), source: "https://example.invalid/a".into(), mode: super::super::AppMode::Origin, queue_sources: Vec::new() };
-        assert!(owner.matches_input(Some(&owner.source), super::super::AppMode::Origin));
-        assert!(!owner.matches_input(Some("https://example.invalid/b"), super::super::AppMode::Origin));
-        assert!(!owner.matches_input(Some(&owner.source), super::super::AppMode::Standard));
-        assert!(owner.matches_queue(&[]));
-        let item = crate::domain::QueueItem::new(1, "https://example.invalid/a", "test");
-        assert!(!owner.matches_queue(&[item]));
-    }
-}

@@ -14,17 +14,19 @@ impl AppState {
         &self,
         item: &QueueItem,
     ) -> Option<CompleteMusicCacheHit> {
-        let source_key = canonical_queue_source_key(&item.source_url);
+        use crate::app::music_cache_io::{existing_music_audio_root, existing_music_cache_directory, read_music_cache_manifest, regular_music_cache_length};
+        let youtube_id = music_cache_youtube_id(&item.source_url);
         let mut best: Option<(u64, CompleteMusicCacheHit)> = None;
         let root = self.music_stream_cache_root();
+        if !existing_music_audio_root(&root) { return None; }
         let entries = fs::read_dir(&root).ok()?;
         for entry in entries.filter_map(Result::ok) {
             let dir = entry.path();
-            if !crate::infrastructure::runtime_paths::plain_cache_directory(&dir) {
+            if !existing_music_cache_directory(&root, &dir) {
                 continue;
             }
             let manifest_path = dir.join("manifest.yaml");
-            let Some(manifest) = read_yaml_file::<AudioCacheManifestSnapshot>(&manifest_path)
+            let Some(manifest) = read_music_cache_manifest(&manifest_path)
             else {
                 continue;
             };
@@ -42,7 +44,10 @@ impl AppState {
             if manifest_source.is_empty() {
                 continue;
             };
-            if canonical_queue_source_key(&manifest_source) != source_key {
+            // Non-YouTube URLs may contain case-sensitive paths or tokens.
+            // Retain the existing YouTube ID alias only for recognized videos.
+            if manifest_source != item.source_url.trim()
+                && !(youtube_id.is_some() && music_cache_youtube_id(&manifest_source) == youtube_id) {
                 continue;
             }
             let ext = manifest.ext.trim().to_owned();
@@ -50,22 +55,16 @@ impl AppState {
                 continue;
             }
             let media_path = dir.join(format!("audio.{}", sanitize_music_cache_ext(&ext)));
-            let media_len = fs::metadata(&media_path)
-                .map(|meta| meta.len())
-                .unwrap_or(0);
-            if media_len == 0 {
-                continue;
-            }
-            let expected_bytes = manifest.expected_bytes;
-            if expected_bytes.is_some_and(|expected| expected > media_len) {
-                continue;
-            }
+            let Some(media_len) = regular_music_cache_length(&media_path) else { continue; };
+            if !manifest.is_complete_for_length(media_len) { continue; }
+            let expected_bytes = Some(media_len);
             let cache_key = dir
                 .file_name()
                 .and_then(|value| value.to_str())
                 .unwrap_or_default()
                 .to_owned();
-            if cache_key.trim().is_empty() {
+            if !cache_key.strip_prefix("music_").is_some_and(|key| key.len() == 16
+                && key.bytes().all(|byte| byte.is_ascii_hexdigit())) {
                 continue;
             }
             let updated = manifest.updated_unix_seconds;
@@ -207,4 +206,22 @@ impl AppState {
             restore_music_compact_item_from_cache_hit(item, &hit);
         }
     }
+}
+
+// Cache identity is stricter than queue deduplication. The host and ID must
+// actually identify a YouTube video, not occur in an unrelated URL's text.
+fn music_cache_youtube_id(source: &str) -> Option<String> {
+    let url = reqwest::Url::parse(source.trim()).ok()?;
+    if !matches!(url.scheme(), "http" | "https") { return None; }
+    let id = match url.host_str()? {
+        "youtu.be" => url.path().strip_prefix('/')?.to_owned(),
+        "youtube.com" | "www.youtube.com" | "m.youtube.com" if url.path() == "/watch" => {
+            let mut ids = url.query_pairs().filter(|(key, _)| key == "v");
+            let (_, value) = ids.next()?;
+            if ids.next().is_some() { return None; }
+            value.into_owned()
+        }
+        _ => return None,
+    };
+    (id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then_some(id)
 }

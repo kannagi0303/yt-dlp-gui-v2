@@ -146,7 +146,8 @@ function retireTabAnalyses(tabId, keepPageUrl = null) {
   }
   // A dual-backend analysis shares one host: cancel/disconnect that port once.
   for (const port of ports) {
-    try { port.postMessage({ action: 'cancelAnalysis' }); port.disconnect(); } catch {}
+    try { port.postMessage({ action: 'cancelAnalysis' }); } catch {}
+    try { port.disconnect(); } catch {}
   }
 }
 
@@ -266,6 +267,7 @@ async function prepareBrowserCookies(request) {
 }
 let nativePort = null;
 let activeTask = { state: 'idle' };
+let taskWrite = Promise.resolve();
 let downloadQueue = [];
 let completedOutputPaths = [];
 const activeAnalyses = new Map();
@@ -470,40 +472,13 @@ async function startAnalysis(request) {
   response.data.request.traceId = prepared.traceId;
   retiredAnalyses.delete(key);
   activeAnalyses.set(key, response);
-  await publishAnalysis(key, response);
-  requireCurrentPage();
-  await setActionState(request.sourceTabId, 'analyzing');
-  requireCurrentPage();
-  const port = chrome.runtime.connectNative(HOST);
-  analysisPorts.set(key, port);
-  let pendingNativeEvents = Promise.resolve();
-  port.onMessage.addListener(nativeResponse => {
-    pendingNativeEvents = pendingNativeEvents.then(async () => {
-      if (activeAnalyses.get(key) !== response) return;
-      const data = nativeResponse?.data;
-      if (['phase', 'started', 'backendResult', 'result', 'complete', 'error'].includes(data?.event) || !nativeResponse?.ok) {
-        recordDiagnostic('analysis.frame', { traceId: prepared.traceId, backend: data?.backend, phase: data?.phase, status: nativeResponse?.ok ? data?.event : 'failed', itemCount: data?.itemCount });
-      }
-      const complete = acceptNativeAnalysisFrame(response.data, nativeResponse);
-      response.data.request.updatedAt = Math.max(Date.now(), response.data.request.updatedAt + 1);
-      if (complete) {
-        recordDiagnostic('analysis.finish', { traceId: prepared.traceId, elapsedMs: Date.now() - startedAt, status: analysisState(response.data), itemCount: analysisItemCount(response.data) });
-        response.data.request.cachedAt = Date.now();
-        activeAnalyses.delete(key);
-        analysisPorts.delete(key);
-      }
-      await publishAnalysis(key, response);
-      await setActionState(request.sourceTabId, analysisState(response.data),
-        analysisItemCount(response.data));
-      if (complete && !nativeResponse?.ok) port.disconnect();
-    }).catch(error => console.error('[analysis-frame]', error));
-    return pendingNativeEvents;
-  });
-  port.onDisconnect.addListener(async () => {
-    await pendingNativeEvents;
+  const requireOwnership = () => {
+    requireCurrentPage();
+    if (activeAnalyses.get(key) !== response) throw new Error(t('analysisStoppedStatus'));
+  };
+  let port;
+  const interrupt = async failure => {
     if (activeAnalyses.get(key) !== response) return;
-    const failure = nativeConnectionFailure(chrome.runtime.lastError?.message, 'analysisDisconnected');
-    recordDiagnostic('analysis.disconnect', { traceId: prepared.traceId, elapsedMs: Math.max(0, Date.now() - startedAt) });
     response.data.request.status = 'interrupted';
     response.data.request.updatedAt = Math.max(Date.now(), response.data.request.updatedAt + 1);
     response.data.request.message = failure.message;
@@ -516,19 +491,69 @@ async function startAnalysis(request) {
     }
     activeAnalyses.delete(key);
     analysisPorts.delete(key);
+    if (port) { try { port.disconnect(); } catch {} }
     await publishAnalysis(key, response);
-    await setActionState(request.sourceTabId, analysisState(response.data),
-      analysisItemCount(response.data));
-  });
-  port.postMessage(prepared);
-  return { ok: true, message: t('analysisStarted'), data: structuredClone(response) };
+    if (!activeAnalyses.has(key) && tabDocumentResets.isCurrent(request.sourceTabId, pageRevision)) {
+      await setActionState(request.sourceTabId, analysisState(response.data), analysisItemCount(response.data));
+    }
+  };
+  try {
+    await publishAnalysis(key, response);
+    requireOwnership();
+    await setActionState(request.sourceTabId, 'analyzing');
+    requireOwnership();
+    port = chrome.runtime.connectNative(HOST);
+    analysisPorts.set(key, port);
+    let pendingNativeEvents = Promise.resolve();
+    port.onMessage.addListener(nativeResponse => {
+      pendingNativeEvents = pendingNativeEvents.then(async () => {
+        if (activeAnalyses.get(key) !== response) return;
+        const data = nativeResponse?.data;
+        if (['phase', 'started', 'backendResult', 'result', 'complete', 'error'].includes(data?.event) || !nativeResponse?.ok) {
+          recordDiagnostic('analysis.frame', { traceId: prepared.traceId, backend: data?.backend, phase: data?.phase, status: nativeResponse?.ok ? data?.event : 'failed', itemCount: data?.itemCount });
+        }
+        const complete = acceptNativeAnalysisFrame(response.data, nativeResponse);
+        response.data.request.updatedAt = Math.max(Date.now(), response.data.request.updatedAt + 1);
+        if (complete) {
+          recordDiagnostic('analysis.finish', { traceId: prepared.traceId, elapsedMs: Date.now() - startedAt, status: analysisState(response.data), itemCount: analysisItemCount(response.data) });
+          response.data.request.cachedAt = Date.now();
+          activeAnalyses.delete(key);
+          analysisPorts.delete(key);
+        }
+        await publishAnalysis(key, response);
+        if (tabDocumentResets.isCurrent(request.sourceTabId, pageRevision) &&
+            (activeAnalyses.get(key) === response || (complete && !activeAnalyses.has(key)))) {
+          await setActionState(request.sourceTabId, analysisState(response.data), analysisItemCount(response.data));
+        }
+        if (complete && !nativeResponse?.ok) port.disconnect();
+      }).catch(async error => {
+        console.error('[analysis-frame]', error);
+        await interrupt(nativeConnectionFailure(error.message, 'analysisDisconnected')).catch(reportActionStateError);
+      });
+      return pendingNativeEvents;
+    });
+    port.onDisconnect.addListener(async () => {
+      // runtime.lastError is only valid during the synchronous callback.
+      const error = chrome.runtime.lastError?.message;
+      await pendingNativeEvents;
+      if (activeAnalyses.get(key) !== response) return;
+      const failure = nativeConnectionFailure(error, 'analysisDisconnected');
+      recordDiagnostic('analysis.disconnect', { traceId: prepared.traceId, elapsedMs: Math.max(0, Date.now() - startedAt) });
+      await interrupt(failure).catch(reportActionStateError);
+    });
+    port.postMessage(prepared);
+    return { ok: true, message: t('analysisStarted'), data: structuredClone(response) };
+  } catch (error) {
+    await interrupt(nativeConnectionFailure(error.message, 'analysisStartFailed')).catch(reportActionStateError);
+    throw error;
+  }
 }
 
 async function cancelAnalysis(request) {
   const key = analysisStorageKey(request);
   const port = analysisPorts.get(key);
   const current = activeAnalyses.get(key);
-  if (!port || !current) return { ok: false, message: t('analysisNotRunning') };
+  if (!current) return { ok: false, message: t('analysisNotRunning') };
   current.data.request.status = 'stopped';
   current.data.request.updatedAt = Math.max(Date.now(), current.data.request.updatedAt + 1);
   for (const name of ['yt-dlp', 'gallery-dl']) {
@@ -538,27 +563,42 @@ async function cancelAnalysis(request) {
   }
   activeAnalyses.delete(key);
   analysisPorts.delete(key);
+  // Do not delay cancellation behind storage/badge I/O, or abandon it if
+  // those operations fail. A closed pipe is also a Host cancellation signal.
+  if (port) {
+    try { port.postMessage({ action: 'cancelAnalysis' }); }
+    catch { try { port.disconnect(); } catch {} }
+  }
   await publishAnalysis(key, current);
-  await setActionState(request.sourceTabId, analysisState(current.data),
+  if (!activeAnalyses.has(key)) await setActionState(request.sourceTabId, analysisState(current.data),
     analysisItemCount(current.data));
-  port.postMessage({ action: 'cancelAnalysis' });
   return { ok: true, message: t('analysisStoppedStatus'), data: structuredClone(current) };
 }
 
 async function publishTask(next) {
   if (next.state && next.state !== activeTask.state) recordDiagnostic('download.state', { traceId: activeTask.traceId, status: next.state });
-  activeTask = { ...activeTask, ...next };
-  await chrome.storage.session.set({ activeTask });
-  chrome.runtime.sendMessage({ type: TASK_EVENT, task: activeTask }).catch(() => {});
+  const snapshot = activeTask = { ...activeTask, ...next };
+  const pending = taskWrite.catch(() => {}).then(() => chrome.storage.session.set({ activeTask: snapshot }));
+  taskWrite = pending;
+  await pending;
+  if (activeTask === snapshot) {
+    chrome.runtime.sendMessage({ type: TASK_EVENT, task: snapshot }).catch(() => {});
+  }
 }
 
 async function failTask(failure) {
   const detail = typeof failure === 'string' ? { message: failure } : failure;
-  await publishTask({ state: 'failed', ...detail, finishedAt: Date.now() });
-  await setActionState(activeTask.sourceTabId, 'failed');
+  const { id, sourceTabId } = activeTask;
+  const port = nativePort;
+  const outputPaths = [...completedOutputPaths];
   nativePort = null;
   downloadQueue = [];
   completedOutputPaths = [];
+  if (port) { try { port.disconnect(); } catch {} }
+  await publishTask({ state: 'failed', ...detail, ...(outputPaths.length ? {
+    outputPaths, outputPath: outputPaths.at(-1),
+  } : {}), finishedAt: Date.now() });
+  if (activeTask.id === id) await setActionState(sourceTabId, 'failed');
 }
 
 async function finishStoppedTask(taskId) {
@@ -574,7 +614,7 @@ async function finishStoppedTask(taskId) {
     message: t('downloadStopped'),
     finishedAt: Date.now(),
   });
-  await setActionState(activeTask.sourceTabId, 'analyzed', activeTask.itemCount);
+  if (activeTask.id === taskId) await setActionState(activeTask.sourceTabId, 'analyzed', activeTask.itemCount);
 }
 
 async function cancelDownload() {
@@ -584,21 +624,20 @@ async function cancelDownload() {
   if (activeTask.state === 'running') {
     const taskId = activeTask.id;
     downloadQueue = [];
-    await publishTask({ state: 'stopping', message: t('downloadStopping') });
-    if (activeTask.id !== taskId || activeTask.state !== 'stopping') {
-      return { ok: true, message: activeTask.message, data: { task: activeTask } };
-    }
+    const saving = publishTask({ state: 'stopping', message: t('downloadStopping') }).catch(reportActionStateError);
+    // Update memory synchronously, send cancellation immediately; do not
+    // wait for Chrome storage before asking the Host to stop.
     if (nativePort) {
       const port = nativePort;
       try {
         port.postMessage({ action: 'cancelDownload' });
       } catch {
-        try { port.disconnect(); } catch {}
         await failTask(t('nativeDownloadFailed'));
       }
     } else {
-      await finishStoppedTask(activeTask.id);
+      await finishStoppedTask(taskId);
     }
+    await saving;
   }
   return { ok: true, message: t('downloadStopping'), data: { task: activeTask } };
 }
@@ -633,9 +672,9 @@ async function runNextDownload(taskId) {
   let nativeEvents = Promise.resolve();
   const enqueueNativeEvent = handler => {
     nativeEvents = nativeEvents.then(handler).catch(async error => {
-      if (activeTask.id === taskId && nativePort === port) {
-        await failTask(String(error?.message || error || t('nativeDownloadFailed')));
-        try { port.disconnect(); } catch {}
+      if (activeTask.id === taskId && (nativePort === port || nativePort === null)
+          && ['running', 'stopping'].includes(activeTask.state)) {
+        await failTask(String(error?.message || error || t('nativeDownloadFailed'))).catch(reportActionStateError);
       }
     });
   };
@@ -645,12 +684,12 @@ async function runNextDownload(taskId) {
       // Cancellation is not proof of a stopped job: partial delivery can
       // fail after some files have committed. Preserve the actual error.
       await failTask(response?.message || t('nativeDownloadFailed'));
-      port.disconnect();
       return;
     }
     const data = response.data || {};
     const host = hostProtocolFrom(data);
     if (host.advertised) await publishTask({ host });
+    if (activeTask.id !== taskId || nativePort !== port) return;
     if (data.event === 'stopped') {
       await finishStoppedTask(taskId);
       return;
@@ -699,21 +738,27 @@ async function runNextDownload(taskId) {
           outputPaths: [...completedOutputPaths],
           completedSourceItemKeys,
         });
-        await runNextDownload(taskId);
+        try { await runNextDownload(taskId); }
+        catch (error) {
+          if (activeTask.id === taskId && ['running', 'stopping'].includes(activeTask.state)) {
+            await failTask(nativeConnectionFailure(error.message, 'nativeConnectFailed'));
+          }
+        }
       } else {
+        const outputPaths = [...completedOutputPaths];
+        completedOutputPaths = [];
         await publishTask({
           state: 'completed',
           completedItems,
           percent: 100,
-          outputPath: completedOutputPaths.at(-1) || '',
-          outputPaths: [...completedOutputPaths],
+          outputPath: outputPaths.at(-1) || '',
+          outputPaths,
           completedSourceItemKeys,
           itemPercent: 100,
           message: t('downloadCompleted'),
           finishedAt: Date.now(),
         });
-        await setActionState(activeTask.sourceTabId, 'completed', completedItems);
-        completedOutputPaths = [];
+        if (activeTask.id === taskId) await setActionState(activeTask.sourceTabId, 'completed', completedItems);
       }
     }
   }));
@@ -740,6 +785,11 @@ async function startDownloadBatch(requests) {
 
   const prepared = [];
   for (const request of requests) prepared.push(await withBrowserCookies(request));
+  // Cookie collection yields. Another request may have claimed the only
+  // Native download slot in the meantime; never replace its port or queue.
+  if (['running', 'stopping'].includes(activeTask.state)) {
+    return { ok: false, message: t('downloadAlreadyRunning') };
+  }
   const taskId = crypto.randomUUID();
   const first = prepared[0];
   activeTask = {
@@ -767,10 +817,20 @@ async function startDownloadBatch(requests) {
   };
   downloadQueue = prepared;
   completedOutputPaths = [];
-  await publishTask(activeTask);
-  await setActionState(activeTask.sourceTabId, 'downloading');
-  await runNextDownload(taskId);
-  return { ok: true, message: t('downloadStarted'), data: { task: activeTask } };
+  try {
+    await publishTask(activeTask);
+    if (activeTask.id === taskId && activeTask.state === 'running') {
+      await setActionState(activeTask.sourceTabId, 'downloading');
+      await runNextDownload(taskId);
+    }
+    return { ok: true, message: t('downloadStarted'), data: { task: activeTask } };
+  } catch (error) {
+    const failure = nativeConnectionFailure(error.message, 'nativeConnectFailed');
+    if (activeTask.id === taskId && ['running', 'stopping'].includes(activeTask.state)) {
+      await failTask(failure);
+    }
+    return { ok: false, ...failure };
+  }
 }
 
 async function startDownload(request) {
@@ -844,9 +904,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
   if (message?.type === 'YT_DLP_GUI_TASK_STATUS') {
-    chrome.storage.session.get('activeTask').then(saved => {
-      sendResponse({ ok: true, data: { task: saved.activeTask || activeTask } });
-    });
+    chrome.storage.session.get('activeTask').then(async saved => {
+      // A restarted worker has no native port/queue to resume. Never leave
+      // a stale stored running state blocking the popup indefinitely.
+      if (activeTask.id == null && saved.activeTask?.id != null) {
+        if (['running', 'stopping'].includes(saved.activeTask.state)) {
+          activeTask = saved.activeTask;
+          await publishTask({ state: 'failed', message: t('nativeDisconnected'), finishedAt: Date.now() });
+        } else {
+          activeTask = saved.activeTask;
+        }
+      }
+      sendResponse({ ok: true, data: { task: activeTask } });
+    }).catch(error => sendResponse({ ok: false, message: String(error?.message || error) }));
     return true;
   }
   if (message?.type !== 'YT_DLP_GUI_NATIVE_REQUEST') return false;
@@ -866,22 +936,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
   if (message.request?.action === 'download') {
-    startDownload(message.request).then(sendResponse).catch(async error => {
-      const port = nativePort;
-      const failure = nativeConnectionFailure(error.message, 'nativeConnectFailed');
-      await failTask(failure);
-      if (port) port.disconnect();
-      sendResponse({ ok: false, ...failure });
+    startDownload(message.request).then(sendResponse).catch(error => {
+      // The request may have failed before owning a task. Do not touch the
+      // globally active port from this outer request handler.
+      sendResponse({ ok: false, ...nativeConnectionFailure(error.message, 'nativeConnectFailed') });
     });
     return true;
   }
   if (message.request?.action === 'downloadBatch') {
-    startDownloadBatch(message.request.requests).then(sendResponse).catch(async error => {
-      const port = nativePort;
-      const failure = nativeConnectionFailure(error.message, 'nativeConnectFailed');
-      await failTask(failure);
-      if (port) port.disconnect();
-      sendResponse({ ok: false, ...failure });
+    startDownloadBatch(message.request.requests).then(sendResponse).catch(error => {
+      // The request may have failed before owning a task. Do not touch the
+      // globally active port from this outer request handler.
+      sendResponse({ ok: false, ...nativeConnectionFailure(error.message, 'nativeConnectFailed') });
     });
     return true;
   }

@@ -25,7 +25,7 @@ pub(super) fn sha256_hex_file(path: &Path) -> Result<String, String> {
     Ok(state.finalize_hex())
 }
 
-struct Sha256State {
+pub(super) struct Sha256State {
     h: [u32; 8],
     buffer: [u8; 64],
     buffer_len: usize,
@@ -33,7 +33,7 @@ struct Sha256State {
 }
 
 impl Sha256State {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             h: [
                 0x6a09_e667,
@@ -51,7 +51,7 @@ impl Sha256State {
         }
     }
 
-    fn update(&mut self, mut input: &[u8]) {
+    pub(super) fn update(&mut self, mut input: &[u8]) {
         self.length_bits = self
             .length_bits
             .wrapping_add((input.len() as u64).wrapping_mul(8));
@@ -79,7 +79,7 @@ impl Sha256State {
         }
     }
 
-    fn finalize_hex(mut self) -> String {
+    pub(super) fn finalize_hex(mut self) -> String {
         let bit_len = self.length_bits;
         self.buffer[self.buffer_len] = 0x80;
         self.buffer_len += 1;

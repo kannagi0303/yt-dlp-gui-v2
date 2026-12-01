@@ -1,6 +1,7 @@
 //! Process-lifetime registration and cross-process cache cleanup exclusion.
 //! The gate is outside disposable cache and is never removed on normal exit.
-use std::fs::{self, File, OpenOptions};
+use crate::infrastructure::cache_lock::CacheLock;
+use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -68,33 +69,40 @@ fn registry_directory(root: &Path, parts: &[&str], create: bool) -> io::Result<O
     Ok(Some(path))
 }
 
-fn open_registry_gate(root: &Path) -> io::Result<File> {
-    let directory = root.join("data");
-    ensure_plain_directory(&directory)?;
-    let path = directory.join(".instance-registry.lock");
-    match fs::symlink_metadata(&path) {
-        Ok(metadata) if metadata.is_file() && !cache_metadata_is_link(&metadata) => {},
-        Err(error) if error.kind() == ErrorKind::NotFound => {},
-        Err(error) => return Err(error),
-        _ => return Err(io::Error::new(ErrorKind::InvalidInput, "Unsafe instance registry lock")),
-    }
-    OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)
+fn open_registry_gate(root: &Path) -> io::Result<CacheLock> {
+    super::cache_lock::open_at(root, "instance.lock")
 }
 
 /// Serialize the creation and owner-marker verification of custom cache roots.
 /// Unlike cleanup, this does not require all other registered instances to exit.
-pub(super) fn lock_cache_initialization() -> io::Result<File> {
+pub(super) fn lock_cache_initialization() -> io::Result<CacheLock> {
+    super::process_guard::reap_uncertain_jobs();
     let gate = open_registry_gate(&application_root())?;
-    gate.lock()?;
+    // Initial creation is rare. If another reader is still active, return
+    // busy instead of waiting indefinitely behind a deferred local lease.
+    gate.try_lock()?;
     Ok(gate)
 }
 
 /// Detached cache workers and short tool probes may run outside the GUI busy flags.
 /// Hold shared access throughout their cache lifetime, excluding cleanup
 /// without serializing independent workers.
-pub(crate) fn lock_background_cache_access() -> io::Result<File> {
+pub(crate) fn lock_background_cache_access() -> io::Result<CacheLock> {
     let gate = open_registry_gate(&application_root())?;
     gate.lock_shared()?;
+    Ok(gate)
+}
+
+/// Tracked children may start inside an existing shared-cache scope. Do not
+/// block on a second reader while a writer might be queued. Fail admission
+/// rather than launch a tool without its own lifetime protection.
+pub(crate) fn try_child_cache_access() -> io::Result<CacheLock> {
+    super::process_guard::reap_uncertain_jobs();
+    let gate = open_registry_gate(&application_root())?;
+    gate.try_lock_shared().map_err(|error| match error {
+        std::fs::TryLockError::WouldBlock => io::Error::new(ErrorKind::WouldBlock, "Cache coordination is busy; tool launch deferred"),
+        std::fs::TryLockError::Error(error) => error,
+    })?;
     Ok(gate)
 }
 
@@ -105,6 +113,7 @@ pub(crate) fn register_app_instance() -> io::Result<AppInstanceGuard> {
     // unrelated updater's shared cache access.
     gate.lock_shared()?;
     let dir = registry_directory(&application_root(), &["data", "instances"], true)?.ok_or_else(|| io::Error::other("Instance registry is unavailable"))?;
+    super::cache_lock::reap_idle_at(&application_root());
     let pid = std::process::id();
     let creation_time = match process_lifetime(pid) {
         ProcessLifetime::Running(time) => time,
@@ -131,7 +140,8 @@ pub(crate) fn register_app_instance() -> io::Result<AppInstanceGuard> {
 }
 
 /// The returned OS lock must live through the entire deletion operation.
-pub(crate) fn try_cache_cleanup_access() -> io::Result<File> {
+pub(crate) fn try_cache_cleanup_access() -> io::Result<CacheLock> {
+    super::process_guard::reap_uncertain_jobs();
     if !REGISTERED.load(Ordering::Acquire) {
         return Err(io::Error::other("This v2 process is not registered"));
     }
@@ -151,7 +161,7 @@ pub(crate) fn other_registered_app_instances() -> usize {
 
 /// The detached updater uses the original installation's registry, not its
 /// copied executable's directory. Block new registrations until apply ends.
-pub(super) fn try_app_update_access(root: &Path) -> io::Result<File> {
+pub(super) fn try_app_update_access(root: &Path) -> io::Result<CacheLock> {
     let gate = open_registry_gate(root)?;
     gate.try_lock()?;
     if scan_other_instances(root, false)? != 0 {

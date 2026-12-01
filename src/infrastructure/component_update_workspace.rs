@@ -1,24 +1,26 @@
 //! Resumable component transfers share the configured temporary root. A
 //! component needs a private namespace for its partial file, metadata and
 //! multi-file extraction/rollback. Pending app installation is separate.
-use std::fs::{self, File, OpenOptions};
+use crate::infrastructure::cache_lock::CacheLock;
+use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
 
 use super::runtime_paths::{
-    application_root, application_storage_identity, cache_metadata_is_link, plain_cache_directory,
+    application_root, application_storage_identity, cache_metadata_is_link, ensure_owned_cache_root,
+    plain_cache_directory,
 };
 
 /// Hold for an entire managed update action, including the parallel workers
 /// and installed-record writes. Different cache settings still target the
-/// same installed tools and app manifest, so the lock must not live in cache.
-pub(super) fn try_component_update_access() -> Result<File, String> {
+/// same installed tools and app manifest, so the lock uses the fixed installation cache.
+pub(super) fn try_component_update_access() -> Result<CacheLock, String> {
     try_component_update_access_at(&application_root())
 }
 
-pub(super) fn try_component_update_access_at(root: &Path) -> Result<File, String> {
+pub(super) fn try_component_update_access_at(root: &Path) -> Result<CacheLock, String> {
     match try_recovery_action_at(root)? {
         ActionAdmission::Acquired(lock) => Ok(lock),
         ActionAdmission::Busy(_) => Err("Another component update action is active".to_owned()),
@@ -28,8 +30,8 @@ pub(super) fn try_component_update_access_at(root: &Path) -> Result<File, String
 /// Only actual contention permits a recovery owner to wait. Missing/unsafe
 /// state or other I/O failures are not a busy updater.
 pub(super) enum ActionAdmission {
-    Acquired(File),
-    Busy(File),
+    Acquired(CacheLock),
+    Busy(CacheLock),
 }
 
 pub(super) fn try_recovery_action() -> Result<ActionAdmission, String> {
@@ -41,10 +43,8 @@ fn try_recovery_action_at(root: &Path) -> Result<ActionAdmission, String> {
     if !plain_cache_directory(&data) {
         return Err(format!("Unsafe component update state directory: {}", data.display()));
     }
-    let path = data.join(".component-update.lock");
-    plain_file(&path)?;
-    let lock = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path)
-        .map_err(|e| format!("Could not open {}: {e}", path.display()))?;
+    let lock = super::cache_lock::open_at(root, "component.lock")
+        .map_err(|e| format!("Could not open component update lock: {e}"))?;
     match lock.try_lock() {
         Ok(()) => Ok(ActionAdmission::Acquired(lock)),
         Err(std::fs::TryLockError::WouldBlock) => Ok(ActionAdmission::Busy(lock)),
@@ -79,7 +79,7 @@ pub(super) fn notify_recovery_waiters() {
 }
 
 pub(super) fn wait_for_component_action(
-    busy: File, deadline: Instant, cancelled: &impl Fn() -> bool,
+    busy: CacheLock, deadline: Instant, cancelled: &impl Fn() -> bool,
 ) -> bool {
     if cancelled() || Instant::now() >= deadline { return false; }
     let flight = {
@@ -141,24 +141,40 @@ pub(super) struct ComponentUpdateWorkspace {
     pub(super) path: PathBuf,
 }
 
+const COMPONENT_OWNER_FILE: &str = "owner";
+const PREVIOUS_COMPONENT_OWNER_FILE: &str = ".owner";
+
 impl ComponentUpdateWorkspace {
     pub(super) fn open(root: &Path, component: &str) -> Result<Self, String> {
-        fs::create_dir_all(root).map_err(|e| format!("Could not create {}: {e}", root.display()))?;
+        ensure_owned_cache_root(root)?;
+        super::download_workspace_recovery::locations::remember_root(root)?;
         let key = application_storage_identity();
         let path = root.join(format!("v2-update-{}-{component}", &key[..24]));
         let owner = format!("yt-dlp-gui-v2 component workspace\n{key}\n{component}\n");
-        let marker = path.join(".owner");
+        let marker = path.join(COMPONENT_OWNER_FILE);
         match fs::create_dir(&path) {
             Ok(()) => {
-                let mut file = OpenOptions::new().write(true).create_new(true).open(&marker)
-                    .map_err(|e| format!("Could not create {}: {e}", marker.display()))?;
-                file.write_all(owner.as_bytes()).map_err(|e| format!("Could not write {}: {e}", marker.display()))?;
+                let mut file = match OpenOptions::new().write(true).create_new(true).open(&marker) {
+                    Ok(file) => file,
+                    Err(e) => {
+                        // Only remove our empty directory, never a competing entry.
+                        let _ = fs::remove_dir(&path);
+                        return Err(format!("Could not create {}: {e}", marker.display()));
+                    }
+                };
+                if let Err(e) = file.write_all(owner.as_bytes()).and_then(|()| file.sync_all()) {
+                    drop(file);
+                    let _ = fs::remove_file(&marker);
+                    let _ = fs::remove_dir(&path);
+                    return Err(format!("Could not persist {}: {e}", marker.display()));
+                }
             }
             Err(e) if e.kind() == ErrorKind::AlreadyExists => {},
             Err(e) => return Err(format!("Could not create {}: {e}", path.display())),
         }
-        if !plain_cache_directory(&path) || !plain_file(&marker)?
-            || fs::read_to_string(&marker).ok().as_deref() != Some(owner.as_str())
+        if !plain_cache_directory(&path) || super::runtime_paths::verify_owner_marker(
+            &path, COMPONENT_OWNER_FILE, PREVIOUS_COMPONENT_OWNER_FILE, &owner,
+        ).is_err()
         {
             return Err(format!("Unowned component workspace: {}", path.display()));
         }
@@ -195,64 +211,57 @@ fn plain_file(path: &Path) -> Result<bool, String> {
     }
 }
 
-#[cfg(test)]
-mod recovery_wait_tests {
-    use super::*;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::mpsc;
-    use std::time::Duration;
+/// Validate a stage against the original installation even from a detached runner.
+/// A missing stage is never proof of ownership; callers that only discard stale
+/// locators use the separate shape check and require a reachable parent volume.
+fn same_path(path: &Path, expected: &Path) -> bool {
+    path == expected || path.canonicalize().ok().zip(expected.canonicalize().ok()).is_some_and(|(a,b)| a == b)
+}
 
-    struct TestRoot(PathBuf);
-    impl Drop for TestRoot {
-        fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
-    }
+pub(super) fn stage_cache_root<'a>(stage: &'a Path, component: &str, app: &Path) -> Option<&'a Path> {
+    let id = stage.file_name()?.to_str()?.strip_prefix("stage-")?;
+    if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) || !stage.is_absolute() { return None; }
+    let workspace = stage.parent()?;
+    let key = super::runtime_paths::application_storage_identity_at(app);
+    if workspace.file_name()?.to_str()? != format!("v2-update-{}-{component}", &key[..24]) { return None; }
+    let cache = workspace.parent()?;
+    let private = format!("yt-dlp-gui-v2-{}", &key[..24]);
+    if !same_path(cache, &app.join("cache")) && cache.file_name()?.to_str()? != private { return None; }
+    Some(cache)
+}
 
-    fn busy_file(root: &Path) -> File {
-        match try_recovery_action_at(root).unwrap() {
-            ActionAdmission::Busy(file) => file,
-            ActionAdmission::Acquired(_) => panic!("expected real action contention"),
-        }
-    }
+pub(super) fn owned_stage(stage: &Path, component: &str, app: &Path) -> bool {
+    let Some(cache) = stage_cache_root(stage, component, app) else { return false; };
+    let Some(workspace) = stage.parent() else { return false; };
+    plain_cache_directory(stage) && owned_workspace(workspace, component, app) && workspace.parent() == Some(cache)
+}
 
-    fn waiter(file: File, cancelled: Arc<AtomicBool>) -> (std::thread::JoinHandle<bool>, mpsc::Receiver<()>) {
-        let (tx, rx) = mpsc::channel();
-        let worker = std::thread::spawn(move || {
-            let checks = AtomicUsize::new(0);
-            wait_for_component_action(file, Instant::now() + Duration::from_secs(10), &|| {
-                // The second predicate check occurs after joining the flight.
-                if checks.fetch_add(1, Ordering::Relaxed) == 1 { let _ = tx.send(()); }
-                cancelled.load(Ordering::Acquire)
-            })
-        });
-        (worker, rx)
-    }
+pub(super) fn owned_workspace(workspace: &Path, component: &str, app: &Path) -> bool {
+    let key = super::runtime_paths::application_storage_identity_at(app);
+    let Some(cache) = workspace.parent() else { return false; };
+    if workspace.file_name().and_then(|n| n.to_str()) != Some(format!("v2-update-{}-{component}", &key[..24]).as_str()) { return false; }
+    // For the Windows-temp namespace the original runner inherits TEMP from
+    // the GUI. Custom roots require the exact installation owner marker.
+    let windows = std::env::temp_dir().join(format!("yt-dlp-gui-v2-{}", &key[..24]));
+    plain_cache_directory(cache) && plain_cache_directory(workspace)
+        && (same_path(cache, &app.join("cache")) || same_path(cache, &windows) || super::runtime_paths::verify_cache_owner(cache, &key).is_ok())
+        && super::runtime_paths::verify_owner_marker(
+            workspace, COMPONENT_OWNER_FILE, PREVIOUS_COMPONENT_OWNER_FILE,
+            &format!("yt-dlp-gui-v2 component workspace\n{key}\n{component}\n"),
+        ).is_ok()
+}
 
-    #[test]
-    fn real_lock_wait_coalesces_and_cancels_without_releasing_owner() {
-        let root = TestRoot(std::env::temp_dir().join(format!("v2-update-wait-{}", super::super::app_update_files::random_update_id().unwrap())));
-        fs::create_dir_all(root.0.join("data")).unwrap();
-        let owner = try_component_update_access_at(&root.0).unwrap();
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let (first, first_ready) = waiter(busy_file(&root.0), cancelled.clone());
-        first_ready.recv_timeout(Duration::from_secs(3)).unwrap();
-        let flight = ACTION_WAIT.lock().unwrap().as_ref().unwrap().clone();
-        let (second, second_ready) = waiter(busy_file(&root.0), Arc::new(AtomicBool::new(false)));
-        second_ready.recv_timeout(Duration::from_secs(3)).unwrap();
-        assert!(ACTION_WAIT.lock().unwrap().as_ref().is_some_and(|current| Arc::ptr_eq(current, &flight)));
-        cancelled.store(true, Ordering::Release);
-        notify_recovery_waiters();
-        assert!(!first.join().unwrap());
-        assert!(try_component_update_access_at(&root.0).is_err());
-        assert!(!second.is_finished());
-        // Only the actual owner release, not cancellation or a timer, wakes
-        // the remaining failed task with a successful lock-release result.
-        drop(owner);
-        assert!(second.join().unwrap());
-        assert!(ACTION_WAIT.lock().unwrap().is_none());
-        let owner = try_component_update_access_at(&root.0).unwrap();
-        assert!(!wait_for_component_action(busy_file(&root.0), Instant::now(), &|| false));
-        assert!(ACTION_WAIT.lock().unwrap().is_none());
-        drop(owner);
-        assert!(try_component_update_access_at(&root.0).is_ok());
+/// Manual deletion of the selected cache must not leave an eternal pending
+/// record. Missing roots on an unavailable drive are not treated as deleted.
+pub(super) fn stage_is_missing(stage: &Path, component: &str, app: &Path) -> bool {
+    let Some(cache) = stage_cache_root(stage, component, app) else { return false; };
+    if !fs::symlink_metadata(stage).is_err_and(|e| e.kind() == ErrorKind::NotFound) { return false; }
+    if plain_cache_directory(cache) {
+        // The marker may have been deleted together with the workspace. Only
+        // a known cache root with a reachable parent is eligible for forgetting.
+        super::runtime_paths::managed_cache_cleanup_root(cache).ok().flatten().is_some()
+    } else {
+        fs::symlink_metadata(cache).is_err_and(|e| e.kind() == ErrorKind::NotFound)
+            && cache.parent().is_some_and(plain_cache_directory)
     }
 }

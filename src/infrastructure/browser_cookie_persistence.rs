@@ -234,6 +234,7 @@ fn merge_records(
     incoming: &[CookieRecord],
     site: &str,
 ) -> Result<Vec<CookieRecord>, String> {
+    super::runtime_paths::verify_cache_file_entry(target)?;
     let text = match fs::read_to_string(target) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),

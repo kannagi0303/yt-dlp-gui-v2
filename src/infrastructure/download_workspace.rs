@@ -1,6 +1,5 @@
-//! Exclusive download workspaces and recoverable final delivery. A workspace
-//! is retained on failure; proof-based journal reconciliation does not replay
-//! or adopt outputs into a restored queue. No age-based cleanup.
+//! Hash-keyed download attempts and recoverable final delivery.
+use crate::infrastructure::cache_lock::CacheLock;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,11 +7,13 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::runtime_paths::{cache_metadata_is_link, managed_cache_cleanup_root};
+use super::runtime_paths::{cache_metadata_is_link, ensure_owned_cache_root};
 use super::yaml_store::write_yaml_file;
+use super::download_workspace_recovery::locations;
 
 #[path = "download_workspace_artifacts.rs"]
 mod artifacts;
+pub(super) use artifacts::validate_destination_name;
 #[path = "download_workspace_music_chapters.rs"]
 pub(super) mod music_chapters;
 #[path = "download_workspace_replace.rs"]
@@ -38,6 +39,14 @@ impl PublicationEvidence {
     }
 
     pub(super) fn confirms_in_directory(&self, source_directory: &Path, source: &Path, target: &Path) -> bool {
+        self.confirms_target(source_directory, source, target, false)
+    }
+
+    pub(super) fn confirms_cached_lyrics(&self, cache: &Path, source: &Path, target: &Path) -> bool {
+        self.confirms_target(cache, source, target, true)
+    }
+
+    fn confirms_target(&self, source_directory: &Path, source: &Path, target: &Path, cached_lyrics: bool) -> bool {
         // Only an exact source rename or a uniquely named sibling copy can
         // produce evidence. Never infer success from a target alone.
         let Some(source_parent) = source.parent() else { return false; };
@@ -47,12 +56,15 @@ impl PublicationEvidence {
             || !super::runtime_paths::plain_cache_directory(target_parent) { return false; }
         let Ok(source_parent) = source_parent.canonicalize() else { return false; };
         let Ok(target_parent) = target_parent.canonicalize() else { return false; };
-        if source_parent != source_directory || target_parent.starts_with(source_directory)
+        let target_inside = target_parent.starts_with(source_directory);
+        if source_parent != source_directory
+            || target_inside && !(cached_lyrics && valid_cached_lyrics_target(source_directory, &target_parent.join("lyrics.lrc"))
+                && target.file_name().is_some_and(|name| name == "lyrics.lrc"))
             || source.file_name().is_none() || target.file_name().is_none() { return false; }
         let valid_candidate = self.candidate == source || (self.candidate.parent() == target.parent()
             && self.candidate.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
-                name.strip_prefix(".v2-delivery-").and_then(|name| name.strip_suffix(".tmp"))
-                    .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+                locations::delivery_staging_ids(name).is_some_and(|(attempt, _)| attempt.is_none()
+                    || attempt == source.file_name().and_then(|name| name.to_str()).and_then(artifact_id))
             }));
         self.stamp.has_publication_identity() && valid_candidate && self.candidate != target
             && fs::symlink_metadata(&self.candidate).is_err_and(|e| e.kind() == ErrorKind::NotFound)
@@ -64,10 +76,22 @@ impl PublicationEvidence {
 pub(crate) enum DeliveryConflictDecision { KeepBoth, Replace, Cancel }
 
 const RECORD_NAME: &str = "workspace.yaml";
+pub(super) const FLAT_RECORD_SUFFIX: &str = ".workspace.yaml";
 pub(crate) const DELIVERY_CANCELLED: &str = "Download cancelled.";
+
+fn valid_cached_lyrics_target(root: &Path, destination: &Path) -> bool {
+    let key = destination.parent().and_then(Path::file_name).and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("music_"));
+    key.is_some_and(|id| id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        && destination.file_name().is_some_and(|name| name == "lyrics.lrc")
+        && destination.parent().and_then(Path::parent) == Some(root.join("audio").join("lyrics").as_path())
+}
 
 #[derive(Serialize)]
 struct WorkspaceRecord<'a> {
+    managed_lifecycle: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attempt_id: Option<&'a str>,
     operation: &'static str,
     destination: &'a Path,
     state: &'static str,
@@ -77,6 +101,8 @@ struct WorkspaceRecord<'a> {
 }
 
 pub(crate) struct DownloadWorkspace {
+    cache_access: Option<CacheLock>,
+    id: String,
     path: PathBuf,
     destination: PathBuf,
     operation: &'static str,
@@ -84,10 +110,16 @@ pub(crate) struct DownloadWorkspace {
 
 impl DownloadWorkspace {
     pub(crate) fn create_subtitle(root: &Path, destination: &Path) -> Result<Self, String> {
-        if destination.file_name().is_none() {
-            return Err("Subtitle destination has no file name.".to_owned());
-        }
+        let name = destination.file_name().and_then(|name| name.to_str()).ok_or("Subtitle destination has no valid file name.")?;
+        artifacts::validate_destination_name(name)?;
         Self::create(root, destination, "subtitle_export")
+    }
+
+    pub(crate) fn create_cached_lyrics(root: &Path, destination: &Path) -> Result<Self, String> {
+        if !valid_cached_lyrics_target(root, destination) {
+            return Err("Invalid managed lyrics cache destination".into());
+        }
+        Self::create(root, destination, "lyrics_cache")
     }
 
     pub(crate) fn create_media(root: &Path, destination_dir: &Path) -> Result<Self, String> {
@@ -103,20 +135,30 @@ impl DownloadWorkspace {
     }
 
     fn create(root: &Path, destination: &Path, operation: &'static str) -> Result<Self, String> {
-        let destination = std::path::absolute(destination)
-            .map_err(|e| format!("Could not resolve download destination: {e}"))?;
-        fs::create_dir_all(root).map_err(|e| format!("Could not create temporary root: {e}"))?;
-        // Reuse the existing ownership/reparse check, not a new cache namespace.
-        managed_cache_cleanup_root(root)
-            .map_err(|e| format!("Unsafe download workspace root: {e}"))?
-            .ok_or_else(|| "Download workspace root is missing.".to_owned())?;
+        let destination = super::runtime_paths::resolve_application_path(destination)?;
+        let destination = std::path::absolute(&destination)
+            .map_err(|e| format!("Could not normalize download destination: {e}"))?;
+        let cache_access = super::app_instance_registry::try_child_cache_access()
+            .map_err(|e| format!("Could not acquire download workspace cache access: {e}"))?;
+        ensure_owned_cache_root(root)?;
+        if operation != "lyrics_cache" { super::runtime_paths::verify_output_outside_cache(&destination, root)?; }
+        locations::remember_root(root)?;
         for _ in 0..16 {
-            let path = root.join(format!("v2-download-{}", random_id()?));
-            match fs::create_dir(&path) {
+            let id = random_id()?;
+            let gallery = matches!(operation, "gallery_files" | "gallery_zip");
+            let path = if gallery { root.join(format!("v2-download-{id}")) } else { root.to_path_buf() };
+            let reservation = if gallery {
+                fs::create_dir(&path)
+            } else {
+                OpenOptions::new().write(true).create_new(true)
+                    .open(path.join(format!("{id}{FLAT_RECORD_SUFFIX}"))).map(drop)
+            };
+            match reservation {
                 Ok(()) => {
-                    let workspace = Self { path, destination, operation };
+                    let workspace = Self { cache_access: Some(cache_access), id, path, destination, operation };
                     if let Err(error) = workspace.record("downloading", None, &workspace.destination) {
-                        let _ = fs::remove_dir(&workspace.path);
+                        if gallery { let _ = fs::remove_dir(&workspace.path); }
+                        else { let _ = fs::remove_file(workspace.record_path()); }
                         return Err(error);
                     }
                     return Ok(workspace);
@@ -129,13 +171,61 @@ impl DownloadWorkspace {
     }
 
     pub(crate) fn path(&self) -> &Path { &self.path }
+    pub(crate) fn id(&self) -> &str { &self.id }
+
+    fn is_gallery(&self) -> bool {
+        matches!(self.operation, "gallery_files" | "gallery_zip")
+    }
+
+    pub(crate) fn record_path(&self) -> PathBuf {
+        if self.is_gallery() { self.path.join(RECORD_NAME) }
+        else { self.path.join(format!("{}{FLAT_RECORD_SUFFIX}", self.id)) }
+    }
+
+    fn owns_file(&self, path: &Path) -> bool {
+        path.parent() == Some(self.path.as_path())
+            && path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
+                if self.is_gallery() { !name.eq_ignore_ascii_case(RECORD_NAME) }
+                else { artifact_id(name) == Some(&self.id) && flat_record_id(path).is_none() }
+            })
+    }
+
+    pub(crate) fn attempt_files(&self) -> Result<Vec<PathBuf>, String> {
+        if !super::runtime_paths::plain_cache_directory(&self.path) {
+            return Err("Unsafe download cache directory.".to_owned());
+        }
+        let mut files = Vec::new();
+        for entry in fs::read_dir(&self.path).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if self.owns_file(&path) { files.push(path); }
+        }
+        Ok(files)
+    }
+
+    fn remove_empty_record(&self) -> io::Result<()> {
+        if !self.attempt_files().map_err(io::Error::other)?.is_empty() { return Ok(()); }
+        fs::remove_file(self.record_path())?;
+        if self.is_gallery() { fs::remove_dir(&self.path)?; }
+        Ok(())
+    }
+
+    fn verified_record_path(&self) -> Result<PathBuf, String> {
+        if !super::runtime_paths::plain_cache_directory(&self.path)
+            || (self.is_gallery() && !self.path.parent().is_some_and(super::runtime_paths::plain_cache_directory)) {
+            return Err("Unsafe download workspace journal directory.".into());
+        }
+        let record = self.record_path();
+        super::runtime_paths::verify_cache_file_entry(&record)?;
+        Ok(record)
+    }
 
     fn record(&self, state: &'static str, source: Option<&Path>, destination: &Path) -> Result<(), String> {
         self.record_publication(state, source, destination, None)
     }
 
     fn record_publication(&self, state: &'static str, source: Option<&Path>, destination: &Path, publication: Option<&PublicationEvidence>) -> Result<(), String> {
-        write_yaml_file(&self.path.join(RECORD_NAME), &WorkspaceRecord {
+        write_yaml_file(&self.verified_record_path()?, &WorkspaceRecord {
+            managed_lifecycle: true, attempt_id: (!self.is_gallery()).then(|| self.id()),
             operation: self.operation, destination, state, source, publication,
         })
     }
@@ -166,10 +256,13 @@ impl DownloadWorkspace {
     }
 
     fn validate_source(&self, source: &Path) -> Result<(), String> {
-        if source.parent() != Some(self.path.as_path()) || source.file_name().is_none()
-            || source.file_name() == Some(std::ffi::OsStr::new(RECORD_NAME)) {
+        if !self.owns_file(source)
+            || !super::runtime_paths::plain_cache_directory(&self.path)
+            || (self.is_gallery() && !self.path.parent().is_some_and(super::runtime_paths::plain_cache_directory)) {
             return Err("Output is outside its download workspace.".to_owned());
         }
+        let name = source.file_name().and_then(|name| name.to_str()).ok_or("Invalid workspace filename.")?;
+        artifacts::validate_destination_name(name)?;
         let metadata = fs::symlink_metadata(source)
             .map_err(|e| format!("Could not inspect download output: {e}"))?;
         if !metadata.is_file() || cache_metadata_is_link(&metadata) || metadata.len() == 0 {
@@ -178,16 +271,52 @@ impl DownloadWorkspace {
         Ok(())
     }
 
-    pub(crate) fn fresh_media_attempt(&self) -> Result<Self, String> {
-        let root = self.path.parent().ok_or("Missing workspace root.")?;
-        Self::create_media(root, &self.destination)
+    /// Subtitle filenames are supplied by the extractor, and --sub-langs
+    /// can contain regex syntax. Inspect the actual private directory rather
+    /// than constructing a filesystem path from the requested language.
+    pub(crate) fn confirm_subtitle_output(&self, expected: &Path, language: Option<&str>) -> Result<PathBuf, String> {
+        if expected.parent() != Some(self.path.as_path()) || !super::runtime_paths::plain_cache_directory(&self.path)
+            || !self.path.parent().is_some_and(super::runtime_paths::plain_cache_directory) {
+            return Err("Invalid private subtitle output directory.".into());
+        }
+        let stem = expected.file_stem().and_then(|s| s.to_str()).ok_or("Invalid subtitle output stem.")?;
+        let ext = expected.extension().and_then(|s| s.to_str()).ok_or("Invalid subtitle output extension.")?;
+        let prefix = format!("{stem}.");
+        let preferred = language.filter(|lang| !lang.is_empty()).map(|lang| format!("{stem}.{lang}"));
+        let mut candidates = Vec::new();
+        for path in self.attempt_files()? {
+            let Some(candidate_stem) = path.file_stem().and_then(|s| s.to_str()) else { continue; };
+            if !path.extension().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case(ext))
+                || (candidate_stem != stem && !candidate_stem.starts_with(&prefix)) { continue; }
+            if candidate_stem.strip_prefix(&prefix).is_some_and(artifacts::is_unfinished_suffix) { continue; }
+            self.validate_source(&path)?;
+            let rank = if preferred.as_deref() == Some(candidate_stem) { 0 } else if candidate_stem == stem { 1 } else { 2 };
+            candidates.push((rank, path));
+        }
+        candidates.sort_by_key(|(rank, _)| *rank);
+        match candidates.as_slice() {
+            [] => Err(format!("yt-dlp finished, but no matching subtitle file was found: {}", expected.display())),
+            [(_, path)] => Ok(path.clone()),
+            [(rank, path), (next, _), ..] if rank < next => Ok(path.clone()),
+            _ => Err("Several matching subtitle files were produced; no arbitrary file was selected. Workspace retained.".into()),
+        }
+    }
+
+    pub(crate) fn fresh_attempt(&self) -> Result<Self, String> {
+        let root = if self.is_gallery() { self.path.parent().ok_or("Missing workspace root.")? } else { &self.path };
+        // Only called after a failed attempt and confirmed process-tree exit.
+        let record = self.verified_record_path()?;
+        if super::yaml_store::read_yaml_file::<serde_yaml::Value>(&record)
+            .and_then(|v| v.get("state").and_then(|v| v.as_str()).map(str::to_owned)).as_deref() == Some("downloading") {
+            self.record("discarded", None, &self.destination)?;
+        }
+        Self::create(root, &self.destination, self.operation)
     }
 
     /// Copy a reusable playback-cache source into an export attempt without
     /// moving or modifying the original, even on the same filesystem.
     pub(crate) fn stage_existing_media(&self, source: &Path, target: &Path, cancel: &AtomicBool) -> Result<(), String> {
-        if target.parent() != Some(self.path.as_path()) || target.file_name().is_none()
-            || target.file_name() == Some(std::ffi::OsStr::new(RECORD_NAME)) {
+        if !self.owns_file(target) {
             return Err("Invalid staged media target.".to_owned());
         }
         let metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
@@ -209,8 +338,7 @@ impl DownloadWorkspace {
     pub(crate) fn finish_post_process(&self, input: &Path, converted: &Path, output: &Path, cancel: &AtomicBool) -> Result<(), String> {
         self.validate_source(input)?;
         self.validate_source(converted)?;
-        if output.parent() != Some(self.path.as_path()) || output.file_name().is_none()
-            || output.file_name() == Some(std::ffi::OsStr::new(RECORD_NAME)) {
+        if !self.owns_file(output) {
             return Err("Invalid post-process workspace output.".to_owned());
         }
         OpenOptions::new().write(true).open(converted).and_then(|file| file.sync_all())
@@ -289,17 +417,53 @@ impl DownloadWorkspace {
         }
         // Never recursively delete unexpected remaining files. A record beside
         // them documents the completed delivery for later recovery/cleanup.
-        let only_record = fs::read_dir(&self.path).ok().is_some_and(|mut entries| {
-            entries.next().is_some_and(|entry| entry.is_ok_and(|e| e.file_name() == RECORD_NAME))
-                && entries.next().is_none()
-        });
-        if only_record {
-            if let Err(error) = fs::remove_file(self.path.join(RECORD_NAME)).and_then(|_| fs::remove_dir(&self.path)) {
-                eprintln!("[download workspace] Could not remove completed workspace: {error}");
-            }
+        if let Err(error) = self.remove_empty_record() {
+            eprintln!("[download workspace] Could not remove completed record: {error}");
         }
         Ok(destination)
     }
+}
+
+impl Drop for DownloadWorkspace {
+    fn drop(&mut self) {
+        // Other cache writers (including a child whose tree exit could not be
+        // proved) keep their own shared lease. Never wait for them on Drop.
+        drop(self.cache_access.take());
+        if !super::runtime_paths::plain_cache_directory(&self.path) { return; }
+        let Ok(_access) = super::app_instance_registry::try_cache_cleanup_access() else { return; };
+        let root = if self.is_gallery() { let Some(root) = self.path.parent() else { return; }; root } else { &self.path };
+        if super::runtime_paths::managed_cache_cleanup_root(root).ok().flatten().is_none() { return; }
+        let cleanup_target = if self.is_gallery() { self.path.clone() } else { self.record_path() };
+        let Ok(path) = cleanup_target.canonicalize() else { return; };
+        if super::download_workspace_recovery::verify_replacement_recovery_outside_cleanup(std::slice::from_ref(&path)).is_err() { return; }
+        if let Err(error) = super::download_workspace_recovery::cleanup::reclaim_workspace(&path) {
+            eprintln!("[download workspace] Deferred private workspace cleanup {}: {error}", path.display());
+        }
+    }
+}
+
+/// Reuse the already reserved attempt identity; never generate a second ID
+/// for individual sidecars, post-process passes or publication.
+pub(super) fn valid_attempt_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+pub(super) fn flat_record_id(path: &Path) -> Option<&str> {
+    path.file_name()?.to_str()?.strip_suffix(FLAT_RECORD_SUFFIX).filter(|id| valid_attempt_id(id))
+}
+
+pub(super) fn artifact_id(name: &str) -> Option<&str> {
+    let id = name.get(..32).filter(|id| valid_attempt_id(id))?;
+    let suffix = &name[32..];
+    (suffix.starts_with('.') || suffix.starts_with("__") || suffix.starts_with(" - ")).then_some(id)
+}
+
+/// Metadata-derived filenames keep the original tool-generated name after
+/// the ID. Strip only the exact owning attempt prefix at final delivery.
+pub(crate) fn workspace_metadata_name<'a>(source: &'a Path, id: &str) -> Result<&'a str, String> {
+    source.file_name().and_then(|name| name.to_str()).and_then(|name| name.strip_prefix(id))
+        .and_then(|name| name.strip_prefix("__")).filter(|name| !name.is_empty())
+        .ok_or_else(|| "Artifact does not belong to the workspace metadata family.".to_owned())
 }
 
 fn random_id() -> Result<String, String> {
@@ -312,11 +476,16 @@ fn random_id() -> Result<String, String> {
 /// any existing name. Large media first attempts a no-replace same-volume
 /// move; only an explicit cross-device error permits the copy fallback.
 fn publish_without_overwrite(source: &Path, target: &Path, prefer_move: bool, cancel: &AtomicBool) -> Result<(), String> {
-    publish_without_overwrite_observed(source, target, prefer_move, cancel, |_| Ok(()))
+    publish_without_overwrite_impl(source, target, prefer_move, cancel, false, |_| Ok(()))
 }
 
 fn publish_without_overwrite_observed(source: &Path, target: &Path, prefer_move: bool, cancel: &AtomicBool,
-    mut before_commit: impl FnMut(&Path) -> Result<(), String>) -> Result<(), String> {
+    before_commit: impl FnMut(&Path) -> Result<(), String>) -> Result<(), String> {
+    publish_without_overwrite_impl(source, target, prefer_move, cancel, true, before_commit)
+}
+
+fn publish_without_overwrite_impl(source: &Path, target: &Path, prefer_move: bool, cancel: &AtomicBool,
+    track_staging: bool, mut before_commit: impl FnMut(&Path) -> Result<(), String>) -> Result<(), String> {
     let parent = target.parent().ok_or_else(|| "Missing destination folder.".to_owned())?;
     fs::create_dir_all(parent).map_err(|e| format!("Could not create destination folder: {e}"))?;
     match fs::symlink_metadata(target) {
@@ -325,6 +494,10 @@ fn publish_without_overwrite_observed(source: &Path, target: &Path, prefer_move:
         Err(e) => return Err(format!("Could not inspect destination: {e}")),
     }
     if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
+    let source_metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
+    if !source_metadata.is_file() || cache_metadata_is_link(&source_metadata) || source_metadata.len() == 0 {
+        return Err("Delivery source is not a nonempty regular file.".into());
+    }
     if prefer_move {
         before_commit(source)?;
         if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
@@ -336,13 +509,39 @@ fn publish_without_overwrite_observed(source: &Path, target: &Path, prefer_move:
     }
     let mut input = File::open(source).map_err(|e| format!("Could not open download output: {e}"))?;
     let metadata = input.metadata().map_err(|e| e.to_string())?;
+    if !metadata.is_file() || cache_metadata_is_link(&metadata) || metadata.len() != source_metadata.len()
+        || metadata.modified().map_err(|e| e.to_string())? != source_metadata.modified().map_err(|e| e.to_string())? {
+        return Err("Delivery source changed before copy.".into());
+    }
     for _ in 0..16 {
-        let staging = parent.join(format!(".v2-delivery-{}.tmp", random_id()?));
+        let nonce = random_id()?;
+        let target_id = target.file_name().and_then(|name| name.to_str()).and_then(artifact_id)
+            .filter(|id| parent.join(format!("{id}{FLAT_RECORD_SUFFIX}")).is_file());
+        let source_id = source.file_name().and_then(|name| name.to_str()).and_then(artifact_id)
+            .filter(|id| source.parent().is_some_and(|p| p.join(format!("{id}{FLAT_RECORD_SUFFIX}")).is_file()));
+        let staging_name = if let Some(id) = target_id {
+            format!("{id}.copy-{nonce}.tmp")
+        } else if let Some(id) = source_id {
+            format!("delivery-{id}-{nonce}.tmp")
+        } else {
+            format!("delivery-{nonce}.tmp")
+        };
+        let staging = parent.join(staging_name);
         let mut file = match OpenOptions::new().write(true).create_new(true).open(&staging) {
             Ok(file) => file,
             Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(format!("Could not create delivery staging file: {e}")),
         };
+        let locator = if track_staging {
+            match locations::remember_staging(source, target, &staging) {
+                Ok(locator) => Some(locator),
+                Err(error) => {
+                    drop(file);
+                    let _ = fs::remove_file(&staging);
+                    return Err(error);
+                }
+            }
+        } else { None };
         let result = (|| -> io::Result<()> {
             let mut copied = 0u64;
             let mut buffer = vec![0u8; 1024 * 1024];
@@ -359,8 +558,9 @@ fn publish_without_overwrite_observed(source: &Path, target: &Path, prefer_move:
                 file.write_all(&buffer[..count])?;
                 copied += count as u64;
             }
-            if copied != metadata.len() {
-                return Err(io::Error::new(ErrorKind::InvalidData, "Output length changed during delivery"));
+            let current = input.metadata()?;
+            if copied != metadata.len() || current.len() != metadata.len() || current.modified()? != metadata.modified()? {
+                return Err(io::Error::new(ErrorKind::InvalidData, "Output changed during delivery"));
             }
             file.set_times(fs::FileTimes::new().set_modified(metadata.modified()?))?;
             file.sync_all()
@@ -376,8 +576,17 @@ fn publish_without_overwrite_observed(source: &Path, target: &Path, prefer_move:
                 } else { commit_new_file(&staging, target) }
             }
         });
-        if result.is_err() {
-            let _ = fs::remove_file(&staging);
+        let staging_gone = if result.is_ok() { true } else {
+            match fs::remove_file(&staging) {
+                Ok(()) => true,
+                Err(e) => {
+                    eprintln!("[delivery] Retained staging {}: {e}", staging.display());
+                    false
+                }
+            }
+        };
+        if staging_gone {
+            if let Some(locator) = locator.as_ref() { locations::forget_staging(locator); }
         }
         return result.map_err(|e| {
             if e.kind() == ErrorKind::Interrupted && e.to_string() == DELIVERY_CANCELLED {

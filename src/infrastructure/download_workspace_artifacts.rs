@@ -1,6 +1,7 @@
 //! Actual media artifact discovery and per-file publication journal.
 //! Only v2-owned, freshly isolated attempts enter this path. No guessed
 //! sidecar extension list, no automatic replay of an ambiguous publication.
+use crate::infrastructure::cache_lock::CacheLock;
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs;
@@ -33,6 +34,9 @@ struct ArtifactRecord {
 
 #[derive(Serialize)]
 struct ArtifactJournal<'a> {
+    managed_lifecycle: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attempt_id: Option<&'a str>,
     operation: &'static str,
     destination: &'a Path,
     state: &'static str,
@@ -41,6 +45,9 @@ struct ArtifactJournal<'a> {
 
 #[derive(Serialize)]
 struct MediaInventoryRecord<'a> {
+    managed_lifecycle: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attempt_id: Option<&'a str>,
     operation: &'static str,
     destination: &'a Path,
     state: &'static str,
@@ -84,10 +91,10 @@ impl DownloadWorkspace {
     /// by family membership, never by a predicted list of language/extensions.
     /// An unexplained entry fails closed, preserving the whole workspace.
     pub(crate) fn discover_media_artifacts(&self, primaries: &[PathBuf], sections: bool) -> Result<Vec<PathBuf>, String> {
-        self.discover_media_artifacts_except(primaries, sections, None)
+        self.discover_media_artifacts_except(primaries, sections, &[])
     }
 
-    pub(super) fn discover_media_artifacts_except(&self, primaries: &[PathBuf], sections: bool, excluded_directory: Option<&Path>) -> Result<Vec<PathBuf>, String> {
+    pub(super) fn discover_media_artifacts_except(&self, primaries: &[PathBuf], sections: bool, excluded: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
         if primaries.is_empty() { return Err("No primary media to associate artifacts with.".to_owned()); }
         let mut stems = Vec::new();
         let mut primary_names = HashSet::new();
@@ -113,13 +120,10 @@ impl DownloadWorkspace {
         stems.sort_by_key(|stem| std::cmp::Reverse(stem.len()));
         stems.dedup();
         let mut actual = Vec::new();
-        for entry in fs::read_dir(&self.path).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
-            let path = entry.path();
-            let file_name = entry.file_name();
-            if file_name == RECORD_NAME || excluded_directory == Some(path.as_path()) { continue; }
+        for path in self.attempt_files()? {
+            if excluded.contains(&path) { continue; }
             self.validate_source(&path)?;
-            let name = file_name.to_str().ok_or("Invalid artifact name.")?;
+            let name = path.file_name().and_then(|name| name.to_str()).ok_or("Invalid artifact name.")?;
             if name.contains(['/', '\\', ':']) {
                 return Err(format!("Invalid artifact name: {name}"));
             }
@@ -141,7 +145,8 @@ impl DownloadWorkspace {
     }
 
     pub(crate) fn record_media_inventory(&self, state: &'static str, primaries: &[PathBuf], files: &[PathBuf], active: Option<&Path>) -> Result<(), String> {
-        write_yaml_file(&self.path.join(RECORD_NAME), &MediaInventoryRecord {
+        write_yaml_file(&self.verified_record_path()?, &MediaInventoryRecord {
+            managed_lifecycle: true, attempt_id: (!self.is_gallery()).then(|| self.id()),
             operation: self.operation, destination: &self.destination, state,
             source: active, primary_paths: primaries, files,
         })
@@ -253,20 +258,15 @@ impl DownloadWorkspace {
                 }
             }
         }
-        let only_record = fs::read_dir(&self.path).ok().is_some_and(|mut entries| {
-            entries.next().is_some_and(|entry| entry.is_ok_and(|e| e.file_name() == RECORD_NAME))
-                && entries.next().is_none()
-        });
-        if only_record {
-            if let Err(e) = fs::remove_file(self.path.join(RECORD_NAME)).and_then(|_| fs::remove_dir(&self.path)) {
-                eprintln!("[download workspace] Could not remove completed workspace: {e}");
-            }
+        if let Err(e) = self.remove_empty_record() {
+            eprintln!("[download workspace] Committed; record cleanup failed: {e}");
         }
         Ok(representative_target)
     }
 
     fn record_artifacts(&self, state: &'static str, artifacts: &[ArtifactRecord]) -> Result<(), String> {
-        write_yaml_file(&self.path.join(RECORD_NAME), &ArtifactJournal {
+        write_yaml_file(&self.verified_record_path()?, &ArtifactJournal {
+            managed_lifecycle: true, attempt_id: (!self.is_gallery()).then(|| self.id()),
             operation: self.operation, destination: &self.destination, state, artifacts,
         })
     }
@@ -308,16 +308,18 @@ pub(super) fn actual_family_suffix<'a>(source: &'a Path, primaries: &[PathBuf], 
 pub(super) fn resolve_group_destinations(
     directory: &Path, names: &[(String, String)], cancel: &AtomicBool,
     decide: impl FnOnce(&[PathBuf], bool) -> Result<DeliveryConflictDecision, String>,
-) -> Result<(fs::File, Vec<PathBuf>, Option<Vec<Option<ExistingFileStamp>>>), String> {
+) -> Result<(CacheLock, Vec<PathBuf>, Option<Vec<Option<ExistingFileStamp>>>), String> {
     let mut lock = lock_media_delivery()?;
     if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
     let mut conflicts = Vec::new();
     let mut originals = Vec::new();
+    let mut unique = HashSet::new();
     let mut expected = Vec::new();
     let mut can_replace = cfg!(windows);
     for (stem, suffix) in names {
         let name = format!("{stem}{suffix}");
         validate_destination_name(&name)?;
+        if !unique.insert(name.to_lowercase()) { return Err(format!("Artifact destination names collide: {name}")); }
         let path = directory.join(name);
         let stamp = match fs::symlink_metadata(&path) {
             Ok(m) => {
@@ -377,30 +379,31 @@ pub(super) fn choose_group_destinations(directory: &Path, names: &[(String, Stri
     Err("Could not find a free name for the complete artifact group.".to_owned())
 }
 
-pub(super) fn validate_destination_name(name: &str) -> Result<(), String> {
+pub(in crate::infrastructure) fn validate_destination_name(name: &str) -> Result<(), String> {
+    // Windows treats these names as devices even with an extension. Reject
+    // alternate data streams, trailing alias characters and invalid names
+    // before a file is opened or any existing destination is considered.
+    let base = name.split('.').next().unwrap_or_default().trim_end_matches(' ').to_ascii_uppercase();
+    let device = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || ["COM", "LPT"].into_iter().any(|prefix| base.strip_prefix(prefix).is_some_and(|suffix| {
+            matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
+        }));
     if Path::new(name).file_name().and_then(|value| value.to_str()) != Some(name)
-        || name.contains(['/', '\\', ':']) || name.ends_with(['.', ' ']) {
+        || name.contains(['/', '\\', ':', '<', '>', '"', '|', '?', '*'])
+        || name.chars().any(char::is_control) || name.ends_with(['.', ' ']) || device {
         return Err(format!("Invalid artifact destination name: {name}"));
     }
     Ok(())
 }
 
 /// Dedicated installation-local OS lock; independent of cache cleanup and
-/// update gates, and retained on disk so its identity cannot be split by
-/// unlink/recreate. Lock acquisition waits on the OS, not a guessed delay.
-pub(super) fn lock_media_delivery() -> Result<fs::File, String> {
+/// update gates. Lock acquisition waits on the OS.
+pub(super) fn lock_media_delivery() -> Result<CacheLock, String> {
     let directory = application_root().join("data");
     if !plain_cache_directory(&directory) {
         return Err("Unsafe media delivery state directory.".to_owned());
     }
-    let path = directory.join(".media-delivery.lock");
-    match fs::symlink_metadata(&path) {
-        Ok(m) if m.is_file() && !cache_metadata_is_link(&m) => {},
-        Err(e) if e.kind() == ErrorKind::NotFound => {},
-        Err(e) => return Err(format!("Could not inspect media delivery lock: {e}")),
-        _ => return Err("Unsafe media delivery lock.".to_owned()),
-    }
-    let lock = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path)
+    let lock = super::super::cache_lock::open("delivery.lock")
         .map_err(|e| format!("Could not open media delivery lock: {e}"))?;
     lock.lock().map_err(|e| format!("Could not acquire media delivery lock: {e}"))?;
     Ok(lock)

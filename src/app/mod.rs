@@ -137,11 +137,6 @@ fn startup_font_profile(config: &AppConfig) -> FontLoadProfile {
 }
 
 impl NgDlpApp {
-    pub fn new(cc: &CreationContext<'_>) -> Self {
-        let (config, tool_paths) = AppConfig::load_runtime();
-        Self::new_with_runtime(cc, config, tool_paths)
-    }
-
     pub fn new_with_runtime(
         cc: &CreationContext<'_>,
         config: AppConfig,

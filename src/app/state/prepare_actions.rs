@@ -474,23 +474,26 @@ impl AppState {
     }
 
     pub fn set_yt_dlp_path(&mut self, path: impl Into<String>) {
-        self.config.set_yt_dlp_path(path);
-        self.tool_paths.yt_dlp = self.config.yt_dlp_path.clone();
-        let _ = self.config.save();
-        self.refresh_prepare_report();
+        if let Err(error) = self.set_dependency_tool_path(DependencyTool::YtDlp, path.into()) {
+            self.last_action = format!("Could not save dependency path: {error}");
+        }
     }
 
     pub fn set_gallery_dl_path(&mut self, path: impl Into<String>) {
-        self.config.set_gallery_dl_path(path);
-        self.tool_paths.gallery_dl = self.config.gallery_dl_path.clone();
-        let _ = self.config.save();
-        self.refresh_prepare_report();
+        if let Err(error) = self.set_dependency_tool_path(DependencyTool::GalleryDl, path.into()) {
+            self.last_action = format!("Could not save dependency path: {error}");
+        }
     }
 
     pub fn set_yt_dlp_config_path(&mut self, path: impl Into<String>) {
+        let previous = self.config.yt_dlp_config_path.clone();
         self.config.set_yt_dlp_config_path(path);
+        if let Err(error) = self.config.save() {
+            self.config.yt_dlp_config_path = previous;
+            self.last_action = format!("Could not save yt-dlp configuration path: {error}");
+            return;
+        }
         self.tool_paths.yt_dlp_config = self.config.yt_dlp_config_path.clone();
-        let _ = self.config.save();
     }
 
     pub fn available_yt_dlp_config_files(&self) -> Vec<ConfigFileOption> {
@@ -502,24 +505,21 @@ impl AppState {
     }
 
     pub fn set_ffmpeg_path(&mut self, path: impl Into<String>) {
-        self.config.set_ffmpeg_path(path);
-        self.tool_paths.ffmpeg = self.config.ffmpeg_path.clone();
-        let _ = self.config.save();
-        self.refresh_prepare_report();
+        if let Err(error) = self.set_dependency_tool_path(DependencyTool::Ffmpeg, path.into()) {
+            self.last_action = format!("Could not save dependency path: {error}");
+        }
     }
 
     pub fn set_aria2c_path(&mut self, path: impl Into<String>) {
-        self.config.set_aria2c_path(path);
-        self.tool_paths.aria2c = self.config.aria2c_path.clone();
-        let _ = self.config.save();
-        self.refresh_prepare_report();
+        if let Err(error) = self.set_dependency_tool_path(DependencyTool::Aria2c, path.into()) {
+            self.last_action = format!("Could not save dependency path: {error}");
+        }
     }
 
     pub fn set_deno_path(&mut self, path: impl Into<String>) {
-        self.config.set_deno_path(path);
-        self.tool_paths.deno = self.config.deno_path.clone();
-        let _ = self.config.save();
-        self.refresh_prepare_report();
+        if let Err(error) = self.set_dependency_tool_path(DependencyTool::Deno, path.into()) {
+            self.last_action = format!("Could not save dependency path: {error}");
+        }
     }
 
     pub(super) fn sync_available_managed_tool_paths_from_update_snapshot(&mut self) {
@@ -539,23 +539,18 @@ impl AppState {
             return;
         }
 
-        let mut changed = false;
         for tool in available_tools {
-            let current_path = self.dependency_tool_path(tool).to_owned();
-            if !current_path.trim().is_empty()
-                && dependency_tool_is_available(tool, current_path.as_str())
+            let current_path = self.dependency_tool_path(tool);
+            if !self.config.selected_dependency_path(tool).trim().is_empty()
+                || dependency_tool_is_available(tool, current_path)
             {
                 continue;
             }
             let managed_path = tool.default_portable_path().to_owned();
-            if !dependency_tool_is_available(tool, managed_path.as_str()) {
-                continue;
+            if dependency_tool_is_available(tool, managed_path.as_str()) {
+                // This is automatic discovery, not a user's new selection.
+                self.set_runtime_dependency_tool_path(tool, managed_path);
             }
-            changed |= self.set_dependency_tool_path_without_refresh(tool, managed_path);
-        }
-
-        if changed {
-            let _ = self.config.save();
         }
     }
 
@@ -694,7 +689,10 @@ impl AppState {
         match detect_dependency_tool(tool) {
             Some(path) => {
                 let display_path = path.display().to_string();
-                self.set_dependency_tool_path(tool, display_path.clone());
+                if let Err(error) = self.set_dependency_tool_path(tool, display_path.clone()) {
+                    self.last_action = format!("Could not save dependency path: {error}");
+                    return;
+                }
                 self.last_action = i18n::format_fixed_english(
                     "{tool} detected automatically: {path}",
                     &[("{tool}", tool.label()), ("{path}", display_path.as_str())],
@@ -728,7 +726,10 @@ impl AppState {
             match detect_dependency_tool(tool) {
                 Some(path) => {
                     let display_path = path.display().to_string();
-                    self.set_dependency_tool_path(tool, display_path.clone());
+                    if let Err(error) = self.set_dependency_tool_path(tool, display_path.clone()) {
+                        self.last_action = format!("Could not save dependency path: {error}");
+                        return;
+                    }
                     detected.push(format!("{}: {}", tool.label(), display_path));
                 }
                 None => missing.push(tool.label()),
@@ -765,48 +766,34 @@ impl AppState {
         self.last_action = message;
     }
 
-    fn set_dependency_tool_path(&mut self, tool: DependencyTool, path: String) {
-        self.set_dependency_tool_path_without_refresh(tool, path);
-        let _ = self.config.save();
+    fn set_dependency_tool_path(&mut self, tool: DependencyTool, path: String) -> Result<(), String> {
+        // Validate the selection before changing either persistent or live state.
+        crate::infrastructure::runtime_paths::resolve_application_path(Path::new(path.trim()))?;
+        let previous = self.config.clone();
+        match tool {
+            DependencyTool::YtDlp => self.config.set_yt_dlp_path(path),
+            DependencyTool::GalleryDl => self.config.set_gallery_dl_path(path),
+            DependencyTool::Ffmpeg => self.config.set_ffmpeg_path(path),
+            DependencyTool::Aria2c => self.config.set_aria2c_path(path),
+            DependencyTool::Deno => self.config.set_deno_path(path),
+        }
+        if let Err(error) = self.config.save() {
+            self.config = previous;
+            return Err(error);
+        }
+        let selected = self.config.selected_dependency_path(tool).to_owned();
+        self.set_runtime_dependency_tool_path(tool, selected);
         self.refresh_prepare_report();
+        Ok(())
     }
 
-    fn set_dependency_tool_path_without_refresh(
-        &mut self,
-        tool: DependencyTool,
-        path: String,
-    ) -> bool {
+    fn set_runtime_dependency_tool_path(&mut self, tool: DependencyTool, path: String) {
         match tool {
-            DependencyTool::YtDlp => {
-                let before = self.config.yt_dlp_path.clone();
-                self.config.set_yt_dlp_path(path);
-                self.tool_paths.yt_dlp = self.config.yt_dlp_path.clone();
-                before != self.config.yt_dlp_path
-            }
-            DependencyTool::GalleryDl => {
-                let before = self.config.gallery_dl_path.clone();
-                self.config.set_gallery_dl_path(path);
-                self.tool_paths.gallery_dl = self.config.gallery_dl_path.clone();
-                before != self.config.gallery_dl_path
-            }
-            DependencyTool::Ffmpeg => {
-                let before = self.config.ffmpeg_path.clone();
-                self.config.set_ffmpeg_path(path);
-                self.tool_paths.ffmpeg = self.config.ffmpeg_path.clone();
-                before != self.config.ffmpeg_path
-            }
-            DependencyTool::Aria2c => {
-                let before = self.config.aria2c_path.clone();
-                self.config.set_aria2c_path(path);
-                self.tool_paths.aria2c = self.config.aria2c_path.clone();
-                before != self.config.aria2c_path
-            }
-            DependencyTool::Deno => {
-                let before = self.config.deno_path.clone();
-                self.config.set_deno_path(path);
-                self.tool_paths.deno = self.config.deno_path.clone();
-                before != self.config.deno_path
-            }
+            DependencyTool::YtDlp => self.tool_paths.yt_dlp = path,
+            DependencyTool::GalleryDl => self.tool_paths.gallery_dl = path,
+            DependencyTool::Ffmpeg => self.tool_paths.ffmpeg = path,
+            DependencyTool::Aria2c => self.tool_paths.aria2c = path,
+            DependencyTool::Deno => self.tool_paths.deno = path,
         }
     }
 

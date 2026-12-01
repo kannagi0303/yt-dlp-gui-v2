@@ -6714,7 +6714,7 @@ impl AppState {
         if cache_key.is_empty() {
             return None;
         }
-        let path = music_lrc_cache_path(&self.music_stream_cache_root(), cache_key);
+        let path = existing_music_lrc_cache_path(&self.music_stream_cache_root(), cache_key)?;
         if !path.is_file() {
             return None;
         }
@@ -8279,9 +8279,9 @@ impl AppState {
             .complete_music_cache_media_path(item)
             .and_then(|path| fs::metadata(path).ok())
             .map(|metadata| metadata.len());
-        let modified = fs::metadata(&analysis_path)
-            .and_then(|metadata| metadata.modified())
-            .ok();
+        if !crate::app::music_cache_io::existing_music_cache_directory(&self.music_stream_cache_root(), analysis_path.parent()?)
+            || crate::app::music_cache_io::regular_music_cache_length(&analysis_path).is_none() { return None; }
+        let modified = Some(fs::symlink_metadata(&analysis_path).ok()?.modified().ok()?);
         let cache_id = analysis_path.to_string_lossy().into_owned();
         let cache = MUSIC_ANALYSIS_MANIFEST_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
 

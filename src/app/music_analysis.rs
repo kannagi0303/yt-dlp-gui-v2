@@ -438,34 +438,25 @@ pub(crate) fn spawn_music_analysis_if_needed(
         let mut progress = |percent: f32, stage: &'static str| {
             set_music_analysis_progress(&analysis_path, percent, stage, false, None);
         };
-        if let Err(error) = analyze_music_file_if_needed_with_progress(
-            &media_path,
-            &ext,
-            &analysis_path,
-            duration_hint_seconds,
-            Some(&mut progress),
-        ) {
+        let result = (|| -> Result<(), String> {
+            let _access = crate::infrastructure::app_instance_registry::lock_background_cache_access()
+                .map_err(|e| format!("Could not acquire Music analysis cache access: {e}"))?;
+            let (_generation, manifest) = crate::app::music_cache_io::lock_completed_music_cache(&media_path)?;
+            if manifest.ext != ext || analysis_path.parent() != media_path.parent()
+                || analysis_path.file_name() != Some(std::ffi::OsStr::new("analysis.yaml")) {
+                return Err("Music analysis cache identity changed.".to_owned());
+            }
+            crate::app::music_cache_io::verify_music_cache_file(&analysis_path)?;
+            analyze_music_file_if_needed_with_progress(&media_path, &ext, &analysis_path,
+                duration_hint_seconds, Some(&mut progress))
+        })();
+        if let Err(error) = result {
             set_music_analysis_progress(&analysis_path, 1.0, "failed", true, Some(error.clone()));
             eprintln!("[music-analysis] skipped {}: {error}", media_path.display());
         } else {
             set_music_analysis_progress(&analysis_path, 1.0, "complete", true, None);
         }
     });
-}
-
-pub(crate) fn analyze_music_file_if_needed(
-    media_path: &Path,
-    ext: &str,
-    analysis_path: &Path,
-    duration_hint_seconds: Option<f64>,
-) -> Result<(), String> {
-    analyze_music_file_if_needed_with_progress(
-        media_path,
-        ext,
-        analysis_path,
-        duration_hint_seconds,
-        None,
-    )
 }
 
 fn analyze_music_file_if_needed_with_progress(
@@ -545,13 +536,16 @@ fn emit_analysis_progress(
 }
 
 fn analysis_is_current(media_path: &Path, analysis_path: &Path) -> bool {
-    let Ok(metadata) = fs::metadata(media_path) else {
-        return false;
-    };
+    let Some(dir) = media_path.parent() else { return false; };
+    let Some(audio_root) = dir.parent() else { return false; };
+    if analysis_path.parent() != Some(dir)
+        || !crate::app::music_cache_io::existing_music_cache_directory(audio_root, dir) { return false; }
+    let Some(size) = crate::app::music_cache_io::regular_music_cache_length(media_path) else { return false; };
+    if crate::app::music_cache_io::regular_music_cache_length(analysis_path).is_none() { return false; }
     let Some(manifest) = read_yaml_file::<MusicAnalysisManifest>(analysis_path) else {
         return false;
     };
-    music_analysis_manifest_is_current(&manifest, Some(metadata.len()))
+    music_analysis_manifest_is_current(&manifest, Some(size))
 }
 
 pub(crate) fn music_analysis_manifest_is_current(

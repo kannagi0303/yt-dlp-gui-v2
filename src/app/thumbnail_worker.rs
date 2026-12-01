@@ -50,25 +50,22 @@ pub fn run_thumbnail_fetch_worker(
                         None
                     }
                 });
-        let mut fetched = cached.is_none();
         let decoded = if let Some(image) = cached {
-            Ok(ThumbnailPixels::from_decoded(image, options.bounds))
+            Ok((image, false))
         } else {
             match fetch_thumbnail_candidates(
                 &urls,
                 &proxy_url,
                 no_check_certificates,
-                options.bounds,
             ) {
-                Ok(image) => Ok(image),
+                Ok(image) => Ok((image, true)),
                 Err(error) => {
                     let fallback = options
                         .queue_cache
                         .as_ref()
                         .and_then(|request| request.cache.load_fallback(request).ok().flatten());
                     if let Some(image) = fallback {
-                        fetched = false;
-                        Ok(ThumbnailPixels::from_decoded(image, options.bounds))
+                        Ok((image, false))
                     } else {
                         Err(error)
                     }
@@ -76,14 +73,15 @@ pub fn run_thumbnail_fetch_worker(
             }
         };
         match decoded {
-            Ok(decoded) => {
+            Ok((image, fetched)) => {
+                let display = ThumbnailPixels::from_decoded(&image, options.bounds);
                 if result_tx
                     .send(ThumbnailFetchEvent {
                         key: key.clone(),
                         attempt,
                         retryable: false,
                         stage: ThumbnailFetchStage::Foreground,
-                        result: Ok(decoded.foreground()),
+                        result: Ok(display.foreground()),
                     })
                     .is_ok()
                 {
@@ -93,12 +91,13 @@ pub fn run_thumbnail_fetch_worker(
                             attempt,
                             retryable: false,
                             stage: ThumbnailFetchStage::BlurredBackground,
-                            result: Ok(decoded.blurred_background()),
+                            result: Ok(display.blurred_background()),
                         });
                     }
                     if fetched {
                         if let Some(request) = options.queue_cache.as_ref() {
-                            if let Err(error) = request.cache.store(request, decoded.rgba()) {
+                            let saved = ThumbnailPixels::from_decoded(&image, request.save_bounds());
+                            if let Err(error) = request.cache.store(request, saved.rgba()) {
                                 eprintln!("[thumbnail-cache] {error}");
                             }
                         }
@@ -147,13 +146,12 @@ fn fetch_thumbnail_candidates(
     urls: &[String],
     proxy_url: &str,
     no_check_certificates: bool,
-    bounds: [u32; 2],
-) -> Result<ThumbnailPixels, ThumbnailFailure> {
+) -> Result<image::DynamicImage, ThumbnailFailure> {
     let mut last_error = ThumbnailFailure::terminal("Thumbnail load failed: no candidates");
     // Bound work for sites returning large thumbnail lists. Network failures retry
     // the request later; only a missing or undecodable image advances candidates.
     for url in urls.iter().take(8) {
-        match fetch_thumbnail_image(url, proxy_url, no_check_certificates, bounds) {
+        match fetch_thumbnail_image(url, proxy_url, no_check_certificates) {
             Ok(image) => return Ok(image),
             Err(error) if error.try_next_candidate => last_error = error,
             Err(error) => return Err(error),
@@ -166,15 +164,13 @@ fn fetch_thumbnail_image(
     url: &str,
     proxy_url: &str,
     no_check_certificates: bool,
-    bounds: [u32; 2],
-) -> Result<ThumbnailPixels, ThumbnailFailure> {
+) -> Result<image::DynamicImage, ThumbnailFailure> {
     let bytes = fetch_thumbnail_bytes_result(url, proxy_url, no_check_certificates)?;
-    let image = image::load_from_memory(&bytes).map_err(|error| ThumbnailFailure {
+    image::load_from_memory(&bytes).map_err(|error| ThumbnailFailure {
         message: format!("Thumbnail decode failed: {error}"),
         retryable: false,
         try_next_candidate: true,
-    })?;
-    Ok(ThumbnailPixels::from_decoded(image, bounds))
+    })
 }
 
 pub(crate) fn fetch_thumbnail_bytes(

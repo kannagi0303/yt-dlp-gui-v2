@@ -23,7 +23,7 @@ function Get-ProjectArchiveFiles($directory, [string]$prefix) {
             $relativePath -like 'extension/qa-output*' -or
             $entry.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -or
             $entry.Name -in @('.git', 'node_modules', '.vite', '.svelte-kit', 'yt-dlp-gui.yaml',
-                'Thumbs.db', 'Desktop.ini', '.DS_Store') -or
+                'yt-dlp-gui.yaml.lock', 'Thumbs.db', 'Desktop.ini', '.DS_Store') -or
             $entry.Name -match '^\.env(?:\.|$)' -or
             $entry.Extension -in @('.zip', '.exe', '.pdb', '.tmp', '.log') -or
             $entry.Name -like '.project-export-*') {

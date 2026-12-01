@@ -33,7 +33,7 @@ pub(crate) fn write_bytes_atomically(path: &Path, bytes: &[u8]) -> Result<(), St
         let mut random = [0u8; 16];
         getrandom::fill(&mut random)
             .map_err(|error| format!("Could not generate snapshot staging name: {error}"))?;
-        let temporary = parent.join(format!(".v2-yaml-{:032x}.tmp", u128::from_le_bytes(random)));
+        let temporary = parent.join(format!("yaml-{:032x}.tmp", u128::from_le_bytes(random)));
         let mut file = match OpenOptions::new().write(true).create_new(true).open(&temporary) {
             Ok(file) => file,
             Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
@@ -52,12 +52,12 @@ pub(crate) fn write_bytes_atomically(path: &Path, bytes: &[u8]) -> Result<(), St
 }
 
 #[cfg(not(windows))]
-fn replace_snapshot(source: &Path, destination: &Path) -> std::io::Result<()> {
+pub(super) fn replace_snapshot(source: &Path, destination: &Path) -> std::io::Result<()> {
     fs::rename(source, destination)
 }
 
 #[cfg(windows)]
-fn replace_snapshot(source: &Path, destination: &Path) -> std::io::Result<()> {
+pub(super) fn replace_snapshot(source: &Path, destination: &Path) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     #[link(name = "kernel32")]
     unsafe extern "system" {

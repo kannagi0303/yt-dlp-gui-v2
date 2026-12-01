@@ -706,6 +706,8 @@ impl AppState {
             source_url: item.source_url.clone(),
             direct_url: item.music_stream_url.clone(),
             headers: item.music_stream_headers.clone(),
+            proxy_url: self.tool_paths.proxy_url.clone(),
+            no_check_certificates: self.tool_paths.no_check_certificates,
             title: item.title.clone(),
             album_title: item.music_album_title.clone(),
             thumbnail_url: item.thumbnail_url.clone(),

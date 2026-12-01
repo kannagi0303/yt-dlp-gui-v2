@@ -1,13 +1,13 @@
+use crate::infrastructure::cache_lock::CacheLock;
 use std::{
-    fs::{self, File, OpenOptions},
-    io::Write,
+    fs,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize};
 
-use super::yaml_store::read_yaml_file;
+use super::{runtime_paths::{application_root, cache_metadata_is_link, ensure_installation_data_subdirectory, plain_cache_directory, verify_cache_file_entry},
+    yaml_store::{read_yaml_file, write_bytes_atomically}};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct CookieSiteIndex {
@@ -45,8 +45,19 @@ pub(crate) fn cookie_site_index_path(cookie_dir: &Path) -> PathBuf {
 
 pub(crate) fn read_cookie_site_index(cookie_dir: &Path) -> Result<Option<CookieSiteIndex>, String> {
     let path = cookie_site_index_path(cookie_dir);
-    if !path.is_file() {
-        return Ok(None);
+    let data = application_root().join("data");
+    if cookie_dir != data.join("cookies") { return Err("Invalid managed Cookie directory.".into()); }
+    for directory in [data.as_path(), cookie_dir] {
+        match fs::symlink_metadata(directory) {
+            Ok(m) if m.is_dir() && !cache_metadata_is_link(&m) => {},
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            _ => return Err("Unsafe or inaccessible managed Cookie directory.".into()),
+        }
+    }
+    match fs::symlink_metadata(&path) {
+        Ok(m) if m.is_file() && !cache_metadata_is_link(&m) => {},
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        _ => return Err("Unsafe or inaccessible Cookie index file.".into()),
     }
     read_yaml_file(&path)
         .ok_or_else(|| format!("Could not parse cookie site index: {}", path.display()))
@@ -54,7 +65,7 @@ pub(crate) fn read_cookie_site_index(cookie_dir: &Path) -> Result<Option<CookieS
 }
 
 pub(crate) fn read_cookie_site_index_or_default(cookie_dir: &Path) -> CookieSiteIndex {
-    read_yaml_file(&cookie_site_index_path(cookie_dir)).unwrap_or_default()
+    read_cookie_site_index(cookie_dir).ok().flatten().unwrap_or_default()
 }
 
 pub(crate) fn write_cookie_site_index(
@@ -68,15 +79,11 @@ pub(crate) fn write_cookie_site_index(
 
 /// Hold across the entire read/modify/write, including the Cookie file.
 /// Every writer uses the same cross-process lock; closing the File releases it.
-pub(crate) fn lock_cookie_store(cookie_dir: &Path) -> Result<File, String> {
-    fs::create_dir_all(cookie_dir).map_err(|_| "Could not create cookie directory.".to_owned())?;
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(cookie_dir.join(".cookie-store.lock"))
-        .map_err(|_| "Could not open cookie store lock.".to_owned())?;
+pub(crate) fn lock_cookie_store(cookie_dir: &Path) -> Result<CacheLock, String> {
+    if cookie_dir != application_root().join("data/cookies") { return Err("Invalid managed Cookie directory.".into()); }
+    ensure_installation_data_subdirectory("cookies")?;
+    let lock = super::cache_lock::open("cookies.lock")
+        .map_err(|e| format!("Could not open cookie store lock: {e}"))?;
     lock.lock()
         .map_err(|_| "Could not lock cookie store.".to_owned())?;
     Ok(lock)
@@ -88,31 +95,13 @@ pub(crate) fn write_cookie_store_file_atomically(
     bytes: &[u8],
 ) -> Result<(), String> {
     let parent = target.parent().ok_or("Cookie save target is invalid.")?;
-    fs::create_dir_all(parent).map_err(|_| "Could not create cookie directory.")?;
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| "Clock unavailable.")?
-        .as_nanos();
-    let name = target
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or("Cookie save target is invalid.")?;
-    let temporary = parent.join(format!(".{name}.{}-{stamp}.tmp", std::process::id()));
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)
-        .map_err(|_| "Could not stage saved cookies.")?;
-    let result = (|| {
-        file.write_all(bytes)
-            .map_err(|_| "Could not write saved cookies.")?;
-        file.sync_all()
-            .map_err(|_| "Could not flush saved cookies.")?;
-        drop(file);
-        fs::rename(&temporary, target).map_err(|_| "Could not replace saved cookies.")
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
+    let data = application_root().join("data");
+    if parent != data.join("cookies") || !plain_cache_directory(&data) || !plain_cache_directory(parent) {
+        return Err("Unsafe managed Cookie save directory.".into());
     }
-    result.map_err(str::to_owned)
+    let name = target.file_name().and_then(|name| name.to_str()).ok_or("Cookie save target is invalid.")?;
+    super::download_workspace::validate_destination_name(name)?;
+    if name != "sites.yaml" && !name.ends_with(".cookies.txt") { return Err("Invalid managed Cookie filename.".into()); }
+    verify_cache_file_entry(target)?;
+    write_bytes_atomically(target, bytes)
 }

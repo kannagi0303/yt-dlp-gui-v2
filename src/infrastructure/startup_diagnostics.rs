@@ -3,23 +3,36 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock, TryLockError};
 use std::time::{SystemTime, UNIX_EPOCH};
+use super::cache_lock::CacheLock;
 
 const DIAGNOSTICS_ARG: &str = "--startup-diagnostics";
 const LOG_FILE_NAME: &str = "startup-diagnostics.log";
 
-static DIAGNOSTICS: OnceLock<Option<DiagnosticsSink>> = OnceLock::new();
+static DIAGNOSTICS: OnceLock<Mutex<Option<DiagnosticsSink>>> = OnceLock::new();
 
 struct DiagnosticsSink {
     path: PathBuf,
-    file: Mutex<File>,
+    file: File,
+    _lock: CacheLock,
 }
 
-pub fn enable_startup_diagnostics_if_requested() -> bool {
+pub(crate) struct StartupDiagnosticsGuard;
+
+impl Drop for StartupDiagnosticsGuard {
+    fn drop(&mut self) {
+        if let Some(sink) = DIAGNOSTICS.get() {
+            let previous = sink.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+            drop(previous);
+        }
+    }
+}
+
+pub(crate) fn enable_startup_diagnostics_if_requested() -> Option<StartupDiagnosticsGuard> {
     let enabled = std::env::args_os()
         .skip(1)
         .any(|arg| arg.to_string_lossy() == DIAGNOSTICS_ARG);
 
-    let _ = DIAGNOSTICS.set(enabled.then(open_diagnostics_sink).flatten());
+    let _ = DIAGNOSTICS.set(Mutex::new(enabled.then(open_diagnostics_sink).flatten()));
     if is_startup_diagnostics_enabled() {
         record_startup_event(
             "diagnostics",
@@ -33,15 +46,15 @@ pub fn enable_startup_diagnostics_if_requested() -> bool {
         record_startup_event("diagnostics", format!("args={}", command_line_for_log()));
     }
 
-    is_startup_diagnostics_enabled()
+    is_startup_diagnostics_enabled().then_some(StartupDiagnosticsGuard)
 }
 
 pub fn is_startup_diagnostics_enabled() -> bool {
-    diagnostics_sink().is_some()
+    diagnostics_log_path().is_some()
 }
 
 pub fn diagnostics_log_path() -> Option<PathBuf> {
-    diagnostics_sink().map(|sink| sink.path.clone())
+    DIAGNOSTICS.get()?.lock().ok()?.as_ref().map(|sink| sink.path.clone())
 }
 
 pub fn record_startup_checkpoint(label: impl AsRef<str>) {
@@ -60,69 +73,40 @@ pub fn record_panic_info(panic_info: &dyn std::fmt::Display) {
     record_line(format!("panic: {panic_info}"));
 }
 
-fn diagnostics_sink() -> Option<&'static DiagnosticsSink> {
-    DIAGNOSTICS.get().and_then(Option::as_ref)
-}
-
 fn record_line(message: String) {
-    let Some(sink) = diagnostics_sink() else {
+    let Some(sink) = DIAGNOSTICS.get() else {
         return;
     };
     let line = format!("[{}] {message}\n", unix_timestamp_millis());
-    match sink.file.try_lock() {
-        Ok(mut file) => {
-            let _ = file.write_all(line.as_bytes());
-            let _ = file.flush();
-        }
-        Err(TryLockError::Poisoned(error)) => {
-            let mut file = error.into_inner();
-            let _ = file.write_all(line.as_bytes());
-            let _ = file.flush();
-        }
-        Err(TryLockError::WouldBlock) => {}
+    let mut slot = match sink.try_lock() {
+        Ok(slot) => slot,
+        Err(TryLockError::Poisoned(error)) => error.into_inner(),
+        Err(TryLockError::WouldBlock) => return,
+    };
+    if let Some(sink) = slot.as_mut() {
+        let _ = sink.file.write_all(line.as_bytes());
+        let _ = sink.file.flush();
     }
 }
 
 fn open_diagnostics_sink() -> Option<DiagnosticsSink> {
-    for path in diagnostics_log_candidates() {
-        if let Ok(file) = OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .open(&path)
-        {
-            return Some(DiagnosticsSink {
-                path,
-                file: Mutex::new(file),
-            });
-        }
+    let _access = super::app_instance_registry::try_child_cache_access().ok()?;
+    let directory = super::runtime_paths::diagnostic_cache_directory().ok()?;
+    let lock = super::cache_lock::open_for_path("startup", &directory).ok()?;
+    lock.try_lock().ok()?;
+    let path = directory.join(LOG_FILE_NAME);
+    super::runtime_paths::verify_cache_file_entry(&path).ok()?;
+    let mut options = OpenOptions::new();
+    options.create(true).write(true);
+    #[cfg(windows)] {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(0x1 | 0x2).custom_flags(0x00200000);
     }
-    None
-}
-
-fn diagnostics_log_candidates() -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(parent) = exe_path.parent() {
-            candidates.push(parent.join(LOG_FILE_NAME));
-        }
-    }
-    if let Ok(current_dir) = std::env::current_dir() {
-        candidates.push(current_dir.join(LOG_FILE_NAME));
-    }
-    candidates.push(std::env::temp_dir().join(LOG_FILE_NAME));
-    dedup_paths(candidates)
-}
-
-fn dedup_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    let mut unique = Vec::new();
-    for path in paths {
-        if unique.iter().any(|candidate| candidate == &path) {
-            continue;
-        }
-        unique.push(path);
-    }
-    unique
+    let file = options.open(&path).ok()?;
+    let metadata = file.metadata().ok()?;
+    if !metadata.is_file() || super::runtime_paths::cache_metadata_is_link(&metadata) { return None; }
+    file.set_len(0).ok()?;
+    Some(DiagnosticsSink { path, file, _lock: lock })
 }
 
 fn command_line_for_log() -> String {

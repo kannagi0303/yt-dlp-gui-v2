@@ -59,23 +59,33 @@ impl Drop for TraceScope {
 pub(crate) fn record(event: &'static str, fields: Value) {
     let trace = current_trace();
     let result = (|| -> std::io::Result<()> {
-        let directory = super::runtime_paths::application_root().join("data/diagnostics");
-        fs::create_dir_all(&directory)?;
-        let lock = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(directory.join("operations.lock"))?;
+        use super::runtime_paths::{diagnostic_cache_directory, verify_cache_file_entry};
+        let _access = super::app_instance_registry::try_child_cache_access()?;
+        let directory = diagnostic_cache_directory().map_err(std::io::Error::other)?;
+        let lock = super::cache_lock::open_for_path("operations", &directory)?;
         lock.lock()?;
         let path = directory.join("operations.jsonl");
+        let previous = directory.join("operations.previous.jsonl");
+        verify_cache_file_entry(&path).map_err(std::io::Error::other)?;
+        verify_cache_file_entry(&previous).map_err(std::io::Error::other)?;
         if fs::metadata(&path).is_ok_and(|m| m.len() >= MAX_BYTES) {
-            // Only our own bounded journal is rotated; no user queue/cache is touched.
-            fs::copy(&path, directory.join("operations.previous.jsonl"))?;
-            OpenOptions::new().write(true).truncate(true).open(&path)?;
+            // Move within the same directory; never read an unbounded log
+            // into memory or unlink the previous generation first.
+            fs::rename(&path, &previous)?;
         }
         let row = json!({"timestampMs": timestamp_ms(), "pid": std::process::id(), "traceId": trace, "event": event, "fields": fields});
-        let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+        let mut options = OpenOptions::new();
+        options.create(true).append(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.share_mode(0x1 | 0x2).custom_flags(0x00200000);
+        }
+        let mut file = options.open(path)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() || super::runtime_paths::cache_metadata_is_link(&metadata) {
+            return Err(std::io::Error::other("Unsafe diagnostics journal file."));
+        }
         writeln!(file, "{row}")?;
         file.flush()
     })();

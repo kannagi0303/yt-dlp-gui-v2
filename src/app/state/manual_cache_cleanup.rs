@@ -9,7 +9,14 @@ use crate::infrastructure::runtime_paths::{
 // Existing, reproducible cache namespaces only. Never include manifest, state,
 // temp, download or transcode work here: their consumers still own their lifecycle.
 // Explicitly disposable download workspaces are separately planned and guarded.
-const REGENERABLE_CACHE_DIRS: &[&str] = &["audio", "queue-thumbnails-v1", "yt-dlp", "deno"];
+// cache/lock is retired by its handle owners, including the gate held by this cleanup.
+const REGENERABLE_CACHE_DIRS: &[&str] = &[
+    "audio",
+    crate::infrastructure::queue_thumbnail_cache::DIRECTORY,
+    "queue-thumbnails-v1",
+    "yt-dlp",
+    "deno",
+];
 // SQLite may leave these exact sidecar names after an interrupted transaction.
 // Do not remove arbitrary files or directories with a matching prefix.
 const GALLERY_CACHE_SIDECAR_SUFFIXES: &[&str] = &["-journal", "-wal", "-shm", ""];
@@ -31,19 +38,17 @@ pub(super) fn calculate_cache_management_summary(root: &Path) -> CacheManagement
         Ok(None) => return CacheManagementSummary { available: true, ..Default::default() },
         Err(_) => return CacheManagementSummary::default(),
     };
-    let total_bytes = REGENERABLE_CACHE_DIRS.iter().map(|name| dir_size_bytes(&root.join(name))).sum::<u64>()
-        .saturating_add(gallery_cache_targets(&root).filter_map(|path| {
-            let metadata = fs::symlink_metadata(path).ok()?;
-            (metadata.is_file() && !cache_metadata_is_link(&metadata)).then_some(metadata.len())
-        }).sum::<u64>());
+    let total_bytes = dir_size_bytes(&root);
+    use crate::infrastructure::download_workspace_recovery::cleanup;
+    let flat_bytes = cleanup::flat_workspace_bytes(&root);
     let workspace_bytes = fs::read_dir(&root).ok().into_iter().flatten().filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|path| crate::infrastructure::download_workspace_recovery::cleanup::is_download_workspace(path))
-        .map(|path| dir_size_bytes(&path)).fold(0u64, u64::saturating_add);
+        .filter(|path| plain_cache_directory(path) && cleanup::is_download_workspace(path))
+        .map(|path| dir_size_bytes(&path)).fold(flat_bytes, u64::saturating_add);
     let music_root = root.join("audio");
     let music_bytes = dir_size_bytes(&music_root);
     let expired_music_bytes = expired_music_cache_size_bytes(&music_root);
-    CacheManagementSummary { available: true, total_bytes: total_bytes.saturating_add(workspace_bytes), music_bytes, expired_music_bytes, workspace_bytes }
+    CacheManagementSummary { available: true, total_bytes, music_bytes, expired_music_bytes, workspace_bytes }
 }
 
 fn dir_size_bytes(path: &Path) -> u64 {
@@ -135,7 +140,7 @@ pub(super) fn remove_safe_app_cache_contents(root: &Path, approved_targets: &[Pa
     }
     use crate::infrastructure::download_workspace_recovery::cleanup;
     for path in approved_targets.iter().filter(|path| cleanup::is_download_workspace(path)) {
-        if let Some(bytes) = cleanup::reclaim_workspace(path, true)? {
+        if let Some(bytes) = cleanup::reclaim_workspace(path)? {
             summary.bytes = summary.bytes.saturating_add(bytes);
             summary.entries = summary.entries.saturating_add(1);
         }
@@ -149,5 +154,5 @@ fn remove_path(path: &Path) -> std::io::Result<()> {
     if !plain_cache_directory(path) {
         return Err(Error::new(ErrorKind::InvalidInput, "Refusing to remove a linked cache directory."));
     }
-    fs::remove_dir_all(path)
+    crate::infrastructure::runtime_paths::reclaim_owned_tree(path).map(|_| ())
 }

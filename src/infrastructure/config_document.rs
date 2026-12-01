@@ -1,7 +1,7 @@
 //! Hierarchical sparse YAML with generated English comments.
 use serde_yaml::{Mapping, Value};
 
-use super::{AppConfig, DependencyTool};
+use super::AppConfig;
 
 #[path = "config_schema.rs"]
 mod schema;
@@ -48,6 +48,35 @@ pub(super) fn encode(config: &AppConfig) -> Result<String, String> {
         write_mapping(&mut output, document.as_mapping().unwrap(), "", 0)?;
     }
     Ok(output)
+}
+
+/// Merge GUI edits against the snapshot that this GUI actually loaded/saved.
+/// Independently committed fields remain owned by their explicit transactions.
+pub(super) fn merge_gui_changes(
+    current: AppConfig, previous: &Value, edited: &Value,
+) -> Result<Option<AppConfig>, String> {
+    let mut latest = serde_yaml::to_value(&current).map_err(|e| e.to_string())?;
+    let mut changed = false;
+    for field in schema::FIELDS {
+        if matches!(field.source, "download_dir" | "auto_update_dependencies"
+            | "component_update_cache" | "passive_yt_dlp_state") {
+            continue;
+        }
+        let before = read_path(previous, field.source)?;
+        let after = read_path(edited, field.source)?;
+        if before == after || read_path(&latest, field.source)? == after { continue; }
+        match after {
+            Some(value) => insert_path(&mut latest, field.source, value.clone()),
+            None => {
+                take_path(latest.as_mapping_mut().ok_or("Settings snapshot is not a mapping")?, field.source)?;
+            }
+        }
+        changed = true;
+    }
+    if !changed { return Ok(None); }
+    let mut merged: AppConfig = serde_yaml::from_value(latest).map_err(|e| e.to_string())?;
+    merged.unrecognized_settings = current.unrecognized_settings;
+    Ok(Some(merged))
 }
 
 /// Move schema-owned leaves out of the input, retaining their unknown siblings.
@@ -109,10 +138,8 @@ fn is_standard_path(source: &str, value: &Value) -> bool {
     let standard = match source {
         "download_dir" => ".\\download",
         "cache_dir" => ".\\cache",
-        "yt_dlp_path" => DependencyTool::YtDlp.default_portable_path(),
-        "ffmpeg_path" => DependencyTool::Ffmpeg.default_portable_path(),
-        "aria2c_path" => DependencyTool::Aria2c.default_portable_path(),
-        "deno_path" => DependencyTool::Deno.default_portable_path(),
+        // Explicit executable selections, even the standard portable path,
+        // are distinct from omitted (auto-detect) preferences.
         _ => return false,
     };
     value.as_str().is_some_and(|path| path == standard)

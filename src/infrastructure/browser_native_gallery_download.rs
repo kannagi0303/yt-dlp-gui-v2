@@ -19,7 +19,7 @@ use crate::{
             GalleryDlMetadataEvent, PreparedGalleryDlDownload, parse_gallery_dl_download_event,
         },
         gallery_xmp::write_gallery_xmp,
-        track_child_process,
+        spawn_tracked_child,
     },
 };
 
@@ -37,11 +37,8 @@ pub(super) fn run_gallery_download(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = prepared
-        .command
-        .spawn()
+    let (mut child, mut tracked) = spawn_tracked_child(&mut prepared.command, "gallery-dl browser post download")
         .map_err(|error| format!("Could not start gallery-dl: {error}"))?;
-    let _tracked = track_child_process(&child, "gallery-dl browser post download");
     // Cover cancellation between the caller's initial check and registration.
     if cancelled.load(Ordering::Acquire) {
         crate::infrastructure::force_cleanup_tracked_processes();
@@ -141,8 +138,9 @@ pub(super) fn run_gallery_download(
             }
             Ok(String::from_utf8_lossy(&tail).trim().to_owned())
         });
-        let status = child.wait();
+        let status = crate::infrastructure::process_guard::wait_tracked_child(&mut child);
         if status.is_err() {
+            crate::infrastructure::terminate_process_tree(child.id());
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -154,10 +152,12 @@ pub(super) fn run_gallery_download(
         )
     });
 
+    let tree_complete = tracked.finish();
     if cancelled.load(Ordering::Acquire) {
         diagnostic.finish("cancelled", serde_json::json!({}));
         return Ok(Vec::new());
     }
+    if !tree_complete { return Err("Could not confirm gallery-dl download process tree completion".into()); }
     let status = status.map_err(|error| format!("Could not wait for gallery-dl: {error}"))?;
     crate::infrastructure::operation_diagnostics::record(
         "tool.exit",

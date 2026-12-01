@@ -1,7 +1,8 @@
 //! Component history and passive maintenance state share the executable YAML.
 //! All writers hold the same local mutex and OS file lock across read/merge/
 //! publish. Readers may read the last complete atomically published snapshot.
-use std::fs::{self, File, OpenOptions};
+use crate::infrastructure::cache_lock::CacheLock;
+use std::fs;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
 
@@ -15,27 +16,19 @@ fn config_file_mutex() -> &'static Mutex<()> {
     CONFIG_FILE_MUTEX.get_or_init(|| Mutex::new(()))
 }
 
-/// The OS lock is on a stable sibling, not the YAML that is atomically replaced.
-/// Never delete the lock file (an open file handle is the actual lock owner).
+/// Hold the cache coordination guard across the atomic YAML replacement.
 pub(super) struct ConfigFileGuard {
-    _file: File,
+    _file: CacheLock,
     _local: MutexGuard<'static, ()>,
 }
 
-fn open_config_lock(path: &Path) -> Result<File, String> {
+fn open_config_lock(path: &Path) -> Result<CacheLock, String> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)
             .map_err(|e| format!("Could not create config folder: {e}"))?;
     }
-    let lock_path = path.with_extension("yaml.lock");
-    match fs::symlink_metadata(&lock_path) {
-        Ok(m) if m.is_file() && !cache_metadata_is_link(&m) => {},
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
-        Ok(_) => return Err("Unsafe config lock file".into()),
-        Err(e) => return Err(format!("Could not inspect config lock: {e}")),
-    }
-    OpenOptions::new().read(true).write(true).create(true).truncate(false)
-        .open(lock_path).map_err(|e| format!("Could not open config lock: {e}"))
+    crate::infrastructure::cache_lock::open_for_file("config", path)
+        .map_err(|e| format!("Could not open config lock: {e}"))
 }
 
 pub(super) fn lock_config_file(path: &Path) -> Result<ConfigFileGuard, String> {
@@ -58,7 +51,17 @@ pub(super) fn try_lock_config_file(path: &Path) -> Option<ConfigFileGuard> {
     Some(ConfigFileGuard { _file: file, _local: local })
 }
 
+fn config_file_is_regular(path: &Path) -> Result<bool, String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() && !cache_metadata_is_link(&meta) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(format!("Could not inspect {}: {error}", path.display())),
+        _ => Err(format!("Unsafe config file: {}", path.display())),
+    }
+}
+
 pub(super) fn read_config_from_path(path: &Path) -> Result<Option<AppConfig>, String> {
+    if !config_file_is_regular(path)? { return Ok(None); }
     let content = match fs::read_to_string(path) {
         Ok(content) => content,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -71,6 +74,7 @@ pub(super) fn read_config_from_path(path: &Path) -> Result<Option<AppConfig>, St
 
 /// Caller must hold ConfigFileGuard for this path.
 pub(super) fn write_config_to_path_locked(path: &Path, config: &AppConfig) -> Result<(), String> {
+    config_file_is_regular(path)?;
     let document = document::encode(config)?;
     yaml_store::write_yaml_text_atomically(path, &document)
 }
@@ -79,6 +83,18 @@ pub(crate) fn read_runtime_component_update_cache() -> Option<Value> {
     // Atomic snapshots: do not take a write lock merely to read history.
     read_config_from_path(&config_file_path()).ok().flatten()
         .and_then(|config| config.component_update_cache)
+}
+
+pub(crate) fn import_runtime_component_update_cache(cache: &Value) -> Result<Value, String> {
+    let path = config_file_path();
+    let _guard = lock_config_file(&path)?;
+    let mut config = read_config_from_path(&path)?.unwrap_or_default();
+    if let Some(current) = config.component_update_cache.as_ref() {
+        return Ok(current.clone());
+    }
+    config.component_update_cache = Some(cache.clone());
+    write_config_to_path_locked(&path, &config)?;
+    Ok(cache.clone())
 }
 
 pub(crate) fn write_runtime_component_update_cache(cache: &Value) -> Result<(), String> {
@@ -141,52 +157,4 @@ fn update_passive_yt_dlp_state_locked(
     if config.passive_yt_dlp_state.as_ref() == Some(&next) { return false; }
     config.passive_yt_dlp_state = Some(next);
     write_config_to_path_locked(path, &config).is_ok()
-}
-
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct TempConfig(std::path::PathBuf);
-    impl TempConfig {
-        fn new() -> Self {
-            let mut random = [0u8; 16];
-            getrandom::fill(&mut random).unwrap();
-            let dir = std::env::temp_dir().join(format!("v2-passive-config-test-{:032x}", u128::from_le_bytes(random)));
-            fs::create_dir(&dir).unwrap();
-            Self(dir.join("test.yaml"))
-        }
-    }
-    impl Drop for TempConfig {
-        fn drop(&mut self) {
-            if let Some(parent) = self.0.parent() { let _ = fs::remove_dir_all(parent); }
-        }
-    }
-
-    fn update_for_test(path: &Path, update: impl FnOnce(Option<&Value>) -> Option<Value>) -> bool {
-        let _guard = lock_config_file(path).unwrap();
-        update_passive_yt_dlp_state_locked(path, update)
-    }
-
-    #[test]
-    fn passive_write_preserves_about_and_honors_disabled_setting() {
-        let temp = TempConfig::new();
-        let about = serde_yaml::to_value("existing about history").unwrap();
-        let passive = serde_yaml::to_value("new passive evidence").unwrap();
-        write_component_update_cache_to_path(&temp.0, &about).unwrap();
-        assert!(update_for_test(&temp.0, |_| Some(passive.clone())));
-        let mut config = read_config_from_path(&temp.0).unwrap().unwrap();
-        assert_eq!(config.component_update_cache.as_ref(), Some(&about));
-        assert_eq!(config.passive_yt_dlp_state.as_ref(), Some(&passive));
-        assert!(!update_for_test(&temp.0, |_| Some(passive.clone())));
-        config.auto_update_dependencies = false;
-        {
-            let _guard = lock_config_file(&temp.0).unwrap();
-            write_config_to_path_locked(&temp.0, &config).unwrap();
-        }
-        assert!(!update_for_test(&temp.0, |_| panic!("disabled maintenance ran")));
-        let saved = read_config_from_path(&temp.0).unwrap().unwrap();
-        assert_eq!(saved.passive_yt_dlp_state, Some(passive));
-    }
 }

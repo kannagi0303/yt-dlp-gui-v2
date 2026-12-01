@@ -33,6 +33,8 @@ const CURRENT_CACHE_POLICIES: &[CacheCleanupPolicy] = &[
         action: CacheCleanupAction::ManifestTransients,
         stale_age: TRANSIENT_STALE_AGE,
     },
+    // Released versions used a shared yt-dlp download scratch directory.
+    // New tasks no longer create it.
     CacheCleanupPolicy {
         relative_path: &["yt-dlp-temp"],
         action: CacheCleanupAction::StaleChildren,
@@ -133,34 +135,91 @@ fn cleanup_startup_transient_files(config: &AppConfig, tools: &ToolPaths) -> Por
         return summary;
     };
     let active_root = tools.effective_cache_root();
-    let cache_root = match managed_cache_cleanup_root(&active_root) {
-        Ok(Some(root)) => root,
-        Ok(None) => return summary,
-        Err(error) => {
-            summary.errors.push(error.to_string());
-            return summary;
+    let mut roots = super::download_workspace_recovery::locations::inspect_locations(&mut summary.errors, true);
+    super::download_workspace_recovery::maintain_replacement_locations(&mut summary.errors, |root| verify_startup_cleanup_paths(config, tools, root));
+    match managed_cache_cleanup_root(&active_root) {
+        Ok(Some(root)) => roots.push(root),
+        Ok(None) => {},
+        Err(error) => summary.errors.push(error.to_string()),
+    }
+    roots.sort();
+    roots.dedup();
+    // No wait while the registry gate is held: an updater may hold the
+    // action lock and be attempting to acquire cache access.
+    let update_access = super::component_update_workspace::try_component_update_access().ok();
+    for cache_root in roots {
+        if let Err(error) = super::download_workspace_recovery::verify_replacement_recovery_outside_cleanup(std::slice::from_ref(&cache_root)) {
+            summary.errors.push(error);
+            continue;
         }
-    };
-
-    if let Err(error) = super::download_workspace_recovery::verify_replacement_recovery_outside_cleanup(std::slice::from_ref(&cache_root)) {
-        summary.errors.push(error);
-        return summary;
+        if let Err(error) = verify_startup_cleanup_paths(config, tools, &cache_root) {
+            summary.errors.push(error);
+            continue;
+        }
+        cleanup_private_workspaces(&cache_root, &mut summary);
+        cleanup_root_scratch(&cache_root, &mut summary);
+        cleanup_interrupted_thumbnail_writes(&cache_root, &mut summary);
+        if update_access.is_some() { cleanup_component_workspaces(&cache_root, &mut summary); }
+        // Legacy updater paths belong only to the historical portable root.
+        if matches!(legacy_cache_cleanup_root(&cache_root), Ok(Some(_))) {
+            let pending_app_update = pending_app_update_manifest();
+            cleanup_current_transient_locations(&cache_root, pending_app_update.as_ref(), &mut summary);
+            cleanup_legacy_transient_locations(&cache_root, pending_app_update.as_ref(), &mut summary);
+            cleanup_obsolete_v2_json_files(&cache_root, &mut summary);
+        } else {
+            if let Some(audio) = existing_plain_policy_directory(&cache_root, &["audio"]) {
+                cleanup_audio_stream_cache(&audio, &mut summary);
+            }
+            if let Some(sigfuncs) = existing_plain_policy_directory(&cache_root, &["yt-dlp", "youtube-sigfuncs"]) {
+                cleanup_stale_children_older_than(&sigfuncs, YT_DLP_SIGFUNCS_STALE_AGE, &mut summary);
+            }
+        }
     }
-    if let Err(error) = verify_startup_cleanup_paths(config, tools, &cache_root) {
-        summary.errors.push(error);
-        return summary;
-    }
+    if update_access.is_some() { cleanup_legacy_installation_payloads(&mut summary); }
+    summary
+}
 
-    // Reclaim journal-only terminal workspaces, not payload or backups.
-    // The same cleanup gate and output guards cover this operation.
+fn cleanup_legacy_installation_payloads(summary: &mut PortableCleanupSummary) {
+    use super::app_update_files::validate_update_directory;
+    let app = super::runtime_paths::application_root();
+    let state = super::component_update::update_state_dir();
+    let valid_id = |id: &str| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit());
+    // Old diagnostic files were disposable. The current writer uses cache/logs.
+    let old_logs = app.join("data").join("diagnostics");
+    if validate_update_directory(&old_logs, false).is_ok() {
+        for name in ["operations.jsonl", "operations.previous.jsonl", "operations.lock"] {
+            let path = old_logs.join(name);
+            if fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && !cache_metadata_is_link(&m)) { remove_counted_path(&path, summary); }
+        }
+        remove_empty_dir(&old_logs, summary);
+    }
+    // Destination-volume update staging is the one required exception to
+    // the cache root. No active updater can own one while both gates are held.
+    let yt = app.join("tools").join("yt-dlp");
+    if validate_update_directory(&yt, false).is_ok() { super::yt_dlp_publication::clean_owned_orphan_stages(&yt); }
+    for dir in std::iter::once(app.clone()).chain(std::iter::once(state)).chain(["yt-dlp", "gallery-dl", "ffmpeg", "deno", "aria2c"].map(|name| app.join("tools").join(name))) {
+        if validate_update_directory(&dir, false).is_err() { continue; }
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if entry.file_name().to_str().and_then(|n| n.strip_prefix("app-update-")).and_then(|n| n.strip_suffix(".tmp")).is_some_and(valid_id)
+                    && fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && !cache_metadata_is_link(&m)) {
+                    remove_counted_path(&path, summary);
+                }
+            }
+        }
+    }
+}
+
+fn cleanup_private_workspaces(root: &Path, summary: &mut PortableCleanupSummary) {
     use super::download_workspace_recovery::{cleanup, verify_replacement_recovery_outside_cleanup};
-    match cleanup::disposable_workspaces(&cache_root, false) {
+    match cleanup::disposable_workspaces(root) {
         Ok(paths) => for path in paths {
             if let Err(error) = verify_replacement_recovery_outside_cleanup(std::slice::from_ref(&path)) {
                 summary.errors.push(error);
                 continue;
             }
-            match cleanup::reclaim_workspace(&path, false) {
+            match cleanup::reclaim_workspace(&path) {
                 Ok(Some(bytes)) => {
                     summary.removed_entries = summary.removed_entries.saturating_add(1);
                     summary.removed_bytes = summary.removed_bytes.saturating_add(bytes);
@@ -171,25 +230,94 @@ fn cleanup_startup_transient_files(config: &AppConfig, tools: &ToolPaths) -> Por
         },
         Err(error) => summary.errors.push(format!("Could not inspect terminal download workspaces: {error}")),
     }
+}
 
-    // Legacy update/installer policies refer to fixed historical paths in
-    // ROOT/cache, not arbitrary similarly named folders in another root.
-    if matches!(legacy_cache_cleanup_root(&active_root), Ok(Some(_))) {
-        let pending_app_update = pending_app_update_manifest();
-        cleanup_current_transient_locations(&cache_root, pending_app_update.as_ref(), &mut summary);
-        cleanup_legacy_transient_locations(&cache_root, pending_app_update.as_ref(), &mut summary);
-        cleanup_obsolete_v2_json_files(&cache_root, &mut summary);
-    } else {
-        // Windows and verified custom private roots use current regenerable policies,
-        // not legacy updater paths. Never scan their parent directories.
-        if let Some(audio) = existing_plain_policy_directory(&cache_root, &["audio"]) {
-            cleanup_audio_stream_cache(&audio, &mut summary);
-        }
-        if let Some(sigfuncs) = existing_plain_policy_directory(&cache_root, &["yt-dlp", "youtube-sigfuncs"]) {
-            cleanup_stale_children_older_than(&sigfuncs, YT_DLP_SIGFUNCS_STALE_AGE, &mut summary);
+fn cleanup_root_scratch(root: &Path, summary: &mut PortableCleanupSummary) {
+    let Ok(entries) = fs::read_dir(root) else { return; };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue; };
+        let valid_id = |id: &str| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit());
+        let transcode = name.strip_prefix("v2-transcode-").and_then(|rest| rest.split_once(".tmp."))
+            .is_some_and(|(id, ext)| valid_id(id) && !ext.is_empty() && ext.bytes().all(|b| b.is_ascii_alphanumeric()));
+        let rescue = name.strip_prefix("v2-cookie-rescue-").is_some_and(valid_id);
+        if transcode && fs::symlink_metadata(entry.path()).is_ok_and(|m| m.is_file() && !cache_metadata_is_link(&m)) {
+            // No active instance or tracked writer. Old transcode scratch can
+            // include useful work until its owner has definitely disappeared.
+            remove_stale_child_older_than(&entry.path(), TRANSIENT_STALE_AGE, summary);
+        } else if rescue && plain_cache_directory(&entry.path()) {
+            // Legacy browser processes may predate Job ownership. Keep the
+            // existing short transient-age guard for rescue profiles.
+            remove_stale_child_older_than(&entry.path(), TRANSIENT_STALE_AGE, summary);
         }
     }
-    summary
+}
+
+fn cleanup_interrupted_thumbnail_writes(root: &Path, summary: &mut PortableCleanupSummary) {
+    let Some(directory) = existing_plain_policy_directory(root, &[super::queue_thumbnail_cache::DIRECTORY]) else { return; };
+    let Ok(entries) = fs::read_dir(directory) else { return; };
+    for entry in entries.flatten() {
+        if entry.file_name().to_str().is_some_and(super::queue_thumbnail_cache::is_interrupted_thumbnail_write)
+            && fs::symlink_metadata(entry.path()).is_ok_and(|m| m.is_file() && !cache_metadata_is_link(&m)) {
+            remove_counted_path(&entry.path(), summary);
+        }
+    }
+}
+
+fn cleanup_component_workspaces(root: &Path, summary: &mut PortableCleanupSummary) {
+    use super::component_update_workspace::{owned_workspace, owned_stage};
+    let app = super::runtime_paths::application_root();
+    let key = super::runtime_paths::application_storage_identity();
+    let app_stage = super::component_update::protected_app_stage();
+    let ffmpeg_stage = super::tool_update_recovery::protected_stage();
+    for component in ["app", "yt-dlp", "gallery-dl", "ffmpeg", "deno", "aria2c"] {
+        let path = root.join(format!("v2-update-{}-{component}", &key[..24]));
+        if !owned_workspace(&path, component, &app) { continue; }
+        let protection = match component {
+            "app" => app_stage.as_ref(),
+            "ffmpeg" => ffmpeg_stage.as_ref(),
+            _ => { /* no durable stage for single-file components */
+                let Ok(entries) = fs::read_dir(&path) else { continue; };
+                for entry in entries.flatten() {
+                    if owned_stage(&entry.path(), component, &app) { remove_counted_path(&entry.path(), summary); }
+                }
+                cleanup_update_assets(&path, summary);
+                continue;
+            }
+        };
+        if let Ok(protected) = protection {
+            if let Ok(entries) = fs::read_dir(&path) {
+                for entry in entries.flatten() {
+                    let stage = entry.path();
+                    if !owned_stage(&stage, component, &app) { continue; }
+                    if protected.as_ref().is_some_and(|p| p == &stage || p.canonicalize().ok().zip(stage.canonicalize().ok()).is_some_and(|(a,b)| a == b)) { continue; }
+                    remove_counted_path(&stage, summary);
+                }
+            }
+        }
+        cleanup_update_assets(&path, summary);
+    }
+}
+
+fn cleanup_update_assets(path: &Path, summary: &mut PortableCleanupSummary) {
+    // Invalid or incomplete identity can never be used by the resume path.
+    // Keep a useful partial/full asset for the existing short-lived retry
+    // window; an official checksum is still rechecked before publication.
+    let part = path.join("asset.part");
+    let metadata = path.join("asset.part.yaml");
+    if let Ok(reusable) = super::component_update::reusable_update_partial(path) {
+        if !reusable || path_is_stale(&part, APP_UPDATE_BACKUP_STALE_AGE) {
+            for file in [&part, &metadata] {
+                if fs::symlink_metadata(file).is_ok_and(|m| m.is_file() && !cache_metadata_is_link(&m)) {
+                    remove_counted_path(file, summary);
+                }
+            }
+        }
+    }
+    let asset = path.join("asset");
+    if fs::symlink_metadata(&asset).is_ok_and(|m| m.is_file() && !cache_metadata_is_link(&m)) {
+        remove_stale_child_older_than(&asset, APP_UPDATE_BACKUP_STALE_AGE, summary);
+    }
 }
 
 /// Startup cannot rely on AppState's runtime queue guards. Check the durable
@@ -415,6 +543,29 @@ fn cleanup_audio_stream_cache(
             remove_counted_path(&path, summary);
         }
     }
+    for (store, names) in [("covers", &["cover.jpg", "cover.jpeg", "cover.png", "cover.webp", "cover.img"][..]),
+        ("lyrics", &["lyrics.lrc"][..])] {
+        let store = audio_root.join(store);
+        if !plain_cache_directory(&store) { continue; }
+        let Ok(entries) = fs::read_dir(&store) else { continue; };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let recognized = entry.file_name().to_str().and_then(|n| n.strip_prefix("music_"))
+                .is_some_and(|id| id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()));
+            if !recognized || !plain_cache_directory(&path) { continue; }
+            let mut usable = false;
+            let mut uncertain = false;
+            for name in names {
+                match fs::symlink_metadata(path.join(name)) {
+                    Ok(m) if m.is_file() && !cache_metadata_is_link(&m) => usable |= m.len() > 0,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+                    _ => uncertain = true,
+                }
+            }
+            if !uncertain && !usable { remove_counted_path(&path, summary); }
+        }
+        remove_empty_dir(&store, summary);
+    }
     remove_empty_dir(audio_root, summary);
 }
 
@@ -488,7 +639,7 @@ fn remove_path(path: &Path) -> std::io::Result<()> {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Refusing to remove linked cache entry."));
     }
     if metadata.is_dir() {
-        fs::remove_dir_all(path)
+        super::runtime_paths::reclaim_owned_tree(path).map(|_| ())
     } else {
         fs::remove_file(path)
     }

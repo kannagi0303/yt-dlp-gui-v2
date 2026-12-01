@@ -296,7 +296,7 @@ impl AppState {
                 let (mut child, mut use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn_json_lines(&mut command, "yt-dlp music flat update").map_err(|error| {
                     format!("Could not start yt-dlp music flat import: {error}")
                 })?;
-                let _process_guard = track_child_process(&child, "yt-dlp music flat update");
+
 
                 let stdout = match child.stdout.take() {
                     Some(stdout) => stdout,
@@ -366,7 +366,7 @@ impl AppState {
                 }
                 // Close stdout before waiting after the first-entry fast stop.
                 drop(reader);
-                let status = child.wait().map_err(|error| {
+                let status = crate::infrastructure::process_guard::wait_tracked_child(&mut child).map_err(|error| {
                     format!("Could not wait for yt-dlp music flat import: {error}")
                 });
                 let exited = status.is_ok() || crate::infrastructure::yt_dlp_use_access::stop_and_reap_failed_child(&mut child);
@@ -519,6 +519,8 @@ impl AppState {
             return;
         }
         let url = url.to_owned();
+        let proxy_url = self.tool_paths.proxy_url.clone();
+        let no_check_certificates = self.tool_paths.no_check_certificates;
         thread::spawn(move || {
             let _cache_access = match crate::infrastructure::app_instance_registry::lock_background_cache_access() {
                 Ok(access) => access,
@@ -527,7 +529,7 @@ impl AppState {
                     return;
                 }
             };
-            if let Err(error) = download_music_cover_to_dir(&url, &dir) {
+            if let Err(error) = download_music_cover_to_dir(&url, &dir, &proxy_url, no_check_certificates) {
                 eprintln!("[music-stream] flat cover cache skipped: {error}");
             }
         });
