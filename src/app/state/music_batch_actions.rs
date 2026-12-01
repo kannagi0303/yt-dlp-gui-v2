@@ -301,18 +301,28 @@ impl AppState {
                 let stdout = match child.stdout.take() {
                     Some(stdout) => stdout,
                     None => {
-                        terminate_child_process(&mut child);
-                        let _ = child.wait();
+                        let exited = crate::infrastructure::yt_dlp_use_access::stop_and_reap_failed_child(&mut child);
+                        use_access.finish(exited);
                         return Err("Could not read yt-dlp music flat output.".to_owned());
                     }
                 };
-                let stderr_handle = child.stderr.take().map(|mut stderr| {
-                    thread::spawn(move || {
+                let stderr_handle = match child.stderr.take() {
+                    Some(mut stderr) => thread::Builder::new().spawn(move || {
                         let mut stderr_text = String::new();
                         let complete = stderr.read_to_string(&mut stderr_text).is_ok();
                         (stderr_text, complete)
-                    })
-                });
+                    }),
+                    None => Err(std::io::Error::other("Missing yt-dlp music flat stderr pipe")),
+                };
+                let stderr_handle = match stderr_handle {
+                    Ok(handle) => handle,
+                    Err(error) => {
+                        drop(stdout);
+                        let exited = crate::infrastructure::yt_dlp_use_access::stop_and_reap_failed_child(&mut child);
+                        use_access.finish(exited);
+                        return Err(format!("Could not collect yt-dlp music flat stderr: {error}"));
+                    }
+                };
                 let mut reader = BufReader::new(stdout);
                 let mut line = String::new();
                 let mut first_seed = None;
@@ -321,8 +331,10 @@ impl AppState {
                     let read = match reader.read_line(&mut line) {
                         Ok(read) => read,
                         Err(error) => {
-                            terminate_child_process(&mut child);
-                            let _ = child.wait();
+                            drop(reader);
+                            let exited = crate::infrastructure::yt_dlp_use_access::stop_and_reap_failed_child(&mut child);
+                            let _ = stderr_handle.join();
+                            use_access.finish(exited);
                             return Err(format!(
                                 "Could not read yt-dlp music flat output: {error}"
                             ));
@@ -352,15 +364,15 @@ impl AppState {
                         break;
                     }
                 }
+                // Close stdout before waiting after the first-entry fast stop.
+                drop(reader);
                 let status = child.wait().map_err(|error| {
                     format!("Could not wait for yt-dlp music flat import: {error}")
-                })?;
-                // The first-entry fast stop intentionally closes the stdout pipe.
-                drop(reader);
-                let (stderr_text, stderr_complete) = stderr_handle
-                    .and_then(|handle| handle.join().ok())
-                    .unwrap_or_default();
-                use_access.finish_successful(stderr_complete, first_seed.is_some());
+                });
+                let exited = status.is_ok() || crate::infrastructure::yt_dlp_use_access::stop_and_reap_failed_child(&mut child);
+                let (stderr_text, stderr_complete) = stderr_handle.join().unwrap_or_default();
+                use_access.finish_successful(exited, status.is_ok() && stderr_complete && first_seed.is_some());
+                let status = status?;
                 if let Some(seed) = first_seed {
                     return Ok(seed);
                 }

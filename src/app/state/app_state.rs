@@ -38,6 +38,7 @@ pub struct AppState {
     pub youtube_playlist_prompt: Option<YoutubePlaylistPrompt>,
     // URL matcher runs before downloader choice; selected analyzer then runs.
     pub(super) gallery_route_pending: bool,
+    pub(super) gallery_route_lifetime: Option<super::workflow_runtime::AnalysisLifetime>,
     pub(super) gallery_downloader_choice_prompt:
         Option<super::gallery_queue_actions::GalleryDownloaderChoicePrompt>,
     // Audio mode preflights only yt-dlp rules; no gallery-dl process is ever launched.
@@ -52,6 +53,7 @@ pub struct AppState {
     pub(super) cookie_rescue: CookieRescueState,
     pub(super) analyze_result_rx: Receiver<AnalyzeResult>,
     pub(super) analyze_result_tx: Sender<AnalyzeResult>,
+    pub(super) direct_analysis_owner: Option<super::workflow_runtime::DirectAnalysisOwner>,
     pub(super) batch_add_result_rx: Option<Receiver<BatchAddEvent>>,
     pub(super) batch_add_child: Option<Arc<Mutex<Option<Child>>>>,
     pub(super) batch_add_cancel_requested: Option<Arc<AtomicBool>>,
@@ -157,6 +159,7 @@ impl AppState {
             is_cancelling_batch_add: false,
             youtube_playlist_prompt: None,
             gallery_route_pending: false,
+            gallery_route_lifetime: None,
             gallery_downloader_choice_prompt: None,
             audio_url_preflight_pending: false,
             audio_url_preflight_rx,
@@ -167,6 +170,7 @@ impl AppState {
             cookie_rescue: CookieRescueState::default(),
             analyze_result_rx,
             analyze_result_tx,
+            direct_analysis_owner: None,
             batch_add_result_rx: None,
             batch_add_child: None,
             batch_add_cancel_requested: None,

@@ -223,12 +223,21 @@ pub(super) struct PassiveYtDlpState {
     pub(super) verified_local: Option<super::component_update::PassiveYtDlpRelease>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) verified_stamp: Option<FileStamp>,
+    /// One factual passive publication receipt, not a queued analysis or
+    /// permission to replay. Older state omits it; no inferred receipt.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) last_publication: Option<super::passive_yt_dlp_maintenance::PublicationReceipt>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) last_authorization_attempt_unix: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) authorization_retry_not_before_unix: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) last_install_attempt_unix: Option<u64>,
+    /// A complete authenticated asset was prepared, but final publication was
+    /// blocked by a live reader/sharing violation. Never authorizes a download
+    /// or replacement: the exact workspace bytes and live proof are rechecked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) ready_install_release: Option<super::component_update::PassiveYtDlpRelease>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) failure_version_probe: Option<FailureVersionProbe>,
     /// A bounded, request-owned Native Host handoff. Never includes URL,
@@ -281,6 +290,7 @@ impl PassiveYtDlpState {
 pub(super) struct ObservationToken {
     stamp: FileStamp,
     mode: JsonMode,
+    generation: u64,
 }
 
 /// Called only at actual command execution. No startup scan, probe or network.
@@ -288,9 +298,20 @@ pub(super) fn begin(command: &Command, label: &str) -> Option<ObservationToken> 
     let mode = eligible_mode(command, label)?;
     // This is a read-only settings lookup, not AppConfig::load_runtime().
     // With the setting off, do not inspect or hash the executable.
-    let _ = read_runtime_passive_yt_dlp_state()?;
+    let snapshot = read_runtime_passive_yt_dlp_state()?;
+    let generation = PassiveYtDlpState::decode(snapshot.as_ref())?.enable_generation;
     let stamp = FileStamp::capture(Path::new(command.get_program()))?;
-    Some(ObservationToken { stamp, mode })
+    Some(ObservationToken { stamp, mode, generation })
+}
+
+/// Scoped callers already captured the exact managed path and live generation
+/// under the same reader. Reuse that snapshot rather than decode YAML and
+/// canonicalize the executable a second time before starting the child.
+pub(super) fn begin_for_event(command: &Command, label: &str,
+    event: &super::passive_yt_dlp_maintenance::PassiveUseEvent) -> Option<ObservationToken> {
+    let mode = eligible_mode(command, label)?;
+    let (stamp, generation) = event.observation_context();
+    Some(ObservationToken { stamp, mode, generation })
 }
 
 impl ObservationToken {
@@ -306,10 +327,11 @@ impl ObservationToken {
     /// Streaming owners already parse each top-level JSON record. Reuse their
     /// merged report while the producing executable is still leased.
     pub(super) fn finish_report(self, report: VersionReport) {
-        let Some(snapshot) = read_runtime_passive_yt_dlp_state() else { return; };
         let Some(report) = StoredReport::from_report(report) else { return; };
+        let Some(snapshot) = read_runtime_passive_yt_dlp_state() else { return; };
         if !self.stamp.still_current() { return; }
         let Some(state) = PassiveYtDlpState::decode(snapshot.as_ref()) else { return; };
+        if state.enable_generation != self.generation { return; }
         let digest = match state.cached_digest(&self.stamp) {
             Some(digest) => digest,
             None => match sha256_hex_file(&self.stamp.canonical_path) {
@@ -318,6 +340,7 @@ impl ObservationToken {
             },
         };
         if !self.stamp.still_current() { return; }
+        let generation = self.generation;
         let next = StoredObservation { stamp: self.stamp, observed_sha256: digest, report };
         // Do not touch the YAML or its writer lock on repeated unchanged
         // evidence. The snapshot is only a hint; writes always merge live state.
@@ -326,6 +349,7 @@ impl ObservationToken {
         let _ = try_update_runtime_passive_yt_dlp_state(|latest| {
             if !next.stamp.still_current() { return None; }
             let mut state = PassiveYtDlpState::decode(latest)?;
+            if state.enable_generation != generation { return None; }
             if !state.merge_observation(next)? { return None; }
             serde_yaml::to_value(state).ok()
         });

@@ -100,9 +100,10 @@ pub(crate) fn lock_background_cache_access() -> io::Result<File> {
 
 pub(crate) fn register_app_instance() -> io::Result<AppInstanceGuard> {
     let gate = open_registry_gate(&application_root())?;
-    // A newly starting GUI or Native Host must not access cache until an
-    // ongoing cleanup has released the registration gate.
-    gate.lock()?;
+    // Unique instance records can be created concurrently. A shared gate
+    // still excludes cleanup and app replacement, without waiting for an
+    // unrelated updater's shared cache access.
+    gate.lock_shared()?;
     let dir = registry_directory(&application_root(), &["data", "instances"], true)?.ok_or_else(|| io::Error::other("Instance registry is unavailable"))?;
     let pid = std::process::id();
     let creation_time = match process_lifetime(pid) {

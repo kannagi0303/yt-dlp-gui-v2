@@ -2151,7 +2151,9 @@ fn run_yt_dlp_cache_downloader(
         .map_err(|error| format!("Could not start yt-dlp music cache download: {error}"))?;
     let _process_guard = crate::infrastructure::track_child_process(&child, "yt-dlp music stream cache");
     let Some(mut stderr) = child.stderr.take() else {
-        stop_music_cache_child(&mut child);
+        let exited = stop_music_cache_child(&mut child);
+        drop(child.stdout.take());
+        use_access.finish(exited);
         return Err("Missing yt-dlp music cache stderr pipe.".to_owned());
     };
     let stderr_reader = match thread::Builder::new().spawn(move || -> std::io::Result<Vec<u8>> {
@@ -2161,7 +2163,10 @@ fn run_yt_dlp_cache_downloader(
     }) {
         Ok(reader) => reader,
         Err(error) => {
-            stop_music_cache_child(&mut child);
+            let exited = stop_music_cache_child(&mut child);
+            drop(child.stdout.take());
+            // Failed spawn drops its closure and owned stderr pipe.
+            use_access.finish(exited);
             return Err(format!("Could not start music cache stderr reader: {error}"));
         }
     };
@@ -2171,8 +2176,9 @@ fn run_yt_dlp_cache_downloader(
         let state = Arc::clone(&cache_state);
         let failed = Arc::clone(&pipe_failed);
         let Some(stdout) = child.stdout.take() else {
-            stop_music_cache_child(&mut child);
+            let exited = stop_music_cache_child(&mut child);
             let _ = stderr_reader.join();
+            use_access.finish(exited);
             return Err("Missing yt-dlp audio output pipe.".to_owned());
         };
         match thread::Builder::new().spawn(move || {
@@ -2184,8 +2190,9 @@ fn run_yt_dlp_cache_downloader(
         }) {
             Ok(reader) => Some(reader),
             Err(error) => {
-                stop_music_cache_child(&mut child);
+                let exited = stop_music_cache_child(&mut child);
                 let _ = stderr_reader.join();
+                use_access.finish(exited);
                 return Err(format!("Could not start yt-dlp audio pipe reader: {error}"));
             }
         }
@@ -2226,8 +2233,12 @@ fn run_yt_dlp_cache_downloader(
     }).transpose();
     // The cancellation/error path may have reaped the child in stop_music_cache_child.
     let exit_confirmed = status.is_ok() || matches!(child.try_wait(), Ok(Some(_)));
-    use_access.finish_successful(exit_confirmed && stderr.is_ok() && pipe_result.is_ok(),
-        status.as_ref().is_ok_and(|status| status.success()) && !music_cache_cancel_requested(cancel_requested.as_ref()));
+    // Both reader threads have returned (including failed reads/panics), so
+    // their owned pipes are closed. A media read failure is not proof of a
+    // live process; keep the lease only if actual child exit is uncertain.
+    use_access.finish_successful(exit_confirmed,
+        stderr.is_ok() && pipe_result.is_ok() && status.as_ref().is_ok_and(|status| status.success())
+            && !music_cache_cancel_requested(cancel_requested.as_ref()));
     if !pipe_audio {
         update_cache_progress_from_file(&paths.media, &cache_state, manifest_info.expected_bytes);
     }
@@ -2274,13 +2285,13 @@ fn run_yt_dlp_cache_downloader(
     result
 }
 
-fn stop_music_cache_child(child: &mut std::process::Child) {
+fn stop_music_cache_child(child: &mut std::process::Child) -> bool {
     if matches!(child.try_wait(), Ok(Some(_))) {
-        return;
+        return true;
     }
     crate::infrastructure::terminate_process_tree(child.id());
     let _ = child.kill();
-    let _ = child.wait();
+    child.wait().is_ok()
 }
 
 struct MusicCacheCommandAttempt {

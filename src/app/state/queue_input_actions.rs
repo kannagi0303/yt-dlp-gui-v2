@@ -60,6 +60,9 @@ impl AppState {
     }
 
     pub fn analyze_current_input(&mut self) {
+        // This legacy direct action replaces the preview queue on success.
+        // Never start it over an unrelated active queue/route operation.
+        if self.queue_structure_mutation_blocked("analyzing a URL") { return; }
         let Some(source) = self.primary_candidate_url() else {
             self.last_action = "There is no URL to analyze.".to_owned();
             return;

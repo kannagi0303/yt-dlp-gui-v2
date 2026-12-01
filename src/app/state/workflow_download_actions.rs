@@ -92,13 +92,16 @@ impl AppState {
         kind: WorkflowKind,
         tool: ToolKind,
     ) {
+        let analysis_item_source = if kind == WorkflowKind::AnalyzeMetadata {
+            self.queue_item_by_id(item_id).map(|item| item.source_url.clone())
+        } else { None };
         // A newer analysis owner for the same item invalidates an older
         // passive-recovery token before it can publish or start a replay.
         if kind == WorkflowKind::AnalyzeMetadata {
             for workflow in self.active_workflows.values() {
                 if workflow.item_id == item_id && workflow.kind == WorkflowKind::AnalyzeMetadata {
                     if let Some(cancelled) = workflow.cancel_requested.as_ref() {
-                        cancelled.store(true, Ordering::Release);
+                        crate::infrastructure::passive_use_events::revoke_analysis_owner(cancelled);
                     }
                 }
             }
@@ -110,6 +113,7 @@ impl AppState {
                 workflow_id,
                 kind,
                 tool,
+                analysis_item_source,
                 download_child: None,
                 cancel_requested: None,
             },
@@ -132,7 +136,7 @@ impl AppState {
         if let Some(workflow) = self.active_workflows.remove(&workflow_id) {
             if workflow.kind == WorkflowKind::AnalyzeMetadata {
                 if let Some(cancelled) = workflow.cancel_requested {
-                    cancelled.store(true, Ordering::Release);
+                    crate::infrastructure::passive_use_events::revoke_analysis_owner(&cancelled);
                 }
             }
         }

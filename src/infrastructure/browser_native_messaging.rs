@@ -1941,15 +1941,33 @@ fn stream_download(
         super::force_cleanup_tracked_processes();
     }
     let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
-        super::force_cleanup_tracked_processes();
-        let _ = child.kill();
-        let _ = child.wait();
+        let exited = super::yt_dlp_use_access::stop_and_reap_failed_child(&mut child);
+        use_access.finish(exited);
         return Err("Could not capture yt-dlp output pipes.".to_owned());
     };
     let (line_tx, line_rx) = std::sync::mpsc::channel();
     let stdout_tx = line_tx.clone();
-    let stdout_reader = thread::spawn(move || forward_process_lines(stdout, false, stdout_tx));
-    let stderr_reader = thread::spawn(move || forward_process_lines(stderr, true, line_tx));
+    let stdout_reader = match thread::Builder::new().spawn(move || forward_process_lines(stdout, false, stdout_tx)) {
+        Ok(reader) => reader,
+        Err(error) => {
+            drop(stderr);
+            let exited = super::yt_dlp_use_access::stop_and_reap_failed_child(&mut child);
+            use_access.finish(exited);
+            return Err(format!("Could not start yt-dlp stdout reader: {error}"));
+        }
+    };
+    let stderr_reader = match thread::Builder::new().spawn(move || forward_process_lines(stderr, true, line_tx)) {
+        Ok(reader) => reader,
+        Err(error) => {
+            // Drop the receiver so the first reader cannot remain blocked on
+            // delivery. Reap the owned child, then join the first reader.
+            drop(line_rx);
+            let exited = super::yt_dlp_use_access::stop_and_reap_failed_child(&mut child);
+            let _ = stdout_reader.join();
+            use_access.finish(exited);
+            return Err(format!("Could not start yt-dlp stderr reader: {error}"));
+        }
+    };
 
     let mut response_error = write_response(
         &mut *writer,
@@ -2018,15 +2036,14 @@ fn stream_download(
     let stderr_result = stderr_reader.join();
     let status = child.wait().map_err(|error| format!("Could not wait for yt-dlp: {error}"));
     let exit_confirmed = if status.is_err() {
-        super::force_cleanup_tracked_processes();
-        let _ = child.kill();
-        child.wait().is_ok()
+        super::yt_dlp_use_access::stop_and_reap_failed_child(&mut child)
     } else {
         true
     };
     use_access.finish_successful(
-        exit_confirmed && matches!(&stdout_result, Ok(Ok(()))) && matches!(&stderr_result, Ok(Ok(()))),
-        status.as_ref().is_ok_and(|status| status.success()) && response_error.is_none()
+        exit_confirmed,
+        matches!(&stdout_result, Ok(Ok(()))) && matches!(&stderr_result, Ok(Ok(())))
+            && status.as_ref().is_ok_and(|status| status.success()) && response_error.is_none()
             && !cancelled.load(Ordering::Acquire),
     );
     drop(process_guard);
@@ -2165,15 +2182,35 @@ fn write_response(mut writer: impl Write, response: &NativeResponse<'_>) -> Resu
 
 #[cfg(windows)]
 fn configure_binary_stdio() -> Result<(), String> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{
+        HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation,
+    };
+
     unsafe extern "C" {
         fn _setmode(file_descriptor: i32, mode: i32) -> i32;
     }
     const BINARY: i32 = 0x8000;
     if unsafe { _setmode(0, BINARY) } == -1 || unsafe { _setmode(1, BINARY) } == -1 {
-        Err("Could not configure binary Native Messaging I/O.".to_owned())
-    } else {
-        Ok(())
+        return Err("Could not configure binary Native Messaging I/O.".to_owned());
     }
+    // Even with null stdio, a child can inherit the original Windows pipe
+    // handles. Keep only the Host responsible for the browser's pipe lifetime.
+    for handle in [
+        std::io::stdin().as_raw_handle(),
+        std::io::stdout().as_raw_handle(),
+        std::io::stderr().as_raw_handle(),
+    ] {
+        if !handle.is_null() && handle != INVALID_HANDLE_VALUE
+            && unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0
+        {
+            return Err(format!(
+                "Could not protect Native Messaging pipe handles: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(not(windows))]
@@ -2246,8 +2283,7 @@ pub fn run_native_host_if_requested() -> bool {
                             .map(|action| action == "cancelDownload")
                     })
                     .unwrap_or(true);
-                if cancel_requested && !terminal_for_listener.load(Ordering::Acquire) {
-                    super::passive_use_events::cancel_native_request(&cancellation);
+                if cancel_requested && super::passive_use_events::cancel_native_request_before_terminal(&cancellation, &terminal_for_listener) {
                     super::force_cleanup_tracked_processes();
                 }
             });
@@ -2256,6 +2292,7 @@ pub fn run_native_host_if_requested() -> bool {
             let data = stream_download(&request, &mut writer, &cancelled)?;
             owner.record(scope.complete_native(data["event"] == "complete"
                 && !cancelled.load(Ordering::Acquire), false));
+            super::passive_use_events::begin_native_terminal(&terminal);
             write_response(
                 &mut writer,
                 &NativeResponse {
@@ -2264,7 +2301,6 @@ pub fn run_native_host_if_requested() -> bool {
                     data: Some(data),
                 },
             )?;
-            terminal.store(true, Ordering::Release);
             owner.handoff(&cancelled);
             Ok(())
         } else if matches!(
@@ -2292,8 +2328,7 @@ pub fn run_native_host_if_requested() -> bool {
                             .map(|action| action == "cancelAnalysis")
                     })
                     .unwrap_or(true);
-                if cancel_requested && !terminal_for_listener.load(Ordering::Acquire) {
-                    super::passive_use_events::cancel_native_request(&cancellation);
+                if cancel_requested && super::passive_use_events::cancel_native_request_before_terminal(&cancellation, &terminal_for_listener) {
                     super::force_cleanup_tracked_processes();
                 }
             });
@@ -2319,17 +2354,18 @@ pub fn run_native_host_if_requested() -> bool {
                 match stream_analysis(&request, &mut writer, &cancelled, &owner) {
                     Ok(data) => data,
                     Err(error) => {
+                        super::passive_use_events::begin_native_terminal(&terminal);
                         if write_response(&mut writer, &NativeResponse {
                             ok: false, message: &error, data: Some(json!({ "event": "error" })),
                         }).is_ok() {
                             terminal_error_sent = true;
-                            terminal.store(true, Ordering::Release);
                             owner.handoff(&cancelled);
                         }
                         return Err(error);
                     }
                 }
             };
+            super::passive_use_events::begin_native_terminal(&terminal);
             write_response(
                 &mut writer,
                 &NativeResponse {
@@ -2338,7 +2374,6 @@ pub fn run_native_host_if_requested() -> bool {
                     data: Some(data),
                 },
             )?;
-            terminal.store(true, Ordering::Release);
             owner.handoff(&cancelled);
             Ok(())
         } else {

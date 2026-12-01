@@ -95,8 +95,8 @@ pub(super) fn run_batch_add_worker(
     let stdout = match child.stdout.take() {
         Some(stdout) => stdout,
         None => {
-            terminate_child_process(&mut child);
-            let _ = child.wait();
+            let exited = crate::infrastructure::yt_dlp_use_access::stop_and_reap_failed_child(&mut child);
+            use_access.finish(exited);
             let _ = tx.send(BatchAddEvent::ToolCommandFinished {
                 action_id: tool_log_action_id,
                 command_line: command_line.clone(),
@@ -122,8 +122,7 @@ pub(super) fn run_batch_add_worker(
         Ok(reader) => reader,
         Err(error) => {
             drop(stdout);
-            terminate_child_process(&mut child);
-            let exit_confirmed = child.wait().is_ok();
+            let exit_confirmed = crate::infrastructure::yt_dlp_use_access::stop_and_reap_failed_child(&mut child);
             use_access.finish(exit_confirmed);
             let error = format!("Could not collect yt-dlp playlist stderr: {error}");
             let _ = tx.send(BatchAddEvent::ToolCommandFinished {
@@ -154,6 +153,11 @@ pub(super) fn run_batch_add_worker(
         let bytes_read = match reader.read_line(&mut buffer) {
             Ok(bytes) => bytes,
             Err(error) => {
+                // Complete cleanup before notifying the UI that the batch ended.
+                drop(reader);
+                let (_, exited) = take_and_wait_batch_add_child(&child_handle, true);
+                let _ = stderr_reader.join();
+                use_access.finish(exited);
                 let _ = tx.send(BatchAddEvent::ToolCommandFinished {
                     action_id: tool_log_action_id,
                     command_line: command_line.clone(),
@@ -164,13 +168,6 @@ pub(super) fn run_batch_add_worker(
                 let _ = tx.send(BatchAddEvent::Failed {
                     error: format!("Could not read yt-dlp playlist output: {error}"),
                 });
-                // Stop and reap the child, explicitly close stdout, and join
-                // stderr. Only confirmed cleanup permits releasing the lease.
-                request_batch_add_stop(&child_handle);
-                drop(reader);
-                let exited = take_and_wait_batch_add_child(&child_handle, false).is_some();
-                let drained = stderr_reader.join().is_ok_and(|(_, complete)| complete);
-                use_access.finish(exited && drained);
                 return;
             }
         };
@@ -228,15 +225,32 @@ pub(super) fn run_batch_add_worker(
 
     // Natural EOF, or deliberate output closure after limit/cancellation.
     drop(reader);
-    let status =
-        take_and_wait_batch_add_child(&child_handle, cancel_requested.load(Ordering::Relaxed));
+    let (status, exited) =
+        take_and_wait_batch_add_child(&child_handle, stopped_by_limit || cancel_requested.load(Ordering::Relaxed));
     let was_cancelled = cancel_requested.load(Ordering::Relaxed);
     let mut command_detail = None;
 
     let (stderr_text, stderr_complete) = stderr_reader.join().unwrap_or_default();
-    let successful_import = !was_cancelled && added > 0
-        && (stopped_by_limit || status.as_ref().is_some_and(|status| status.success()));
-    use_access.finish_successful(status.is_some() && stderr_complete, successful_import);
+    let successful_import = !was_cancelled && added > 0 && stderr_complete
+        && status.as_ref().is_some_and(|status| stopped_by_limit || status.success());
+    use_access.finish_successful(exited, successful_import);
+    if !was_cancelled && (status.is_none() || !stderr_complete) {
+        let error = if status.is_none() {
+            "Could not confirm yt-dlp playlist process status."
+        } else {
+            "Could not completely read yt-dlp playlist stderr."
+        }.to_owned();
+        let _ = tx.send(BatchAddEvent::ToolCommandFinished {
+            action_id: tool_log_action_id,
+            command_line: command_line.clone(),
+            success: false,
+            partial_success: added > 0,
+            detail: Some(error.clone()),
+        });
+        // Already delivered ItemAdded records remain in the queue.
+        let _ = tx.send(BatchAddEvent::Failed { error });
+        return;
+    }
     if let Some(status) = status.as_ref() {
         if !status.success() && !was_cancelled && !stopped_by_limit {
             command_detail = Some(batch_import_error_summary(&stderr_text, status.code()));
@@ -260,8 +274,8 @@ pub(super) fn run_batch_add_worker(
         }
     }
 
-    let command_succeeded = !was_cancelled
-        && (stopped_by_limit || status.as_ref().is_some_and(|status| status.success()));
+    let command_succeeded = !was_cancelled && stderr_complete
+        && status.as_ref().is_some_and(|status| stopped_by_limit || status.success());
     let partial_success = !was_cancelled
         && !stopped_by_limit
         && added > 0
@@ -340,12 +354,19 @@ pub(super) fn request_batch_add_stop(child_handle: &Arc<Mutex<Option<Child>>>) {
 fn take_and_wait_batch_add_child(
     child_handle: &Arc<Mutex<Option<Child>>>,
     force_stop: bool,
-) -> Option<std::process::ExitStatus> {
-    let mut child = child_handle.lock().unwrap_or_else(|error| error.into_inner()).take()?;
+) -> (Option<std::process::ExitStatus>, bool) {
+    let Some(mut child) = child_handle.lock().unwrap_or_else(|error| error.into_inner()).take() else {
+        return (None, false);
+    };
     if force_stop && !matches!(child.try_wait(), Ok(Some(_))) {
-        terminate_child_process(&mut child);
+        if !crate::infrastructure::yt_dlp_use_access::stop_and_reap_failed_child(&mut child) {
+            return (None, false);
+        }
     }
-    child.wait().ok()
+    match child.wait() {
+        Ok(status) => (Some(status), true),
+        Err(_) => (None, crate::infrastructure::yt_dlp_use_access::stop_and_reap_failed_child(&mut child)),
+    }
 }
 
 #[cfg(target_os = "windows")]

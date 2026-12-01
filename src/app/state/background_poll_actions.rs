@@ -2,6 +2,7 @@ use super::*;
 
 impl AppState {
     pub fn poll_background_work(&mut self) {
+        self.refresh_direct_analysis_owner();
         self.poll_media_session_commands();
         self.poll_youtube_login_rescue();
         self.poll_standard_backend_probe();
@@ -12,31 +13,40 @@ impl AppState {
         loop {
             match self.analyze_result_rx.try_recv() {
                 Ok(message) => {
-                    // A recovery result may arrive after the owner was
-                    // replaced or removed. Do not apply it to another item.
-                    if let Some(token) = message.recovery_token.as_ref() {
-                        if !self.is_current_analysis_recovery(message.target_item_id, message.workflow_id, &message.source, token) {
-                            // Retire only the obsolete run that still owns
-                            // this exact token; never unregister its replacement.
-                            if let (Some(item_id), Some(workflow_id)) = (message.target_item_id, message.workflow_id) {
-                                if self.active_workflows.get(&workflow_id).is_some_and(|workflow| {
-                                    workflow.item_id == item_id && workflow.kind == WorkflowKind::AnalyzeMetadata
-                                        && workflow.cancel_requested.as_ref().is_some_and(|current| Arc::ptr_eq(current, token))
-                                }) {
-                                    if let Some(item) = self.queue_item_mut_by_id(item_id) {
-                                        if let Some(run) = item.workflows.iter_mut().find(|run| run.id == workflow_id) {
-                                            if matches!(run.state, WorkflowState::Queued | WorkflowState::Running) {
-                                                run.state = WorkflowState::Cancelled;
-                                            }
+                    let direct = message.target_item_id.is_none() && message.workflow_id.is_none();
+                    if direct { self.refresh_direct_analysis_owner(); }
+                    // Original results, setup errors and replays all belong to
+                    // an exact owner. Retire only that owner if it is obsolete.
+                    let token = &message.analysis_token;
+                    if !self.is_current_analysis_recovery(message.target_item_id, message.workflow_id, &message.source, token) {
+                        // Retire only the obsolete run that still owns
+                        // this exact token; never unregister its replacement.
+                        if let (Some(item_id), Some(workflow_id)) = (message.target_item_id, message.workflow_id) {
+                            if self.active_workflows.get(&workflow_id).is_some_and(|workflow| {
+                                workflow.item_id == item_id && workflow.kind == WorkflowKind::AnalyzeMetadata
+                                    && workflow.cancel_requested.as_ref().is_some_and(|current| Arc::ptr_eq(current, token))
+                            }) {
+                                let another_analysis = self.active_workflows.values().any(|workflow| {
+                                    workflow.item_id == item_id && workflow.workflow_id != workflow_id
+                                        && workflow.kind == WorkflowKind::AnalyzeMetadata
+                                        && !workflow.cancel_requested.as_ref().is_some_and(|other| other.load(Ordering::Acquire))
+                                });
+                                if let Some(item) = self.queue_item_mut_by_id(item_id) {
+                                    if let Some(run) = item.workflows.iter_mut().find(|run| run.id == workflow_id) {
+                                        if matches!(run.state, WorkflowState::Queued | WorkflowState::Running) {
+                                            run.state = WorkflowState::Cancelled;
                                         }
                                     }
-                                    self.unregister_active_workflow(workflow_id);
+                                    if !another_analysis && matches!(item.metadata_state, MetadataState::Queued | MetadataState::Running) {
+                                        item.metadata_state = MetadataState::Idle;
+                                    }
                                 }
+                                self.unregister_active_workflow(workflow_id);
                             }
-                            continue;
                         }
+                        continue;
                     }
-                    let is_recovery = message.recovery_token.is_some();
+                    let is_recovery = message.is_recovery;
                     let analyze_succeeded = message.result.is_ok();
                     let analyze_error_detail = message.result.as_ref().err().cloned();
                     if let (Some(action_id), Some(command_line)) =
@@ -59,6 +69,7 @@ impl AppState {
 
                     match message.result {
                         Ok(json) => {
+                            if direct { self.direct_analysis_owner = None; }
                             if let Some(item_id) = message.target_item_id {
                                 if let Some(item) = self.queue_item_mut_by_id(item_id) {
                                     item.cookie_policy = if message.used_cookies {
@@ -74,6 +85,7 @@ impl AppState {
                                 message.target_item_id,
                                 message.workflow_id,
                             );
+                            crate::infrastructure::passive_use_events::schedule_accepted_use(message.completed_use);
                         }
                         Err(error) => {
                             let should_retry_with_cookies = !is_recovery && message
@@ -112,16 +124,12 @@ impl AppState {
                             // tasks; a direct analysis must still target the
                             // current input. A replay requires the stronger
                             // owner-token check below, not merely URL equality.
-                            let mut passive_failure = message.passive_failure.filter(|_| {
-                                if should_retry_analyze_with_cookies(&error) { return false; }
-                                match (message.target_item_id, message.workflow_id) {
-                                    (Some(item_id), Some(workflow_id)) => self.queue_item_by_id(item_id).is_some()
-                                        && self.active_workflows.get(&workflow_id).is_some_and(|workflow| {
-                                            workflow.item_id == item_id && workflow.kind == WorkflowKind::AnalyzeMetadata
-                                        }) && !self.active_workflow_cancel_requested(workflow_id),
-                                    (None, None) => self.primary_candidate_url().as_deref() == Some(message.source.as_str()),
-                                    _ => false,
-                                }
+                            let mut passive_failure = message.passive_failure.filter(|pending| {
+                                !should_retry_analyze_with_cookies(&error)
+                                    && pending.cancelled.as_ref().is_some_and(|token| {
+                                        self.is_current_analysis_recovery(message.target_item_id,
+                                            message.workflow_id, &message.source, token)
+                                    })
                             });
                             // Only this original, still-current owner may
                             // keep the failure pending for a one-shot replay.
@@ -139,6 +147,7 @@ impl AppState {
                                     ).is_ok() { continue; }
                                 }
                             }
+                            if direct { self.direct_analysis_owner = None; }
                             eprintln!("[analyze] {error}");
                             if let Some(item_id) = message.target_item_id {
                                 if let Some(item) = self.queue_item_mut_by_id(item_id) {
@@ -919,6 +928,7 @@ impl AppState {
         if self.queue_structure_mutation_blocked("switching modes") {
             return;
         }
+        self.direct_analysis_owner = None;
         self.app_mode = mode;
         match mode {
             AppMode::Audio => {
@@ -954,6 +964,7 @@ impl AppState {
         if self.queue_structure_mutation_blocked("switching list modes") {
             return;
         }
+        self.direct_analysis_owner = None;
         if mode == QueueDisplayMode::Audio {
             self.enter_audio_queue_context();
             self.app_mode = AppMode::Audio;

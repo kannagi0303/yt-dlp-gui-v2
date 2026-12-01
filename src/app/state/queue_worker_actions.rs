@@ -1,8 +1,9 @@
 use super::*;
-use super::workflow_runtime::PendingAnalysisRecovery;
+use super::workflow_runtime::{AnalysisLifetime, DirectAnalysisOwner, PendingAnalysisRecovery};
 
 impl AppState {
     pub(super) fn enqueue_item_analysis(&mut self, item_id: QueueItemId, source: String) {
+        self.direct_analysis_owner = None;
         let workflow_id = self.alloc_workflow_run_id();
         self.register_active_workflow(
             item_id,
@@ -50,6 +51,26 @@ impl AppState {
         workflow_id: Option<WorkflowRunId>,
         use_cookies: bool,
     ) {
+        // Assign ownership before setup: even a synchronous validation error
+        // must not overwrite a later admitted direct request.
+        let token = if target_item_id.is_none() && workflow_id.is_none() {
+            let owner = DirectAnalysisOwner {
+                lifetime: AnalysisLifetime::new(), source: source.clone(), mode: self.app_mode,
+                queue_sources: self.queue_items.iter().map(|item| (item.id, item.source_url.clone())).collect(),
+            };
+            let token = owner.lifetime.token();
+            self.direct_analysis_owner = Some(owner);
+            token
+        } else {
+            let Some(workflow) = workflow_id.and_then(|id| self.active_workflows.get_mut(&id))
+                .filter(|workflow| Some(workflow.item_id) == target_item_id
+                    && workflow.kind == WorkflowKind::AnalyzeMetadata) else { return; };
+            let token = Arc::new(AtomicBool::new(false));
+            if let Some(old) = workflow.cancel_requested.replace(token.clone()) {
+                crate::infrastructure::passive_use_events::revoke_analysis_owner(&old);
+            }
+            token
+        };
         if let Err(error) = self.ensure_yt_dlp_ready() {
             let _ = self.analyze_result_tx.send(AnalyzeResult {
                 source,
@@ -60,7 +81,9 @@ impl AppState {
                 command_line: None,
                 result: Err(error),
                 passive_failure: None,
-                recovery_token: None,
+                analysis_token: token,
+                is_recovery: false,
+                completed_use: None,
             });
             return;
         }
@@ -75,7 +98,9 @@ impl AppState {
                 command_line: None,
                 result: Err(error),
                 passive_failure: None,
-                recovery_token: None,
+                analysis_token: token,
+                is_recovery: false,
+                completed_use: None,
             });
             return;
         }
@@ -86,34 +111,32 @@ impl AppState {
         let tool_paths = self.tool_paths.clone();
         let tx = self.analyze_result_tx.clone();
         let source_for_worker = source.clone();
-        // This is an analysis-owner lifetime token, not a download child
-        // slot. A new attempt invalidates an older token for this workflow.
-        let cancelled = workflow_id.and_then(|id| self.active_workflows.get_mut(&id))
-            .filter(|workflow| Some(workflow.item_id) == target_item_id
-                && workflow.kind == WorkflowKind::AnalyzeMetadata)
-            .map(|workflow| {
-                let flag = Arc::new(AtomicBool::new(false));
-                if let Some(old) = workflow.cancel_requested.replace(flag.clone()) {
-                    old.store(true, Ordering::Release);
-                }
-                flag
-            });
-
         thread::spawn(move || {
+            if token.load(Ordering::Acquire) {
+                let _ = tx.send(AnalyzeResult {
+                    source: source_for_worker, target_item_id, workflow_id, used_cookies: use_cookies,
+                    tool_log_action_id, command_line: None, result: Err("Analysis cancelled".into()),
+                    passive_failure: None, analysis_token: token, is_recovery: false, completed_use: None,
+                });
+                return;
+            }
             let mut passive = crate::infrastructure::passive_use_events::UseScope::begin_analysis();
             let output = crate::infrastructure::yt_dlp_source_analysis::analyze_desktop_source(&tool_paths, &source_for_worker, use_cookies)
                 .and_then(|output| match output {
-                    crate::infrastructure::yt_dlp_source_analysis::DesktopSourceAnalysis::Single(output) => Ok(output),
-                    crate::infrastructure::yt_dlp_source_analysis::DesktopSourceAnalysis::Playlist => Err(AnalyzeError {message: "This URL is a playlist. Use Standard Mode Batch import instead of single-video analysis.".into(), command_line: None}),
+                    crate::infrastructure::yt_dlp_source_analysis::DesktopSourceAnalysis::Single(output)
+                        if !output.json.get("entries").is_some_and(Value::is_array) => Ok(output),
+                    crate::infrastructure::yt_dlp_source_analysis::DesktopSourceAnalysis::Single(_)
+                    | crate::infrastructure::yt_dlp_source_analysis::DesktopSourceAnalysis::Playlist => Err(AnalyzeError {message: "This URL is a playlist. Use Standard Mode Batch import instead of single-video analysis.".into(), command_line: None}),
                 });
             let (result, command_line) = analyze_output_parts(output);
             let success = result.is_ok();
             let passive_failure = if !success {
                 passive.take_failed_analysis().map(|event| PendingAnalysisRecovery {
-                    event, tools: tool_paths, cancelled,
+                    event, tools: tool_paths, cancelled: Some(token.clone()),
                 })
             } else { None };
-            let delivered = tx.send(AnalyzeResult {
+            let completed_use = passive.complete_native(success && !token.load(Ordering::Acquire), false);
+            let _ = tx.send(AnalyzeResult {
                 source: source_for_worker,
                 target_item_id,
                 workflow_id,
@@ -122,26 +145,48 @@ impl AppState {
                 command_line,
                 result,
                 passive_failure,
-                recovery_token: None,
-            }).is_ok();
-            passive.complete(success && delivered);
+                analysis_token: token,
+                is_recovery: false,
+                completed_use,
+            });
         });
+    }
+
+    /// Existing GUI result polling owns direct-input cancellation. No new
+    /// timer/worker: changing source or mode invalidates the exact owner.
+    pub(super) fn refresh_direct_analysis_owner(&mut self) {
+        if self.direct_analysis_owner.as_ref().is_some_and(|owner| {
+            !owner.matches_input(self.primary_candidate_url().as_deref(), self.app_mode)
+                || !owner.matches_queue(&self.queue_items)
+                || self.gallery_route_pending || self.is_adding_batch || self.audio_url_preflight_pending
+                || self.gallery_route_prompt.is_some() || self.gallery_downloader_choice_prompt.is_some()
+                || self.youtube_playlist_prompt.is_some() || !self.active_workflows.is_empty()
+        }) { self.direct_analysis_owner = None; }
+    }
+
+    pub(super) fn is_current_direct_analysis(&self, source: &str, token: &Arc<AtomicBool>) -> bool {
+        self.direct_analysis_owner.as_ref().is_some_and(|owner| {
+            owner.lifetime.owns(token) && owner.source == source
+                && owner.matches_input(self.primary_candidate_url().as_deref(), self.app_mode)
+        })
     }
 
     pub(super) fn is_current_analysis_recovery(
         &self, item_id: Option<QueueItemId>, workflow_id: Option<WorkflowRunId>,
         source: &str, token: &Arc<AtomicBool>,
     ) -> bool {
+        if item_id.is_none() && workflow_id.is_none() {
+            return self.is_current_direct_analysis(source, token);
+        }
         let (Some(item_id), Some(workflow_id)) = (item_id, workflow_id) else { return false; };
+        let Some(owner) = self.active_workflows.get(&workflow_id) else { return false; };
         !token.load(Ordering::Acquire)
-            && self.active_workflows.get(&workflow_id).is_some_and(|workflow| {
-                workflow.item_id == item_id && workflow.kind == WorkflowKind::AnalyzeMetadata
-                    && workflow.cancel_requested.as_ref().is_some_and(|current| Arc::ptr_eq(current, token))
-            })
+            && owner.item_id == item_id && owner.kind == WorkflowKind::AnalyzeMetadata
+            && owner.cancel_requested.as_ref().is_some_and(|current| Arc::ptr_eq(current, token))
             && self.queue_item_by_id(item_id).is_some_and(|item| {
-                // The queue entry may have been retargeted without launching
-                // another analysis yet. Never replay the old URL into it.
-                item.source_url == source
+                // Preserve canonical deduplication (the original item URL may
+                // differ from the requested URL). Reject a retargeted item.
+                owner.analysis_item_source.as_deref() == Some(item.source_url.as_str())
                     && matches!(item.metadata_state, MetadataState::Queued | MetadataState::Running)
                     && item.workflows.iter().any(|run| run.id == workflow_id
                         && run.kind == WorkflowKind::AnalyzeMetadata && run.state == WorkflowState::Running
@@ -150,6 +195,7 @@ impl AppState {
             && !self.active_workflows.values().any(|workflow| {
                 workflow.item_id == item_id && workflow.workflow_id != workflow_id
                     && workflow.kind == WorkflowKind::AnalyzeMetadata
+                    && !workflow.cancel_requested.as_ref().is_some_and(|other| other.load(Ordering::Acquire))
             })
     }
 
@@ -182,7 +228,9 @@ impl AppState {
             let _ = tx.send(AnalyzeResult {
                 source, target_item_id: item_id, workflow_id, used_cookies: use_cookies,
                 tool_log_action_id: log_id, command_line, result, passive_failure: None,
-                recovery_token: Some(token),
+                analysis_token: token,
+                is_recovery: true,
+                completed_use: None,
             });
         });
         if result.is_err() { return Err(error_on_spawn); }

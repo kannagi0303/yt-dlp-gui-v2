@@ -113,6 +113,25 @@ impl ManagedYtDlpUse {
     }
 }
 
+/// Error-path cleanup for a child still owned by the caller. Close parent
+/// pipe ends before waiting; any reader threads that already own their ends
+/// must still be joined by the caller. A failed kill or wait is not exit proof.
+pub(crate) fn stop_and_reap_failed_child(child: &mut Child) -> bool {
+    drop(child.stdin.take());
+    drop(child.stdout.take());
+    drop(child.stderr.take());
+    match child.try_wait() {
+        Ok(Some(_)) => return true,
+        Ok(None) => super::process_guard::terminate_process_tree(child.id()),
+        Err(_) => {} // use the owned process handle, not an unverified PID
+    }
+    if matches!(child.try_wait(), Ok(Some(_))) { return true; }
+    if child.kill().is_err() {
+        return matches!(child.try_wait(), Ok(Some(_)));
+    }
+    child.wait().is_ok() || matches!(child.try_wait(), Ok(Some(_)))
+}
+
 /// Own the direct-spawn lease independently of the Child: existing workers
 /// can keep their cancellation slots, pipe threads, and process registry.
 /// No Drop-based inference that a child or its pipes have finished.
@@ -138,9 +157,9 @@ impl ManagedYtDlpChildUse {
     fn spawn_inner(command: &mut Command, label: Option<&str>) -> io::Result<(Child, Self)> {
         let access = ManagedYtDlpUse::acquire_for_command(command)?;
         let passive_event = access.as_ref().and_then(|_| super::passive_use_events::capture_for_scoped_use(command));
-        let observation = if passive_event.is_some() {
-            label.and_then(|label| super::passive_dependency_observer::begin(command, label))
-        } else { None };
+        let observation = passive_event.as_ref().and_then(|event| {
+            label.and_then(|label| super::passive_dependency_observer::begin_for_event(command, label, event))
+        });
         // Failed spawn has no child to protect. Drop the lease normally.
         let child = command.spawn()?;
         Ok((child, Self { access, passive_event, observation,
@@ -163,6 +182,9 @@ impl ManagedYtDlpChildUse {
     }
 
     /// Only an owning worker can classify a completed use as successful.
+    /// `completion_confirmed` means actual exit plus closed/joined parent pipe
+    /// ends; a reader I/O error may close a pipe without delivering valid data.
+    /// Such errors require `use_succeeded = false`, not an indefinite lease.
     /// Keep its reader through evidence persistence, then release the reader
     /// BEFORE recording the event. Final delivery/cancellation is checked by
     /// the outer scope, not by this guard.
@@ -212,7 +234,10 @@ pub(super) struct ManagedYtDlpPublication {
 impl ManagedYtDlpPublication {
     fn try_acquire_at(root: &Path) -> io::Result<Self> {
         let file = open_lock_at(root)?;
-        file.try_lock().map_err(|error| io::Error::other(format!("yt-dlp publication unavailable: {error:?}")))?;
+        file.try_lock().map_err(|error| match error {
+            std::fs::TryLockError::WouldBlock => io::Error::new(ErrorKind::WouldBlock, "yt-dlp executable is in use"),
+            std::fs::TryLockError::Error(error) => error,
+        })?;
         Ok(Self { _lock: file })
     }
 
@@ -246,7 +271,7 @@ mod tests {
         let root = TestRoot::new();
         let first = ManagedYtDlpUse::acquire_at(&root.0).unwrap();
         let second = ManagedYtDlpUse::acquire_at(&root.0).unwrap();
-        assert!(ManagedYtDlpPublication::try_acquire_at(&root.0).is_err());
+        assert_eq!(ManagedYtDlpPublication::try_acquire_at(&root.0).unwrap_err().kind(), ErrorKind::WouldBlock);
         drop(first);
         assert!(ManagedYtDlpPublication::try_acquire_at(&root.0).is_err());
         drop(second);
@@ -269,6 +294,19 @@ mod tests {
         assert!(ManagedYtDlpPublication::try_acquire_at(&root.0).is_err());
         guard.finish(true);
         assert!(ManagedYtDlpPublication::try_acquire_at(&root.0).is_ok());
+    }
+
+    #[test]
+    fn already_exited_child_is_reaped_without_retaining_pipe_ends() {
+        #[cfg(windows)]
+        let mut command = { let mut command = Command::new("cmd.exe"); command.args(["/D", "/C", "exit 0"]); command };
+        #[cfg(not(windows))]
+        let mut command = { let mut command = Command::new("sh"); command.args(["-c", "exit 0"]); command };
+        command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+        let mut child = command.spawn().unwrap();
+        assert!(child.wait().unwrap().success());
+        assert!(stop_and_reap_failed_child(&mut child));
+        assert!(child.stdin.is_none() && child.stdout.is_none() && child.stderr.is_none());
     }
 
     #[test]

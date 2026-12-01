@@ -1,7 +1,7 @@
 use super::*;
 use crate::infrastructure::async_http::{self, ClientOptions};
 use crate::infrastructure::download_workspace::DownloadWorkspace;
-use crate::app::download_worker::wait_download_child;
+use crate::app::download_worker::{reap_failed_download_child, wait_download_child};
 
 pub(super) fn run_music_download_worker(
     mut tool_paths: ToolPaths,
@@ -774,21 +774,47 @@ pub(super) fn download_music_output_with_yt_dlp(
 
     let item_id = job.item_id;
     let workflow_id = job.workflow_id;
-    let stdout_handle = stdout.map(|stdout| {
+    let stdout_handle = match stdout.map(|stdout| {
         let tx = tx.clone();
-        thread::spawn(move || read_music_yt_dlp_stream(stdout, item_id, workflow_id, tx))
-    });
-    let stderr_handle = stderr.map(|stderr| {
+        thread::Builder::new().spawn(move || read_music_yt_dlp_stream(stdout, item_id, workflow_id, tx))
+    }).transpose() {
+        Ok(handle) => handle,
+        Err(error) => {
+            drop(stderr);
+            use_access.finish(reap_failed_download_child(child_handle));
+            let _ = tx.send(MusicDownloadEvent::ToolCommandFinished {
+                item_id, workflow_id, source_kind, tool: "yt-dlp".to_owned(),
+                action: "download".to_owned(), command_line, success: false,
+            });
+            return Err(format!("Could not start yt-dlp music stdout reader: {error}"));
+        }
+    };
+    let stderr_handle = match stderr.map(|stderr| {
         let tx = tx.clone();
-        thread::spawn(move || read_music_yt_dlp_stream(stderr, item_id, workflow_id, tx))
-    });
+        thread::Builder::new().spawn(move || read_music_yt_dlp_stream(stderr, item_id, workflow_id, tx))
+    }).transpose() {
+        Ok(handle) => handle,
+        Err(error) => {
+            let exited = reap_failed_download_child(child_handle);
+            let _ = join_music_reader(stdout_handle, "yt-dlp stdout");
+            use_access.finish(exited);
+            let _ = tx.send(MusicDownloadEvent::ToolCommandFinished {
+                item_id, workflow_id, source_kind, tool: "yt-dlp".to_owned(),
+                action: "download".to_owned(), command_line, success: false,
+            });
+            return Err(format!("Could not start yt-dlp music stderr reader: {error}"));
+        }
+    };
 
     let status = wait_download_child(child_handle, cancel_requested);
+    let exit_confirmed = matches!(&status, Some(Ok(_)))
+        || (matches!(&status, Some(Err(_))) && reap_failed_download_child(child_handle));
     let stdout_lines = join_music_reader(stdout_handle, "yt-dlp stdout");
     let stderr_lines = join_music_reader(stderr_handle, "yt-dlp stderr");
     use_access.finish_successful(
-        matches!(&status, Some(Ok(_))) && stdout_lines.is_ok() && stderr_lines.is_ok(),
-        matches!(&status, Some(Ok(status)) if status.success()) && !cancel_requested.load(Ordering::Acquire),
+        exit_confirmed,
+        stdout_lines.is_ok() && stderr_lines.is_ok()
+            && matches!(&status, Some(Ok(status)) if status.success()) && !cancel_requested.load(Ordering::Acquire),
     );
 
     if cancel_requested.load(Ordering::Relaxed) {

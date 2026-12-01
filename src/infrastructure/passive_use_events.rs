@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::passive_dependency_update::UseOutcome;
-use super::passive_yt_dlp_maintenance::{AnalysisCommand, MaintenanceResult, PassiveUseEvent, ReplayProof, live_managed_enabled, live_generation_enabled, maintain_after_use};
+use super::passive_yt_dlp_maintenance::{AnalysisCommand, PassiveUseEvent, ReplayProof, live_managed_enabled, live_generation_enabled, maintain_after_use, recover_after_use};
 use super::{AnalyzeError, AnalyzeOutput, ToolPaths};
 
 // Production admission remains conditional on the actual owner, persisted
@@ -39,9 +39,40 @@ static REPLAY_SPAWN: Mutex<()> = Mutex::new(());
 /// Order Native cancellation with the short replay/publication admission,
 /// before the caller terminates tracked media children. Never hold this gate
 /// while waiting for process exit or invoking taskkill.
-pub(super) fn cancel_native_request(cancelled: &AtomicBool) {
+pub(super) fn cancel_native_request_before_terminal(cancelled: &AtomicBool, terminal: &AtomicBool) -> bool {
+    {
+        let _gate = REPLAY_SPAWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if terminal.load(Ordering::Acquire) { return false; }
+        cancelled.store(true, Ordering::Release);
+    }
+    super::component_update_workspace::notify_recovery_waiters();
+    true
+}
+
+/// The operation and its intermediate outputs have finished. Order terminal
+/// admission against the stdin listener BEFORE writing the last frame, since
+/// the browser may close stdin as soon as it receives that frame. This flag
+/// never proves delivery: only successful terminal flush permits handoff.
+pub(super) fn begin_native_terminal(terminal: &AtomicBool) {
     let _gate = REPLAY_SPAWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    cancelled.store(true, Ordering::Release);
+    terminal.store(true, Ordering::Release);
+}
+
+/// A failed intermediate Native Messaging write is unconditional cancellation.
+/// Unified analysis still uses this entry point before terminal admission.
+/// Preserve the shared replay gate and wake any recovery waiters.
+pub(super) fn cancel_native_request(cancelled: &AtomicBool) {
+    revoke_analysis_owner(cancelled);
+}
+
+/// Order desktop owner revocation with the same final replay/publication
+/// boundary used by Native cancellation. No process wait or network under it.
+pub(crate) fn revoke_analysis_owner(cancelled: &AtomicBool) {
+    {
+        let _gate = REPLAY_SPAWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        cancelled.store(true, Ordering::Release);
+    }
+    super::component_update_workspace::notify_recovery_waiters();
 }
 
 pub(super) fn try_maintenance_probe_admission(permitted: &dyn Fn() -> bool) -> std::io::Result<MutexGuard<'static, ()>> {
@@ -100,8 +131,9 @@ pub(crate) enum AnalysisRecoveryResult {
 }
 
 /// The original owner calls this once with the frozen analysis configuration.
-/// No active child/use lease or cache gate may be held. All non-Published
-/// outcomes preserve the original analysis error. No UseScope is opened for
+/// No active child/use lease or cache gate may be held. Only an exact confirmed
+/// publication (our own or another passive owner's) allows replay. Otherwise
+/// preserve the original analysis error. No UseScope is opened for
 /// the retry, so neither success nor failure can enqueue another recovery.
 pub(crate) fn recover_failed_analysis(
     event: PassiveUseEvent, tools: &ToolPaths, source: &str, use_cookies: bool,
@@ -139,9 +171,7 @@ pub(super) fn recover_failed_command<T, E>(
         return None;
     }
     let command = event.take_failed_command()?;
-    let MaintenanceResult::Published { proof, .. } = maintain_after_use(
-        event, UseOutcome::ExtractionFailed, &is_cancelled,
-    ) else { return None; };
+    let proof = recover_after_use(event, &is_cancelled)?;
     if is_cancelled() || !live_generation_enabled(proof.generation()) { return None; }
     let installed = REPLAY.with(|slot| {
         let mut slot = slot.borrow_mut();
@@ -210,6 +240,34 @@ impl UseScope {
     /// and whether existing Cookie recovery should run first.
     pub(crate) fn take_failed_analysis(&mut self) -> Option<PassiveUseEvent> {
         take_current_failed_analysis()
+    }
+
+    /// Recover a route-owned, unstreamed yt-dlp source analysis. Retain the
+    /// existing source classification (including Playlist), never rerun the
+    /// other backend, and preserve the failure evidence if maintenance defers.
+    /// The caller has already applied its Cookie fallback decision and must
+    /// not have delivered any yt-dlp item for this attempt.
+    pub(crate) fn recover_source_failure(
+        &mut self, tools: &ToolPaths, source: &str, use_cookies: bool,
+        cancelled: Arc<AtomicBool>, original: AnalyzeError,
+    ) -> Result<super::yt_dlp_source_analysis::DesktopSourceAnalysis, AnalyzeError> {
+        if tools.managed_download_config.is_some() || cancelled.load(Ordering::Acquire) {
+            return Err(original);
+        }
+        let Some(event) = self.take_failed_analysis() else { return Err(original); };
+        match recover_failed_command(event.clone(), cancelled.clone(), || {
+            super::yt_dlp_source_analysis::analyze_desktop_source(tools, source, use_cookies)
+        }) {
+            Some(Ok(output)) => Ok(output),
+            Some(Err(error)) => Err(AnalyzeError {
+                message: format!("{}\nAfter updating yt-dlp, analysis retry failed: {}", original.message, error.message),
+                command_line: error.command_line.or(original.command_line),
+            }),
+            None => {
+                if !cancelled.load(Ordering::Acquire) { record_failed_analysis(event); }
+                Err(original)
+            }
+        }
     }
 
     /// Native Host uses a request-owned collector, not the desktop scheduler.
@@ -326,6 +384,13 @@ pub(crate) fn schedule_accepted_use(event: Option<CompletedUse>) {
 }
 
 fn schedule_desktop_check(event: CompletedUse) {
+    // Match Native Host's existing cheap admission policy. Do not create a
+    // thread for a settled version/fresh cache on every successful media use.
+    // Keep failures on the background path: their fallback/reauthorization
+    // decisions must not add hashing or network work to the UI owner.
+    if CLOSED.load(Ordering::Acquire) { return; }
+    if event.outcome == UseOutcome::Success
+        && !super::passive_yt_dlp_maintenance::desktop_check_due(&event.event, event.outcome) { return; }
     let mut state = CHECKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if CLOSED.load(Ordering::Acquire) { return; }
     // Single latest slot, not an unbounded queue. The durable cross-process
@@ -333,7 +398,7 @@ fn schedule_desktop_check(event: CompletedUse) {
     // Do not discard a pending failure (with its exact identity) merely
     // because an unrelated successful use completed before worker handoff.
     if !state.pending.as_ref().is_some_and(|old| old.outcome == UseOutcome::ExtractionFailed
-        && event.outcome == UseOutcome::Success) {
+        && event.outcome == UseOutcome::Success && old.event.same_identity(&event.event)) {
         state.pending = Some(event);
     }
     if state.running { return; }
@@ -350,6 +415,7 @@ fn schedule_desktop_check(event: CompletedUse) {
 /// admission boundaries; no join or blocking network cancellation on the UI.
 pub(crate) fn discard_pending_desktop_checks() {
     CHECKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).pending = None;
+    super::component_update_workspace::notify_recovery_waiters();
 }
 
 // No waiting for network on desktop exit. Only the final short rename or
@@ -360,6 +426,7 @@ pub(crate) fn close_desktop_checks() {
         let _gate = REPLAY_SPAWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         CLOSED.store(true, Ordering::Release);
     }
+    super::component_update_workspace::notify_recovery_waiters();
     CHECKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).pending = None;
 }
 
@@ -422,5 +489,30 @@ mod tests {
         CURRENT.with(|slot| assert!(slot.borrow().is_some()));
         outer.complete(false);
         CURRENT.with(|slot| assert!(slot.borrow().is_none()));
+    }
+}
+
+#[cfg(test)]
+mod native_terminal_tests {
+    use super::*;
+
+    #[test]
+    fn intermediate_write_failure_revokes_native_owner() {
+        let cancelled = AtomicBool::new(false);
+        cancel_native_request(&cancelled);
+        assert!(cancelled.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn terminal_admission_orders_late_eof_without_undoing_prior_cancel() {
+        let terminal = AtomicBool::new(false);
+        let cancelled = AtomicBool::new(false);
+        begin_native_terminal(&terminal);
+        assert!(!cancel_native_request_before_terminal(&cancelled, &terminal));
+        assert!(!cancelled.load(Ordering::Acquire));
+        let terminal = AtomicBool::new(false);
+        assert!(cancel_native_request_before_terminal(&cancelled, &terminal));
+        begin_native_terminal(&terminal);
+        assert!(cancelled.load(Ordering::Acquire));
     }
 }

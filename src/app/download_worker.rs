@@ -609,32 +609,56 @@ fn run_download_attempt(
     let progress_context = DownloadProgressContext::new(request);
     let progress_slot = Arc::new(Mutex::new(progress_context.initial_slot()));
 
-    let stdout_handle = stdout.map(|stdout| {
+    let stdout_handle = match stdout.map(|stdout| {
         let tx = tx.clone();
         let context = progress_context.clone();
         let slot = progress_slot.clone();
-        thread::spawn(move || {
+        thread::Builder::new().spawn(move || {
             read_download_stream(stdout, false, item_id, workflow_id, tx, context, slot)
         })
-    });
-    let stderr_handle = stderr.map(|stderr| {
+    }).transpose() {
+        Ok(handle) => handle,
+        Err(error) => {
+            drop(stderr);
+            use_access.finish(reap_failed_download_child(child_handle));
+            let detail = format!("Could not start yt-dlp stdout reader: {error}");
+            emit_download_tool_finished(&tx, item_id, workflow_id, request.target_kind,
+                command_line, false, Some(detail.clone()));
+            return Err(DownloadAttemptFailure::new(DownloadErrorKind::Unknown, detail));
+        }
+    };
+    let stderr_handle = match stderr.map(|stderr| {
         let tx = tx.clone();
         let context = progress_context.clone();
         let slot = progress_slot.clone();
-        thread::spawn(move || {
+        thread::Builder::new().spawn(move || {
             read_download_stream(stderr, true, item_id, workflow_id, tx, context, slot)
         })
-    });
+    }).transpose() {
+        Ok(handle) => handle,
+        Err(error) => {
+            let exited = reap_failed_download_child(child_handle);
+            let _ = join_download_stream(stdout_handle, "stdout");
+            use_access.finish(exited);
+            let detail = format!("Could not start yt-dlp stderr reader: {error}");
+            emit_download_tool_finished(&tx, item_id, workflow_id, request.target_kind,
+                command_line, false, Some(detail.clone()));
+            return Err(DownloadAttemptFailure::new(DownloadErrorKind::Unknown, detail));
+        }
+    };
 
     let status = wait_download_child(child_handle, cancel_requested);
+    let exit_confirmed = matches!(&status, Some(Ok(_)))
+        || (matches!(&status, Some(Err(_))) && reap_failed_download_child(child_handle));
 
     // Both reader threads must finish at EOF. A read error or panic is not
     // equivalent to a complete output stream, even when the child exits 0.
     let stdout_result = join_download_stream(stdout_handle, "stdout");
     let stderr_result = join_download_stream(stderr_handle, "stderr");
     use_access.finish_successful(
-        matches!(&status, Some(Ok(_))) && stdout_result.is_ok() && stderr_result.is_ok(),
-        matches!(&status, Some(Ok(status)) if status.success()) && !cancel_requested.load(Ordering::Acquire),
+        exit_confirmed,
+        stdout_result.is_ok() && stderr_result.is_ok()
+            && matches!(&status, Some(Ok(status)) if status.success()) && !cancel_requested.load(Ordering::Acquire),
     );
 
     if cancel_requested.load(Ordering::Relaxed) {
@@ -806,6 +830,14 @@ fn stop_live_download_child(child: &mut Child) {
     }
 }
 
+/// Called only after the owning worker's wait failed. A remaining slot
+/// contains the original owned child; taking it ends UI access to that child.
+/// Missing is not an exit proof. No wait under the slot mutex.
+pub(super) fn reap_failed_download_child(child_handle: &Arc<Mutex<Option<Child>>>) -> bool {
+    let child = child_handle.lock().unwrap_or_else(|error| error.into_inner()).take();
+    child.is_some_and(|mut child| crate::infrastructure::yt_dlp_use_access::stop_and_reap_failed_child(&mut child))
+}
+
 pub(super) fn wait_download_child(
     child_handle: &Arc<Mutex<Option<Child>>>,
     cancel_requested: &Arc<AtomicBool>,
@@ -831,7 +863,10 @@ pub(super) fn wait_download_child(
                 if unsafe { WaitForSingleObject(handle.as_raw_handle() as _, u32::MAX) } == WAIT_OBJECT_0 {
                     let mut guard = child_handle.lock().unwrap_or_else(|error| error.into_inner());
                     let mut child = guard.take()?;
-                    return Some(child.wait());
+                    let status = child.wait();
+                    // Preserve the owned handle for the error-path reaper.
+                    if status.is_err() { *guard = Some(child); }
+                    return Some(status);
                 }
                 eprintln!("[download] Process signal wait failed: {}", std::io::Error::last_os_error());
             }

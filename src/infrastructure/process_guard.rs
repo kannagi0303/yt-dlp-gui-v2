@@ -89,17 +89,23 @@ pub(super) fn run_tracked_command_output_with_admission<T>(
     };
     // The observation remains provisional; the lease coordinates v2 users,
     // not external mutation or trusted release provenance.
-    let passive_observation = super::passive_dependency_observer::begin(command, &label);
-    // Failure eligibility requires the same reviewed JSON argv as the
-    // producer observation. Arbitrary custom configs can have side effects.
-    let collect_failure = analysis && passive_observation.is_some()
-        && super::passive_use_events::collects_analysis_failure();
-    let failed_command = if collect_failure {
-        super::passive_yt_dlp_maintenance::AnalysisCommand::capture(command, &label)
-    } else { None };
     let mut passive_event = if use_access.is_some() && matches!(label.as_str(),
         "yt-dlp analyze" | "yt-dlp source probe" | "yt-dlp playlist discovery" | "yt-dlp lyrics cache") {
         super::passive_use_events::capture_for_scoped_use(command)
+    } else { None };
+    let passive_observation = if let Some(event) = passive_event.as_ref() {
+        super::passive_dependency_observer::begin_for_event(command, &label, event)
+    } else if use_access.is_some() {
+        // Keep evidence collection for previously unscoped JSON uses. It
+        // still cannot authorize maintenance without an owning use event.
+        super::passive_dependency_observer::begin(command, &label)
+    } else { None };
+    // Failure eligibility requires the same reviewed JSON argv as the
+    // producer observation. Arbitrary custom configs can have side effects.
+    let collect_failure = analysis && passive_event.is_some() && passive_observation.is_some()
+        && super::passive_use_events::collects_analysis_failure();
+    let failed_command = if collect_failure {
+        super::passive_yt_dlp_maintenance::AnalysisCommand::capture(command, &label)
     } else { None };
     command
         .stdin(Stdio::null())

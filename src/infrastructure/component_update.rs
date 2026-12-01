@@ -1403,6 +1403,32 @@ pub(super) struct PassivePublicationResult {
     pub(super) installed_record_saved: bool,
 }
 
+#[derive(Debug)]
+pub(super) enum PassiveInstallFailure {
+    /// Only a verified candidate blocked at the final publication boundary.
+    PublicationBusy(String),
+    /// A publication-only attempt may not start a new transfer.
+    CachedAssetUnavailable,
+    BeforeCommit(String),
+    AfterCommit(String),
+}
+impl From<String> for PassiveInstallFailure {
+    fn from(message: String) -> Self { Self::BeforeCommit(message) }
+}
+impl From<&str> for PassiveInstallFailure {
+    fn from(message: &str) -> Self { Self::BeforeCommit(message.to_owned()) }
+}
+impl From<super::yt_dlp_publication::PublicationFailure> for PassiveInstallFailure {
+    fn from(error: super::yt_dlp_publication::PublicationFailure) -> Self {
+        use super::yt_dlp_publication::PublicationFailure;
+        match error {
+            PublicationFailure::Busy(message) => Self::PublicationBusy(message),
+            PublicationFailure::BeforeCommit(message) => Self::BeforeCommit(message),
+            PublicationFailure::AfterCommit(message) => Self::AfterCommit(message),
+        }
+    }
+}
+
 /// Caller holds the existing component action lock, and has authenticated
 /// the old EXE and reserved the passive attempt in the live YAML. The final
 /// callback rechecks current identity/config under the publication writer.
@@ -1412,9 +1438,10 @@ pub(super) fn install_passive_yt_dlp_release<T>(
     remote: &PassiveYtDlpRelease,
     proxy_url: Option<&str>,
     cache_root: &Path,
+    allow_download: bool,
     still_allowed: impl Fn() -> bool,
     before_publish: impl FnOnce() -> Result<T, String>,
-) -> Result<PassivePublicationResult, String> {
+) -> Result<PassivePublicationResult, PassiveInstallFailure> {
     if !remote.strictly_newer_than(old) || !still_allowed() {
         return Err("Passive yt-dlp update no longer authorized".into());
     }
@@ -1435,14 +1462,19 @@ pub(super) fn install_passive_yt_dlp_release<T>(
         .filter(|size| sha256_hex_file(&cached).ok().is_some_and(|hash| remote.matches_bytes(&hash, *size)))
     {
         DownloadedAsset { path: cached, file_name: asset.name.clone(), size_bytes: Some(size) }
-    } else {
+    } else if allow_download {
         download_asset_resumable_with_admission(&workspace.path, &asset, proxy_url, |_| {}, &still_allowed)?
+    } else {
+        // A persisted ready marker is only a hint. Cleanup, interrupted I/O,
+        // or a changed cache root may have removed the asset. Keep the network
+        // attempt floor rather than downloading again through this route.
+        return Err(PassiveInstallFailure::CachedAssetUnavailable);
     };
     if !still_allowed() { return Err("Passive yt-dlp update cancelled".into()); }
     let candidate = super::yt_dlp_publication::StagedYtDlp::prepare_under_cache_access(
         &downloaded.path, cache_root, asset.checksum_sha256.as_deref(), Some(remote.tag()), &cache_access, Some(&still_allowed),
     )?;
-    let published = candidate.publish(before_publish)?;
+    let published = candidate.publish_classified(before_publish)?;
     let release = RemoteRelease {
         tag: remote.tag.clone(), name: None,
         url: Some(format!("https://github.com/yt-dlp/yt-dlp/releases/tag/{}", remote.tag)),

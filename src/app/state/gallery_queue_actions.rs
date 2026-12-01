@@ -205,6 +205,10 @@ impl AppState {
             String::new(),
             format!("traceId={trace}; stage=routing"),
         );
+        self.direct_analysis_owner = None;
+        let route_lifetime = super::workflow_runtime::AnalysisLifetime::new();
+        let route_token = route_lifetime.token();
+        self.gallery_route_lifetime = Some(route_lifetime);
         self.gallery_route_pending = true;
         self.last_action = format!("Checking URL extractor rules: {source}");
         let tool_paths = self.tool_paths.clone();
@@ -359,16 +363,28 @@ impl AppState {
                 let tx = tx.clone();
                 let route_source = source.clone();
                 let trace = trace.clone();
+                let recovery_token = route_token.clone();
                 thread::spawn(move || {
                     let _trace = crate::infrastructure::operation_diagnostics::enter(&trace);
                     let started = std::time::Instant::now();
                     send_analysis_log(&tx, &route_source, &source, kind, action_id, "yt-dlp", ToolLogStatus::Running, String::new(), format!("traceId={trace}; cookiesRequested={use_cookies}; stage=starting"));
-                    let passive = UseScope::begin_analysis();
+                    let mut passive = UseScope::begin_analysis();
                     let output = crate::infrastructure::yt_dlp_source_analysis::analyze_desktop_source(
                         &video_paths,
                         &source,
                         use_cookies,
                     );
+                    // This admitted route owns one yt-dlp analyzer. The route
+                    // gate stays pending until both analyzers join. Retry only
+                    // this unstreamed failure; GalleryReady frames are never
+                    // replayed, and no VideoReady frame has been sent yet.
+                    let output = match output {
+                        Err(error) if !should_retry_analyze_with_cookies(&error.message) => {
+                            passive.recover_source_failure(&video_paths, &source, use_cookies,
+                                recovery_token.clone(), error)
+                        }
+                        other => other,
+                    };
                     let command = match &output {
                         Ok(crate::infrastructure::yt_dlp_source_analysis::DesktopSourceAnalysis::Single(value)) => value.command_line.clone(),
                         Err(error) => error.command_line.clone().unwrap_or_default(),
@@ -397,7 +413,8 @@ impl AppState {
                     }
                     let succeeded = result.is_ok();
                     let failed_analysis = result.as_ref().err().is_some_and(|error| !should_retry_analyze_with_cookies(error));
-                    (result, passive.complete_native(succeeded, failed_analysis))
+                    let active = !recovery_token.load(Ordering::Acquire);
+                    (result, passive.complete_native(active && succeeded, active && failed_analysis))
                 })
             });
             let gallery_worker = tried_gallery.then(|| {
@@ -610,7 +627,10 @@ impl AppState {
                 }
                 _ => {}
             }
+            // The sole terminal message follows joined analyzers. Retire
+            // this route token before any follow-up action can start a new one.
             self.gallery_route_pending = false;
+            self.gallery_route_lifetime = None;
             let (video, gallery, tried_video, tried_gallery) = match outcome {
                 GalleryRouteOutcome::Log { .. }
                 | GalleryRouteOutcome::VideoReady(_)

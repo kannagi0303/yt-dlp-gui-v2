@@ -6,11 +6,11 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
-use super::component_update::{PassiveYtDlpRelease, fetch_passive_yt_dlp_release, install_passive_yt_dlp_release};
-use super::component_update_workspace::try_component_update_access;
+use super::component_update::{PassiveInstallFailure, PassiveYtDlpRelease, fetch_passive_yt_dlp_release, install_passive_yt_dlp_release};
+use super::component_update_workspace::{ActionAdmission, try_component_update_access, try_recovery_action, wait_for_component_action};
 use super::config::{passive_runtime_snapshot, passive_runtime_tools, try_passive_publication_config, read_runtime_passive_yt_dlp_state, try_update_runtime_passive_yt_dlp_state};
 use super::passive_dependency_observer::{FailureVersionProbe, FileStamp, PassiveYtDlpState};
 use super::passive_dependency_update::{FAILURE_CHECK_INTERVAL_SECS, NORMAL_CHECK_INTERVAL_SECS, UseOutcome, VersionReport, YtDlpVersion};
@@ -21,7 +21,8 @@ use super::yt_dlp_use_access::{ManagedYtDlpPublication, ManagedYtDlpUse};
 
 /// Capture at the actual spawn boundary, under its existing use lease. A
 /// manual or automatic replacement between use and maintenance invalidates
-/// this event; do not accidentally authorize using a different executable.
+/// ordinary maintenance. Only an exact, confirmed passive publication receipt
+/// can join an already completed upgrade for the original failed owner.
 #[derive(Clone, Debug)]
 pub(crate) struct PassiveUseEvent {
     stamp: FileStamp,
@@ -50,6 +51,14 @@ impl PassiveUseEvent {
 
     pub(super) fn take_failed_command(&mut self) -> Option<AnalysisCommand> {
         self.failed_command.take()
+    }
+
+    pub(super) fn observation_context(&self) -> (FileStamp, u64) {
+        (self.stamp.clone(), self.generation)
+    }
+
+    pub(super) fn same_identity(&self, other: &Self) -> bool {
+        self.generation == other.generation && self.stamp == other.stamp
     }
 }
 
@@ -98,7 +107,7 @@ impl AnalysisCommand {
 /// Created only after verified publication AND durable installed provenance.
 /// The retry must check these exact new bytes while holding its spawn lease;
 /// the action lock no longer excludes a different subsequent publisher.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ReplayProof {
     stamp: FileStamp,
     generation: u64,
@@ -118,23 +127,60 @@ impl ReplayProof {
 }
 
 
+/// Durable factual receipt written only after the candidate was atomically
+/// published, the installed bytes matched the official asset, and the
+/// existing installed-component record was saved. No argv/URL/Cookie data.
+/// Keep only the last transition: no inferred chains or manual-update proof.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct PublicationReceipt {
+    previous_stamp: FileStamp,
+    previous: PassiveYtDlpRelease,
+    installed: ReplayProof,
+}
+
+impl PublicationReceipt {
+    fn proof_for(&self, event: &PassiveUseEvent, state: &PassiveYtDlpState) -> Option<ReplayProof> {
+        let failed_hash = event.failed_sha256.as_deref()?;
+        let proof = &self.installed;
+        if event.stamp != self.previous_stamp || event.generation != proof.generation
+            || state.enable_generation != proof.generation
+            || !self.previous.matches_bytes(failed_hash, event.stamp.length)
+            || !proof.release.strictly_newer_than(&self.previous)
+            || proof.stamp == self.previous_stamp
+            || proof.stamp.canonical_path != self.previous_stamp.canonical_path
+            || state.verified_stamp.as_ref() != Some(&proof.stamp)
+            || state.verified_local.as_ref() != Some(&proof.release)
+            || !report_agrees_with(report_for(state, &proof.stamp), &proof.release)
+        { return None; }
+        Some(proof.clone())
+    }
+}
+
+/// Join only a confirmed transition from the exact failed bytes. The spawn
+/// boundary will independently recheck the new bytes and original command.
+/// Do not treat an arbitrary changed executable or cached remote tag as proof.
+fn joined_publication(event: &PassiveUseEvent) -> Option<ReplayProof> {
+    if event.stamp.still_current() { return None; }
+    let state = read_state()?;
+    let proof = state.last_publication.as_ref()?.proof_for(event, &state)?;
+    let digest = current_digest(&proof.stamp)?;
+    (proof.release.matches_bytes(&digest, proof.stamp.length)
+        && live_generation_enabled(proof.generation)).then_some(proof)
+}
+
 /// Conservative positive evidence from the real yt-dlp stderr, not a generic
 /// nonzero exit or a humanized UI error. Unknown diagnostics keep the original
 /// failure path. Never replay partially returned metadata.
 pub(super) fn matches_reviewed_extraction_failure(stdout: &[u8], stderr: &[u8]) -> bool {
     if !stdout.iter().all(u8::is_ascii_whitespace) { return false; }
     let Ok(stderr) = std::str::from_utf8(stderr) else { return false; };
+    // Strong Cookie/authentication instructions still take priority even
+    // when emitted as a separate warning/continuation by an extractor.
     let lower = stderr.to_ascii_lowercase();
-    // Auth, availability, transport, filesystem, configuration, format and
-    // cancellation errors are not evidence of a broken website extractor.
-    if ["cookie", "sign in", "sign-in", "log in", "login", "authentication",
-        "password", "captcha", "not a bot", "http error", "http status", "403", "429",
-        "network", "connection", "timed out", "timeout", "proxy", "certificate",
-        "unavailable", "private", "permission", "access denied", "unsupported url",
-        "requested format", "no video formats", "no space", "disk full", "file not found",
-        "no such file", "config", "cancel", "interrupt", "ffmpeg", "javascript runtime",
-        "age-restricted", "geo-restricted", "not available", "rate limit", "drm"]
-        .iter().any(|&marker| lower.contains(marker)) { return false; }
+    if ["sign in to confirm", "use --cookies-from-browser", "use --cookies for the authentication",
+        "cookies are required", "cookie database is locked"].iter().any(|&marker| lower.contains(marker)) {
+        return false;
+    }
     let mut errors = stderr.lines().map(str::trim).filter(|line| line.starts_with("ERROR:"));
     let Some(error) = errors.next() else { return false; };
     if errors.next().is_some() { return false; }
@@ -149,7 +195,26 @@ pub(super) fn matches_reviewed_extraction_failure(stdout: &[u8], stderr: &[u8]) 
     let Some((id, detail)) = detail.split_once(": ") else { return false; };
     if id.trim().is_empty() { return false; }
     let detail = detail.to_ascii_lowercase();
-    detail.starts_with("unable to extract ") || detail.starts_with("failed to extract ")
+    if !detail.starts_with("unable to extract ") && !detail.starts_with("failed to extract ") {
+        return false;
+    }
+    // Only classify the actual ERROR detail, not the video ID, extractor
+    // name, unrelated WARNING/progress text or the generic report footer.
+    // "player configuration" and identifiers containing 403/429 are not
+    // configuration/HTTP failures. Keep the positive extractor wording and
+    // concrete exclusions for authentication, transport and local failures.
+    let detail = detail.split("; please report this issue").next().unwrap_or(&detail);
+    !["sign in", "sign-in", "log in", "login required", "login failed", "authentication",
+        "password", "captcha", "not a bot", "cookie", "login", "http error", "http status", "http 403", "http 429",
+        "status code 403", "status code 429", "403 forbidden", "429 too many requests",
+        "network error", "network is unreachable", "connection refused", "connection reset",
+        "connection aborted", "connection error", "timed out", "timeout", "proxy error",
+        "proxy authentication", "certificate", "unavailable", "private video", "permission",
+        "access denied", "unsupported url", "requested format", "no video formats", "no space",
+        "disk full", "file not found", "no such file", "config file", "configuration file",
+        "invalid configuration", "cancelled", "canceled", "interrupted", "ffmpeg",
+        "javascript runtime", "age-restricted", "geo-restricted", "not available", "rate limit", "drm"]
+        .iter().any(|&marker| detail.contains(marker))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,6 +299,13 @@ fn fresh_remote(state: &PassiveYtDlpState, at: u64) -> Option<PassiveYtDlpReleas
 
 fn interval_elapsed(at: u64, last: Option<u64>) -> bool {
     last.and_then(|stamp| at.checked_sub(stamp)).is_none_or(|age| age >= FAILURE_CHECK_INTERVAL_SECS)
+}
+
+/// A ready marker bypasses only the acquisition interval. The installer
+/// must still prove the cached asset, and cannot transfer while rate-limited.
+fn install_due(state: &PassiveYtDlpState, remote: &PassiveYtDlpRelease, at: u64) -> bool {
+    interval_elapsed(at, state.last_install_attempt_unix)
+        || state.ready_install_release.as_ref() == Some(remote)
 }
 
 fn authorization_due(state: &PassiveYtDlpState, at: u64) -> bool {
@@ -372,7 +444,7 @@ fn native_check_due(state: &PassiveYtDlpState, pending: &NativePendingUse, at: u
     // confuse a fresh remote cache with an already installed release.
     if state.verified_stamp.as_ref() == Some(&pending.stamp) {
         if let Some(local) = state.verified_local.as_ref().filter(|local| report_agrees_with(report, local)) {
-            return remote.strictly_newer_than(local) && interval_elapsed(at, state.last_install_attempt_unix);
+            return remote.strictly_newer_than(local) && install_due(state, &remote, at);
         }
     }
     let hint = match report {
@@ -440,6 +512,25 @@ pub(super) fn queue_native_check(event: PassiveUseEvent, outcome: UseOutcome) ->
     if changed || already_durable { launch } else { None }
 }
 
+/// Cheap owner-side admission using the same due policy as Native Host.
+/// No network/hash/write or worker launch on a fresh, settled version.
+/// A valid pending Host ticket also gives a real desktop use a chance to
+/// finish an interrupted handoff. The core still revalidates live state.
+pub(super) fn desktop_check_due(event: &PassiveUseEvent, outcome: UseOutcome) -> bool {
+    let Some((tools, state)) = passive_runtime_snapshot() else { return false; };
+    if !selected_managed(&tools) || state.enable_generation != event.generation { return false; }
+    let Some(at) = now() else { return false; };
+    let candidate = NativePendingUse {
+        id: String::new(), stamp: event.stamp.clone(), generation: event.generation,
+        terminal_accepted: true, failed_sha256: if outcome == UseOutcome::ExtractionFailed {
+            event.failed_sha256.clone()
+        } else { None },
+    };
+    native_check_due(&state, &candidate, at) || state.native_pending.as_ref().is_some_and(|pending| {
+        pending.stamp == event.stamp && native_check_due(&state, pending, at)
+    })
+}
+
 pub(super) fn native_pending_ticket() -> Option<String> {
     let state = read_state()?;
     let pending = state.native_pending.as_ref()?;
@@ -492,12 +583,64 @@ pub(crate) fn maintain_after_use(
     outcome: UseOutcome,
     cancelled: impl Fn() -> bool,
 ) -> MaintenanceResult {
-    maintain_after_use_mode(event, outcome, cancelled, true)
+    maintain_after_use_mode(event, outcome, cancelled, true, None)
+}
+
+/// Only an accepted, unstreamed failed analysis may join an in-flight update.
+/// The normal background path remains nonblocking. Give contention a bounded
+/// wait budget (not a deadline for network I/O of a recovery we actually own).
+/// Retry admission remains single-use and separate from this proof discovery.
+pub(super) fn recover_after_use(
+    event: PassiveUseEvent, cancelled: impl Fn() -> bool,
+) -> Option<ReplayProof> {
+    event.failed_sha256.as_ref()?;
+    let stopped = || cancelled() || !live_generation_enabled(event.generation);
+    if stopped() { return None; }
+    // Preserve the original conservative report gate even when another
+    // component action is busy. An unsupported old producer cannot join.
+    if event.stamp.still_current() {
+        let state = read_state()?;
+        if !supported_report(report_for(&state, &event.stamp)) { return None; }
+    }
+    let deadline = Instant::now() + Duration::from_secs(30);
+    // At most two actual action-release waits. A competing new owner may win
+    // the claim after release; no indefinite contention/retry loop.
+    for handoff in 0..=2 {
+        if stopped() { return None; }
+        if let Some(proof) = joined_publication(&event) {
+            return (!stopped()).then_some(proof);
+        }
+        if Instant::now() >= deadline { return None; }
+        match try_recovery_action().ok()? {
+            ActionAdmission::Acquired(action) => {
+                // The publisher may have committed between the earlier receipt
+                // read and acquisition. Recheck before operating on old bytes.
+                if let Some(proof) = joined_publication(&event) {
+                    return (!stopped()).then_some(proof);
+                }
+                let result = maintain_after_use_mode(event.clone(), UseOutcome::ExtractionFailed,
+                    &stopped, true, Some(&action));
+                return match result {
+                    MaintenanceResult::Published { proof, .. } if !stopped() => Some(proof),
+                    _ => None,
+                };
+            }
+            ActionAdmission::Busy(busy) if handoff < 2 => {
+                if !wait_for_component_action(busy, deadline, &stopped) {
+                    // A publication might have finished just as the bounded
+                    // wait expired. Check the factual receipt once, no new wait.
+                    return if stopped() { None } else { joined_publication(&event) };
+                }
+            }
+            ActionAdmission::Busy(_) => return None,
+        }
+    }
+    None
 }
 
 /// Read-only maintenance entry retained for isolated policy/regression tests.
 pub(super) fn check_after_use(event: PassiveUseEvent, outcome: UseOutcome, cancelled: impl Fn() -> bool) -> MaintenanceResult {
-    maintain_after_use_mode(event, outcome, cancelled, false)
+    maintain_after_use_mode(event, outcome, cancelled, false, None)
 }
 
 fn maintain_after_use_mode(
@@ -505,6 +648,7 @@ fn maintain_after_use_mode(
     outcome: UseOutcome,
     cancelled: impl Fn() -> bool,
     allow_publish: bool,
+    held_action: Option<&std::fs::File>,
 ) -> MaintenanceResult {
     use MaintenanceResult::*;
     if !matches!(outcome, UseOutcome::Success | UseOutcome::ExtractionFailed) || cancelled() {
@@ -536,13 +680,18 @@ fn maintain_after_use_mode(
                 }) {
                     return UpdatePending { previous: old.tag().to_owned(), current: remote.tag().to_owned() };
                 }
-            } else if !interval_elapsed(at, initial.last_install_attempt_unix) { return Deferred; }
+            } else if !install_due(&initial, &remote, at) { return Deferred; }
         }
     }
     // A real OS lock coalesces GUI/Host/manual actions. No durable in-flight
     // boolean that stays stuck after a crashed owner. Ordinary use does not
     // wait on this claim. Re-read state/preferences after acquiring it.
-    let Ok(_action) = try_component_update_access() else { return Deferred; };
+    let _action = if held_action.is_some() {
+        None // recovery owns the same action lock through this entire call
+    } else {
+        let Ok(action) = try_component_update_access() else { return Deferred; };
+        Some(action)
+    };
     if !permitted() { return Skipped; }
     let Some(tools) = passive_runtime_tools().filter(selected_managed) else { return Skipped; };
     let proxy = tools.effective_proxy_url();
@@ -649,7 +798,8 @@ fn maintain_after_use_mode(
     }
     let Some(at) = now() else { return Deferred; };
     let Some(latest) = read_state() else { return Deferred; };
-    if !interval_elapsed(at, latest.last_install_attempt_unix) { return Deferred; }
+    if !install_due(&latest, &remote, at) { return Deferred; }
+    let allow_download = interval_elapsed(at, latest.last_install_attempt_unix);
     // This is only a nonblocking idle preflight, not authority to replace.
     // Normal users may enter immediately afterwards. The real publish has its
     // own exclusive admission and will safely defer on a race.
@@ -657,13 +807,20 @@ fn maintain_after_use_mode(
         Ok(idle) => drop(idle),
         Err(_) => return Deferred,
     }
-    if !permitted() || !edit_state_for_generation(generation, |latest| {
-        if !interval_elapsed(at, latest.last_install_attempt_unix) { return false; }
-        latest.last_install_attempt_unix = Some(at);
-        true
-    }) { return Deferred; }
+    if !permitted() { return Deferred; }
+    if allow_download {
+        // Durable claim before any network transfer or candidate preparation.
+        // Clear the old ready marker only as part of the new attempt.
+        if !edit_state_for_generation(generation, |latest| {
+            if !interval_elapsed(at, latest.last_install_attempt_unix) { return false; }
+            latest.last_install_attempt_unix = Some(at);
+            latest.ready_install_release = None;
+            true
+        }) { return Deferred; }
+    } else if !read_state().is_some_and(|state| state.enable_generation == generation
+        && state.ready_install_release.as_ref() == Some(&remote)) { return Deferred; }
     let cache_root = tools.effective_cache_root();
-    let result = install_passive_yt_dlp_release(&local, &remote, proxy, &cache_root, &permitted, || {
+    let result = install_passive_yt_dlp_release(&local, &remote, proxy, &cache_root, allow_download, &permitted, || {
         // Under exclusive publication, recheck the exact old bytes, not just
         // a path, version string, FNV fingerprint or cached filesystem stamp.
         if !permitted() || !local.matches_bytes(&sha256_hex_file(&stamp.canonical_path)?, stamp.length) {
@@ -684,20 +841,71 @@ fn maintain_after_use_mode(
         // StagedYtDlp::publish retains both guards until rename completes.
         Ok((close_gate, config))
     });
-    let Ok(published) = result else { return PublicationUnconfirmed; };
+    let clear_ready = || {
+        let _ = edit_state_for_generation(generation, |state| {
+            if state.ready_install_release.as_ref() != Some(&remote) { return false; }
+            state.ready_install_release = None;
+            true
+        });
+    };
+    let published = match result {
+        Ok(published) => { clear_ready(); published }
+        Err(PassiveInstallFailure::PublicationBusy(message)) => {
+            // The verified transfer and candidate preparation both finished.
+            // A sharing/reader collision is not a network failure. A later
+            // actual use may retry using only the authenticated cached asset.
+            eprintln!("[passive-yt-dlp] {message}");
+            if permitted() {
+                let _ = edit_state_for_generation(generation, |state| {
+                    state.ready_install_release = Some(remote.clone());
+                    true
+                });
+            }
+            return Deferred;
+        }
+        Err(PassiveInstallFailure::CachedAssetUnavailable) => {
+            clear_ready();
+            return Deferred;
+        }
+        Err(PassiveInstallFailure::BeforeCommit(message)) => {
+            clear_ready();
+            eprintln!("[passive-yt-dlp] update not published: {message}");
+            return Deferred;
+        }
+        Err(PassiveInstallFailure::AfterCommit(message)) => {
+            clear_ready();
+            eprintln!("[passive-yt-dlp] {message}");
+            return PublicationUnconfirmed;
+        }
+    };
     // Publisher already verified the installed SHA-256 while the action lock
     // excludes other cooperating publishers. The old event is now obsolete.
     let new_stamp = FileStamp::capture(&stamp.canonical_path).filter(|new_stamp| {
         current_digest(new_stamp).is_some_and(|new_digest| remote.matches_bytes(&new_digest, new_stamp.length))
-            && remember_local(&remote, new_stamp, generation)
     });
     let Some(new_stamp) = new_stamp else { return PublicationUnconfirmed; };
     if !published.installed_record_saved || YtDlpVersion::parse(&published.version) != remote.version() {
+        // Keep factual local provenance if possible, but do not authorize a
+        // joined or original replay from an unconfirmed installed record.
+        let _ = remember_local(&remote, &new_stamp, generation);
         return PublicationUnconfirmed;
     }
+    let proof = ReplayProof { stamp: new_stamp, generation, release: remote };
+    let receipt = PublicationReceipt { previous_stamp: stamp, previous: local, installed: proof.clone() };
+    // Publish provenance and the one exact old->new transition together.
+    // The same component action guard is still held. No receipt for a failed
+    // rename, failed installed record, different generation or bad bytes.
+    if !edit_state_for_generation(generation, |state| {
+        if !proof.stamp.still_current() || !report_agrees_with(report_for(state, &proof.stamp), &proof.release) {
+            return false;
+        }
+        state.verified_local = Some(proof.release.clone());
+        state.verified_stamp = Some(proof.stamp.clone());
+        state.last_publication = Some(receipt.clone());
+        true
+    }) { return PublicationUnconfirmed; }
     Published {
-        previous: local.tag().to_owned(), current: published.version,
-        proof: ReplayProof { stamp: new_stamp, generation, release: remote },
+        previous: receipt.previous.tag().to_owned(), current: published.version, proof,
     }
 }
 
@@ -722,6 +930,55 @@ mod tests {
     }
 
     #[test]
+    fn receipt_requires_exact_failed_transition_and_live_generation() {
+        fn release(tag: &str, size: u64, hash: &str) -> PassiveYtDlpRelease {
+            serde_yaml::from_str(&format!("tag: '{tag}'\nasset_id: 1\nasset_size: {size}\nasset_updated_at: '{tag}'\nsha256: '{hash}'\n")).unwrap()
+        }
+        let old = release("2026.11.23", 12, &"a".repeat(64));
+        let new = release("2026.11.24", 13, &"b".repeat(64));
+        let old_stamp: FileStamp = serde_yaml::from_str("canonical_path: C:/test/yt-dlp.exe\nlength: 12\nmodified: [10, 0]\ncreated: null\n").unwrap();
+        let new_stamp: FileStamp = serde_yaml::from_str("canonical_path: C:/test/yt-dlp.exe\nlength: 13\nmodified: [11, 0]\ncreated: null\n").unwrap();
+        let proof = ReplayProof { stamp: new_stamp.clone(), generation: 7, release: new.clone() };
+        let receipt = PublicationReceipt { previous_stamp: old_stamp.clone(), previous: old.clone(), installed: proof.clone() };
+        let mut state = PassiveYtDlpState::default();
+        state.enable_generation = 7;
+        state.verified_stamp = Some(new_stamp.clone());
+        state.verified_local = Some(new.clone());
+        state.last_publication = Some(receipt.clone());
+        let event = PassiveUseEvent { stamp: old_stamp, generation: 7,
+            failed_sha256: Some("a".repeat(64)), failed_command: None };
+        assert_eq!(receipt.proof_for(&event, &state), Some(proof.clone()));
+        // Two distinct valid failed owners can use the same factual receipt.
+        assert_eq!(receipt.proof_for(&event.clone(), &state), Some(proof.clone()));
+        let serialized = serde_yaml::to_value(&state).unwrap();
+        assert_eq!(PassiveYtDlpState::decode(Some(&serialized)).unwrap(), state);
+        assert!(PassiveYtDlpState::decode(None).unwrap().last_publication.is_none());
+        let mut bad_event = event.clone();
+        bad_event.failed_sha256 = None;
+        assert!(receipt.proof_for(&bad_event, &state).is_none());
+        bad_event.failed_sha256 = Some("c".repeat(64));
+        assert!(receipt.proof_for(&bad_event, &state).is_none());
+        bad_event = event.clone();
+        bad_event.stamp = new_stamp.clone();
+        assert!(receipt.proof_for(&bad_event, &state).is_none());
+        bad_event = event.clone();
+        bad_event.generation = 6;
+        assert!(receipt.proof_for(&bad_event, &state).is_none());
+        state.enable_generation = 8;
+        assert!(receipt.proof_for(&event, &state).is_none());
+        state.enable_generation = 7;
+        state.verified_local = Some(old.clone());
+        assert!(receipt.proof_for(&event, &state).is_none());
+        state.verified_local = Some(new);
+        let mut bad_receipt = receipt.clone();
+        bad_receipt.installed.release = old;
+        assert!(bad_receipt.proof_for(&event, &state).is_none());
+        bad_receipt = receipt;
+        bad_receipt.installed.stamp.canonical_path = PathBuf::from("C:/other/yt-dlp.exe");
+        assert!(bad_receipt.proof_for(&event, &state).is_none());
+    }
+
+    #[test]
     fn extraction_failure_requires_positive_evidence_and_no_output() {
         let broken = b"ERROR: [example] abc: Unable to extract title; please report this issue";
         assert!(matches_reviewed_extraction_failure(b"", broken));
@@ -731,6 +988,12 @@ mod tests {
         assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: Unsupported URL"));
         assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Unable to extract title\nERROR: network timeout"));
         assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Requested format is not available"));
+        assert!(matches_reviewed_extraction_failure(b"", b"WARNING: cookie was not supplied\nERROR: [example] id403429: Unable to extract player configuration; please report this issue"));
+        assert!(matches_reviewed_extraction_failure(b"", b"ERROR: [example] id429: Failed to extract network ID"));
+        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Unable to extract title: HTTP Error 429"));
+        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Unable to extract title: cookies are required"));
+        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Unable to extract title: config file not found"));
+        assert!(!matches_reviewed_extraction_failure(b"", b"ERROR: [example] abc: Unable to extract title: status code 403"));
     }
 
     #[test]
@@ -763,6 +1026,36 @@ mod tests {
         assert!(native_check_due(&state, &pending, 100));
         state.enable_generation = 1;
         assert!(!native_check_due(&state, &pending, 100));
+    }
+
+    #[test]
+    fn publication_only_retry_is_bound_to_exact_release() {
+        let candidate: PassiveYtDlpRelease = serde_yaml::from_str(&format!(
+            "tag: '2026.11.23'\nasset_id: 1\nasset_size: 12\nasset_updated_at: '2026-11-23'\nsha256: '{}'\n", "a".repeat(64))).unwrap();
+        let different: PassiveYtDlpRelease = serde_yaml::from_str(&format!(
+            "tag: '2026.11.24'\nasset_id: 2\nasset_size: 13\nasset_updated_at: '2026-11-24'\nsha256: '{}'\n", "b".repeat(64))).unwrap();
+        let mut state = PassiveYtDlpState::default();
+        state.last_install_attempt_unix = Some(100);
+        assert!(!install_due(&state, &candidate, 101));
+        state.ready_install_release = Some(candidate.clone());
+        assert!(install_due(&state, &candidate, 101));
+        assert!(!install_due(&state, &different, 101));
+        assert!(!interval_elapsed(101, state.last_install_attempt_unix));
+        assert!(install_due(&state, &different, 3700));
+
+        let stamp: FileStamp = serde_yaml::from_str("canonical_path: C:/test/yt-dlp.exe\nlength: 12\nmodified: [10, 0]\ncreated: null\n").unwrap();
+        let pending = NativePendingUse { id: "fixture".into(), stamp: stamp.clone(),
+            generation: 0, terminal_accepted: true, failed_sha256: None };
+        state.verified_stamp = Some(stamp);
+        state.verified_local = Some(candidate.clone());
+        state.remote_times.record_attempt(100);
+        state.remote_times.record_success(100);
+        state.remote_release = Some(candidate);
+        assert!(!native_check_due(&state, &pending, 101));
+        state.remote_release = Some(different.clone());
+        assert!(!native_check_due(&state, &pending, 101));
+        state.ready_install_release = Some(different);
+        assert!(native_check_due(&state, &pending, 101));
     }
 
     #[test]
