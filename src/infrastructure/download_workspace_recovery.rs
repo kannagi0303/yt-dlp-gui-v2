@@ -470,7 +470,9 @@ fn reclaim_replacement(locator: &ReplacementLocator, verify_root: &impl Fn(&Path
     Ok(true)
 }
 
-/// Caller holds the installation cleanup gate.
+/// Caller holds the exclusive installation cleanup gate or the matching
+/// flat attempt lease plus shared installation access. This is read-only;
+/// cross-volume recovery mutation still requires the exclusive gate.
 pub(crate) fn verify_replacement_recovery_outside_cleanup(targets: &[PathBuf]) -> Result<(), String> {
     let mut existing = Vec::new();
     for target in targets {

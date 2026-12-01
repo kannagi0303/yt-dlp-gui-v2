@@ -486,7 +486,7 @@ pub(super) fn cache_music_lyrics_with_yt_dlp(
         let mut command = tool_paths.prepare_music_lyrics_cache_command(
             &job.source_url, &workspace, &job.language_code, job.use_cookies,
         )?;
-        let output = run_tracked_command_output(&mut command, "yt-dlp lyrics cache")
+        let output = crate::infrastructure::process_guard::run_tracked_command_output_for_task(&mut command, "yt-dlp lyrics cache", Some(&workspace))
             .map_err(|error| format!("Could not start yt-dlp lyrics cache: {error}"))?;
         if !output.status.success() {
             let detail = String::from_utf8_lossy(&output.stderr)

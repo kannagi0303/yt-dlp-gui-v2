@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 use serde_json::Value;
 
 use crate::infrastructure::{
-    configure_background_command, resolve_tool_path, run_tracked_command_output,
+    configure_background_command, resolve_tool_path,
 };
 
 #[allow(dead_code)]
@@ -53,6 +53,7 @@ pub(super) fn probe_media_with_ffprobe(
     ffprobe_path: &Path,
     input_path: &Path,
     cache_root: &Path,
+    workspace: Option<&crate::infrastructure::download_workspace::DownloadWorkspace>,
 ) -> Result<MediaProbeInfo, String> {
     if !ffprobe_path.is_file() {
         return Err(format!(
@@ -74,7 +75,7 @@ pub(super) fn probe_media_with_ffprobe(
             .arg("-show_streams")
             .arg(input_path)
             .stdin(Stdio::null());
-        run_tracked_command_output(&mut command, "ffprobe media probe")
+        crate::infrastructure::process_guard::run_tracked_command_output_for_task(&mut command, "ffprobe media probe", workspace)
             .map_err(|error| format!("Could not start ffprobe: {error}"))?
     };
 

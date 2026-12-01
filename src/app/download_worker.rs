@@ -567,7 +567,7 @@ fn run_download_attempt(
         command_line,
     } = prepared;
 
-    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut command, "yt-dlp download").map_err(|error| {
+    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn_for_task(&mut command, "yt-dlp download", Some(workspace)).map_err(|error| {
         DownloadAttemptFailure::new(
             DownloadErrorKind::ToolMissingOrBroken,
             format!("Could not start yt-dlp: {error}"),

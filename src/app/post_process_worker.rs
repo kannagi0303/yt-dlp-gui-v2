@@ -16,7 +16,6 @@ use crate::domain::{QueueItemId, WorkflowRunId};
 use crate::infrastructure::{
     AudioPolicy, ContainerPolicy, SubtitlePolicy, ToolPaths, TranscodeIntentSettings,
     VideoCodecPolicy, configure_background_command, resolve_tool_path, run_tracked_command_output,
-    spawn_tracked_child,
 };
 
 pub(super) const POST_PROCESS_CANCELLED_MESSAGE: &str = "Post-processing cancelled.";
@@ -492,7 +491,7 @@ pub(super) fn run_output_conversion_attempt(
 
     let ffmpeg = validate_ffmpeg_available(tool_paths)?;
     let cache_root = tool_paths.effective_cache_root();
-    let media_probe = probe_input_media(&ffmpeg, &input_path, &cache_root);
+    let media_probe = probe_input_media(&ffmpeg, &input_path, &cache_root, workspace);
     let sidecar_subtitle = find_sidecar_subtitle(&input_path);
     let mut effective_settings = settings.clone();
     if settings.subtitle_policy == SubtitlePolicy::Burn
@@ -543,6 +542,7 @@ pub(super) fn run_output_conversion_attempt(
             tx.clone(),
             child_handle,
             cancel_requested,
+            workspace,
         );
         // If the OS wait failed without consuming the child, do not delete
         // its output or launch another encoder over an unresolved process.
@@ -656,9 +656,9 @@ fn has_extension(path: &Path, expected: &str) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case(expected))
 }
 
-fn probe_input_media(ffmpeg: &Path, input_path: &Path, cache_root: &Path) -> Option<MediaProbeInfo> {
+fn probe_input_media(ffmpeg: &Path, input_path: &Path, cache_root: &Path, workspace: Option<&DownloadWorkspace>) -> Option<MediaProbeInfo> {
     let ffprobe = ffprobe_companion_path_for_ffmpeg(ffmpeg);
-    match probe_media_with_ffprobe(&ffprobe, input_path, cache_root) {
+    match probe_media_with_ffprobe(&ffprobe, input_path, cache_root, workspace) {
         Ok(info) => Some(info),
         Err(error) => {
             eprintln!(
@@ -893,6 +893,7 @@ fn run_ffmpeg_output_conversion(
     tx: mpsc::Sender<PostProcessEvent>,
     child_handle: &Arc<Mutex<Option<Child>>>,
     cancel_requested: &Arc<AtomicBool>,
+    workspace: Option<&DownloadWorkspace>,
 ) -> Result<(), String> {
     let mut command = build_output_conversion_command(
         ffmpeg,
@@ -915,7 +916,7 @@ fn run_ffmpeg_output_conversion(
     println!("[post-process] output encoder: {}", encoder.label());
     println!("[post-process] output command: {command_line}");
 
-    let (mut child, mut process_guard) = spawn_tracked_child(&mut command, "ffmpeg post-process")
+    let (mut child, mut process_guard) = crate::infrastructure::process_guard::spawn_tracked_child_for_task(&mut command, "ffmpeg post-process", workspace)
         .map_err(|error| format!("Could not start FFmpeg: {error}"))?;
 
     let stdout = child.stdout.take();

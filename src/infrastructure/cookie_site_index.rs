@@ -78,7 +78,7 @@ pub(crate) fn write_cookie_site_index(
 }
 
 /// Hold across the entire read/modify/write, including the Cookie file.
-/// Every writer uses the same cross-process lock; closing the File releases it.
+/// Every writer uses the same cross-process resource lease; Drop releases it.
 pub(crate) fn lock_cookie_store(cookie_dir: &Path) -> Result<CacheLock, String> {
     if cookie_dir != application_root().join("data/cookies") { return Err("Invalid managed Cookie directory.".into()); }
     ensure_installation_data_subdirectory("cookies")?;
@@ -103,5 +103,10 @@ pub(crate) fn write_cookie_store_file_atomically(
     super::download_workspace::validate_destination_name(name)?;
     if name != "sites.yaml" && !name.ends_with(".cookies.txt") { return Err("Invalid managed Cookie filename.".into()); }
     verify_cache_file_entry(target)?;
-    write_bytes_atomically(target, bytes)
+    if name == "sites.yaml" {
+        let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+        super::yaml_store::write_yaml_text_atomically(target, text)
+    } else {
+        write_bytes_atomically(target, bytes)
+    }
 }

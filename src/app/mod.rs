@@ -73,6 +73,10 @@ pub struct NgDlpApp {
     observed_font_content_revision: u64,
     startup_focus_requested: bool,
     startup_diagnostics_first_frame_logged: bool,
+    #[cfg(windows)]
+    config_yaml_watch: Option<crate::infrastructure::yaml_store::YamlWatch>,
+    #[cfg(windows)]
+    config_yaml_changed: Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,6 +174,26 @@ impl NgDlpApp {
         let initial_ui_scale_percent = state.config.ui_scale_percent;
         ctx.set_zoom_factor(ui_scale_factor(initial_ui_scale_percent));
         let ui_render_resources = ui::UiRenderResources::new(cc);
+        #[cfg(windows)]
+        let config_yaml_changed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        #[cfg(windows)]
+        let config_yaml_watch = {
+            use crate::infrastructure::yaml_store::{watch, YamlChange};
+            let pending = config_yaml_changed.clone();
+            let ctx = cc.egui_ctx.clone();
+            match watch(&crate::infrastructure::runtime_config_file_path(), &["updates", "auto_update_dependencies"], move |event| {
+                match event {
+                    YamlChange::Snapshot(_) | YamlChange::Changed { .. } => {
+                        pending.store(true, std::sync::atomic::Ordering::Release);
+                        ctx.request_repaint();
+                    }
+                    YamlChange::Invalidated(error) => eprintln!("[shared-yaml] {error}"),
+                }
+            }) {
+                Ok(watch) => Some(watch),
+                Err(error) => { eprintln!("[shared-yaml] {error}"); None }
+            }
+        };
 
         Self {
             state,
@@ -186,12 +210,18 @@ impl NgDlpApp {
             observed_font_content_revision: 0,
             startup_focus_requested: false,
             startup_diagnostics_first_frame_logged: false,
+            #[cfg(windows)]
+            config_yaml_watch,
+            #[cfg(windows)]
+            config_yaml_changed,
         }
     }
 }
 
 impl Drop for NgDlpApp {
     fn drop(&mut self) {
+        #[cfg(windows)]
+        drop(self.config_yaml_watch.take());
         crate::infrastructure::passive_use_events::close_desktop_checks();
         self.state.stop_music_playback();
         self.state.cleanup_active_download_processes();
@@ -419,6 +449,12 @@ impl eframe::App for NgDlpApp {
         if !self.startup_diagnostics_first_frame_logged {
             record_startup_checkpoint("first frame entered");
             self.startup_diagnostics_first_frame_logged = true;
+        }
+        #[cfg(windows)]
+        if self.config_yaml_changed.swap(false, std::sync::atomic::Ordering::AcqRel) {
+            // Read the current committed preference; a notification is only
+            // a wake-up, never authorization to publish an update.
+            self.state.refresh_auto_update_dependencies();
         }
         self.apply_window_options(ctx);
         self.apply_theme_mode(ctx);

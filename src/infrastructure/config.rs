@@ -1029,11 +1029,11 @@ impl AppConfig {
                 // First launch still initializes the sparse configuration.
                 // Re-read under the writer lock before creating anything.
                 let _guard = update_cache::lock_config_file(&config_path)?;
-                match update_cache::read_config_from_path(&config_path)? {
+                match update_cache::read_config_locked(&_guard)? {
                     Some(config) => config,
                     None => {
                         let initial = Self::default();
-                        update_cache::write_config_to_path_locked(&config_path, &initial)?;
+                        update_cache::write_config_to_path_locked(&_guard, &initial)?;
                         initial
                     }
                 }
@@ -1060,11 +1060,11 @@ impl AppConfig {
         let previous = baseline.as_ref().ok_or("Settings edit baseline is unavailable")?;
         if previous == &edited { return Ok(()); }
         let _write_guard = update_cache::lock_config_file(path)?;
-        let current = update_cache::read_config_from_path(path)?.unwrap_or_default();
+        let current = update_cache::read_config_locked(&_write_guard)?.unwrap_or_default();
         // Apply only schema-owned leaves changed by this GUI snapshot. Keep
         // separately committed preferences, worker state and unknown settings.
         if let Some(latest) = document::merge_gui_changes(current, previous, &edited)? {
-            update_cache::write_config_to_path_locked(path, &latest)?;
+            update_cache::write_config_to_path_locked(&_write_guard, &latest)?;
         }
         // Never adopt the other process's values as our local baseline: this
         // snapshot still holds its own displayed values until explicitly refreshed.
@@ -1077,7 +1077,7 @@ impl AppConfig {
     pub(crate) fn save_auto_update_dependencies(&mut self, enabled: bool) -> Result<(), String> {
         let path = self.config_path.as_ref().ok_or("Settings path is unavailable")?;
         let _guard = update_cache::lock_config_file(path)?;
-        let mut latest = update_cache::read_config_from_path(path)?.unwrap_or_default();
+        let mut latest = update_cache::read_config_locked(&_guard)?.unwrap_or_default();
         latest.auto_update_dependencies = enabled;
         if !enabled {
             // Invalidate a queued Host ticket even if the user turns the
@@ -1088,7 +1088,7 @@ impl AppConfig {
                 latest.passive_yt_dlp_state = Some(serde_yaml::to_value(state).map_err(|error| error.to_string())?);
             }
         }
-        update_cache::write_config_to_path_locked(path, &latest)?;
+        update_cache::write_config_to_path_locked(&_guard, &latest)?;
         self.auto_update_dependencies = enabled;
         Ok(())
     }
@@ -1107,9 +1107,9 @@ impl AppConfig {
     pub(crate) fn save_selected_download_dir(&mut self, directory: &str) -> Result<(), String> {
         let path = self.config_path.as_ref().ok_or("Settings path is unavailable")?;
         let _guard = update_cache::lock_config_file(path)?;
-        let mut latest = update_cache::read_config_from_path(path)?.unwrap_or_default();
+        let mut latest = update_cache::read_config_locked(&_guard)?.unwrap_or_default();
         latest.set_download_dir(directory)?;
-        update_cache::write_config_to_path_locked(path, &latest)?;
+        update_cache::write_config_to_path_locked(&_guard, &latest)?;
         self.download_dir = latest.download_dir;
         Ok(())
     }

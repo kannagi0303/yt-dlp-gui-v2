@@ -1,7 +1,7 @@
 //! Shared admission for the exact v2-managed yt-dlp executable.
 //!
 //! Keep the lock outside the configurable cache and outside the replaceable
-//! executable. All instances of this installation use one stable lock file.
+//! executable. All instances of this installation use the same resource gate.
 //! Captured-output and direct-spawn readers use the same admission protocol.
 //! Component Update uses the short publication-only writer.
 //! The staged version probe happens before the writer is acquired.
@@ -115,21 +115,25 @@ pub(crate) struct ManagedYtDlpChildUse {
 
 impl ManagedYtDlpChildUse {
     pub(crate) fn spawn(command: &mut Command, label: &str) -> io::Result<(Child, Self)> {
-        Self::spawn_inner(command, label, false)
+        Self::spawn_inner(command, label, false, None)
     }
 
     pub(crate) fn spawn_json_lines(command: &mut Command, label: &str) -> io::Result<(Child, Self)> {
-        Self::spawn_inner(command, label, true)
+        Self::spawn_inner(command, label, true, None)
     }
 
-    fn spawn_inner(command: &mut Command, label: &str, json_lines: bool) -> io::Result<(Child, Self)> {
+    pub(crate) fn spawn_for_task(command: &mut Command, label: &str, task: Option<&super::download_workspace::DownloadWorkspace>) -> io::Result<(Child, Self)> {
+        Self::spawn_inner(command, label, false, task)
+    }
+
+    fn spawn_inner(command: &mut Command, label: &str, json_lines: bool, task: Option<&super::download_workspace::DownloadWorkspace>) -> io::Result<(Child, Self)> {
         let access = ManagedYtDlpUse::acquire_for_command(command)?;
         let passive_event = access.as_ref().and_then(|_| super::passive_use_events::capture_for_scoped_use(command));
         let observation = passive_event.as_ref().and_then(|event| {
             json_lines.then(|| super::passive_dependency_observer::begin_for_event(command, label, event)).flatten()
         });
         // Failed spawn has no child to protect. Drop the lease normally.
-        let (child, tracked) = super::process_guard::spawn_tracked_child(command, label)?;
+        let (child, tracked) = super::process_guard::spawn_tracked_child_for_task(command, label, task)?;
         Ok((child, Self { access, tracked, passive_event, observation,
             report: super::passive_dependency_update::VersionReport::Missing,
             observation_valid: true }))
@@ -211,6 +215,26 @@ impl ManagedYtDlpPublication {
             std::fs::TryLockError::Error(error) => error,
         })?;
         Ok(Self { _lock: file })
+    }
+
+    /// Observe real owner release/exit without holding the component action
+    /// lock or a live executable lease. Only a later acquisition authorizes
+    /// publication; non-Windows keeps the existing deferred behavior.
+    pub(super) fn wait_idle_until(deadline: std::time::Instant, cancelled: &dyn Fn() -> bool) -> io::Result<Option<bool>> {
+        #[cfg(windows)]
+        {
+            super::process_guard::reap_uncertain_jobs();
+            let usage = super::yaml_resource_usage::ResourceUsage::for_lock(&application_root(), LOCK_NAME)?
+                .ok_or_else(|| io::Error::other("Missing managed yt-dlp resource"))?;
+            let Some(stop) = super::passive_use_events::maintenance_stop() else { return Ok(None); };
+            let Some(wake) = super::yaml_store::CommitWake::register(&super::config::runtime_config_file_path(), deadline, stop)
+                .map_err(io::Error::other)? else { return Ok(None); };
+            // Registration precedes the next authorization check so a commit
+            // cannot fall between that check and the wait.
+            usage.wait_idle_until(deadline, cancelled, &wake, stop)
+        }
+        #[cfg(not(windows))]
+        { let _ = (deadline, cancelled); Ok(None) }
     }
 
     /// Nonblocking admission: an active reader defers publication.

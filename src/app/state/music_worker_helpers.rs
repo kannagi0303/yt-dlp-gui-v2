@@ -321,7 +321,7 @@ pub(super) fn ensure_music_download_requested_extension(
     command.arg("-y").arg("-i").arg(&output_path).args(
         resolve_music_audio_export_plan(
             target_format,
-            &probe_music_audio_source_profile(tool_paths, &output_path, &job.source_acodec),
+            &probe_music_audio_source_profile(tool_paths, &output_path, &job.source_acodec, workspace),
         )
         .ffmpeg_args,
     );
@@ -334,7 +334,7 @@ pub(super) fn ensure_music_download_requested_extension(
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .stdin(Stdio::null());
-    let output = match run_music_post_pass(&mut command, child_handle, cancel_requested) {
+    let output = match run_music_post_pass(&mut command, child_handle, cancel_requested, workspace) {
         Ok(output) => output,
         Err(error) => {
             send_music_tool_command_finished(
@@ -443,7 +443,7 @@ pub(super) fn ensure_music_download_cover_embedded(
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .stdin(Stdio::null());
-    let output = match run_music_post_pass(&mut command, child_handle, cancel_requested) {
+    let output = match run_music_post_pass(&mut command, child_handle, cancel_requested, workspace) {
         Ok(output) => output,
         Err(error) => {
             send_music_tool_command_finished(
@@ -554,7 +554,7 @@ pub(super) fn ensure_music_download_album_metadata_written(
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .stdin(Stdio::null());
-    let output = match run_music_post_pass(&mut command, child_handle, cancel_requested) {
+    let output = match run_music_post_pass(&mut command, child_handle, cancel_requested, workspace) {
         Ok(output) => output,
         Err(error) => {
             send_music_tool_command_finished(
@@ -693,7 +693,7 @@ pub(super) fn convert_music_cache_output(
     if has_cover {
         command.args(["-map", "1:v:0"]);
     }
-    let source_profile = probe_music_audio_source_profile(tool_paths, source, &job.source_acodec);
+    let source_profile = probe_music_audio_source_profile(tool_paths, source, &job.source_acodec, Some(workspace));
     let audio_args = if let Some(target_format) = job.choice.target_format() {
         resolve_music_audio_export_plan(target_format, &source_profile).ffmpeg_args
     } else {
@@ -727,7 +727,7 @@ pub(super) fn convert_music_cache_output(
         workflow_id: job.workflow_id,
         percent: 10.0,
     });
-    let result = run_music_post_pass(&mut command, child_handle, cancel_requested).and_then(|output| {
+    let result = run_music_post_pass(&mut command, child_handle, cancel_requested, Some(workspace)).and_then(|output| {
         if !output.status.success() {
             let detail = String::from_utf8_lossy(&output.stderr).lines().rev()
                 .find(|line| !line.trim().is_empty()).map(ToOwned::to_owned)
@@ -781,7 +781,7 @@ pub(super) fn download_music_output_with_yt_dlp(
         command_line,
     } = prepared;
 
-    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut command, "yt-dlp music cache/download")
+    let (mut child, use_access) = crate::infrastructure::yt_dlp_use_access::ManagedYtDlpChildUse::spawn_for_task(&mut command, "yt-dlp music cache/download", workspace)
         .map_err(|error| format!("Could not start yt-dlp music download: {error}"))?;
 
 
@@ -1113,10 +1113,11 @@ fn run_music_post_pass(
     command: &mut Command,
     child_handle: &Arc<Mutex<Option<Child>>>,
     cancel_requested: &Arc<AtomicBool>,
+    workspace: Option<&DownloadWorkspace>,
 ) -> Result<std::process::Output, String> {
     if cancel_requested.load(Ordering::Relaxed) { return Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned()); }
     command.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
-    let (mut child, mut process_guard) = spawn_tracked_child(command, "ffmpeg music post pass").map_err(|e| e.to_string())?;
+    let (mut child, mut process_guard) = crate::infrastructure::process_guard::spawn_tracked_child_for_task(command, "ffmpeg music post pass", workspace).map_err(|e| e.to_string())?;
     let stdout = child.stdout.take().map(|mut pipe| thread::spawn(move || -> std::io::Result<Vec<u8>> {
         let mut bytes = Vec::new(); pipe.read_to_end(&mut bytes)?; Ok(bytes)
     }));
@@ -1452,12 +1453,13 @@ pub(super) fn probe_music_audio_source_profile(
     tool_paths: &ToolPaths,
     input_path: &Path,
     fallback_acodec: &str,
+    workspace: Option<&DownloadWorkspace>,
 ) -> MusicAudioSourceProfile {
     let ffmpeg = resolve_tool_path(&tool_paths.ffmpeg);
     let ffprobe = ffprobe_companion_path_for_ffmpeg(&ffmpeg);
     let mut profile = MusicAudioSourceProfile::from_codec(fallback_acodec);
     let Ok(info) =
-        probe_media_with_ffprobe(&ffprobe, input_path, &tool_paths.effective_cache_root())
+        probe_media_with_ffprobe(&ffprobe, input_path, &tool_paths.effective_cache_root(), workspace)
     else {
         return profile;
     };

@@ -1,5 +1,6 @@
 //! Process-lifetime registration and cross-process cache cleanup exclusion.
-//! The gate is outside disposable cache and is never removed on normal exit.
+//! The Windows gate is installation-local data, outside disposable cache.
+//! Handle-based retirement never deletes a gate while any opener is alive.
 use crate::infrastructure::cache_lock::CacheLock;
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};

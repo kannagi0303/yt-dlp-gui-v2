@@ -377,6 +377,18 @@ struct DesktopChecks {
 static CHECKS: Mutex<DesktopChecks> = Mutex::new(DesktopChecks { running: false, pending: None });
 static CLOSED: AtomicBool = AtomicBool::new(false);
 
+// One process-lifetime shutdown event; only created when an authorized
+// background update actually needs to wait for another resource owner.
+#[cfg(windows)]
+static MAINTENANCE_STOP: std::sync::OnceLock<Option<super::yaml_store::StopEvent>> = std::sync::OnceLock::new();
+#[cfg(windows)]
+pub(super) fn maintenance_stop() -> Option<&'static super::yaml_store::StopEvent> {
+    let event = MAINTENANCE_STOP.get_or_init(|| super::yaml_store::StopEvent::new().ok()).as_ref()?;
+    if CLOSED.load(Ordering::Acquire) { event.stop(); }
+    Some(event)
+}
+
+
 /// Desktop result coordinators may transfer a completed event across a worker
 /// channel, then submit it only after accepting their actual result.
 pub(crate) fn schedule_accepted_use(event: Option<CompletedUse>) {
@@ -426,6 +438,8 @@ pub(crate) fn close_desktop_checks() {
         let _gate = REPLAY_SPAWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         CLOSED.store(true, Ordering::Release);
     }
+    #[cfg(windows)]
+    if let Some(Some(event)) = MAINTENANCE_STOP.get() { event.stop(); }
     super::component_update_workspace::notify_recovery_waiters();
     CHECKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).pending = None;
 }
@@ -461,7 +475,7 @@ fn run_desktop_checks() {
                 }
             }
         };
-        let result = maintain_after_use(event.event, event.outcome, || CLOSED.load(Ordering::Acquire));
+        let result = maintain_after_use(event.event, event.outcome, || CLOSED.load(Ordering::Acquire), None);
         use super::passive_yt_dlp_maintenance::MaintenanceResult;
         if matches!(&result, MaintenanceResult::RemoteUnavailable) {
             eprintln!("[passive-yt-dlp] {result:?}");
@@ -470,7 +484,7 @@ fn run_desktop_checks() {
         // short-lived Host. Never sweep on startup or while holding a lease.
         if !CLOSED.load(Ordering::Acquire) {
             if let Some(ticket) = super::passive_yt_dlp_maintenance::native_pending_ticket() {
-                super::passive_yt_dlp_maintenance::check_native_pending(&ticket, || CLOSED.load(Ordering::Acquire));
+                super::passive_yt_dlp_maintenance::check_native_pending(&ticket, || CLOSED.load(Ordering::Acquire), None);
             }
         }
     }

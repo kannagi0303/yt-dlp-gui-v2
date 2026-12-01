@@ -221,6 +221,8 @@ pub(super) fn matches_reviewed_extraction_failure(stdout: &[u8], stderr: &[u8]) 
 pub(crate) enum MaintenanceResult {
     Skipped,
     Deferred,
+    /// A cooperating resource reader/writer prevented exclusive admission.
+    ResourceBusy,
     RemoteUnavailable,
     LocalUnverified,
     NoUpgrade,
@@ -543,7 +545,7 @@ pub(super) fn native_pending_ticket() -> Option<String> {
 /// one durable ticket. The existing component action lock is the cross-process
 /// maintenance claim; if busy or interrupted, keep the work for another use.
 /// No polling, startup sweep, restart loop, or serialized command execution.
-pub(super) fn check_native_pending(ticket: &str, cancelled: impl Fn() -> bool) {
+pub(super) fn check_native_pending(ticket: &str, cancelled: impl Fn() -> bool, wait_limit: Option<Duration>) {
     let Some(state) = read_state() else { return; };
     let generation = state.enable_generation;
     let Some(pending) = state.native_pending.filter(|pending| pending.id == ticket && pending.terminal_accepted && pending.generation == generation) else { return; };
@@ -559,7 +561,7 @@ pub(super) fn check_native_pending(ticket: &str, cancelled: impl Fn() -> bool) {
     let stopped = || cancelled() || !read_state().is_some_and(|state| {
         state.enable_generation == generation && state.native_pending.as_ref().is_some_and(|p| p.id == ticket && p.terminal_accepted)
     });
-    let result = maintain_after_use(pending.event(), pending.outcome(), &stopped);
+    let result = maintain_after_use(pending.event(), pending.outcome(), &stopped, wait_limit);
     if stopped() { return; }
     // In particular Deferred/RemoteUnavailable/LocalUnverified may reflect
     // transient contention, backoff or an interrupted provenance request.
@@ -583,8 +585,37 @@ pub(crate) fn maintain_after_use(
     event: PassiveUseEvent,
     outcome: UseOutcome,
     cancelled: impl Fn() -> bool,
+    wait_limit: Option<Duration>,
 ) -> MaintenanceResult {
-    maintain_after_use_mode(event, outcome, cancelled, None)
+    let mut result = maintain_after_use_mode(event.clone(), outcome, &cancelled, None);
+    if result != MaintenanceResult::ResourceBusy { return result; }
+    // Existing background owner only, never synchronous analysis replay.
+    // Each core call releases action/cache/config guards before waiting.
+    // Retain this exact observed release only while its proof is fresh.
+    let Some(at) = now() else { return MaintenanceResult::Deferred; };
+    let Some(state) = read_state() else { return MaintenanceResult::Deferred; };
+    let Some(remote) = fresh_remote(&state, at) else { return MaintenanceResult::Deferred; };
+    let Some(age) = state.remote_times.last_success_unix.and_then(|last| at.checked_sub(last)) else {
+        return MaintenanceResult::Deferred;
+    };
+    let proof_remaining = Duration::from_secs(NORMAL_CHECK_INTERVAL_SECS.saturating_sub(age));
+    let deadline = Instant::now() + wait_limit.map_or(proof_remaining, |limit| limit.min(proof_remaining));
+    let stopped = || cancelled() || Instant::now() >= deadline || !event.stamp.still_current()
+        || !live_generation_enabled(event.generation)
+        || read_state().and_then(|state| now().and_then(|at| fresh_remote(&state, at))).as_ref() != Some(&remote);
+    let mut retried_without_release = false;
+    while result == MaintenanceResult::ResourceBusy {
+        if stopped() { return MaintenanceResult::Deferred; }
+        let Some(observed_release) = ManagedYtDlpPublication::wait_idle_until(deadline, &stopped).ok().flatten()
+            else { return MaintenanceResult::Deferred; };
+        if stopped() { return MaintenanceResult::Deferred; }
+        // A fresh user may enter before publication. Retry after another
+        // actual release, but never spin on a busy registry with no owners.
+        if !observed_release && retried_without_release { return MaintenanceResult::Deferred; }
+        retried_without_release = !observed_release;
+        result = maintain_after_use_mode(event.clone(), outcome, &stopped, None);
+    }
+    result
 }
 
 /// Only an accepted, unstreamed failed analysis may join an in-flight update.
@@ -785,12 +816,16 @@ fn maintain_after_use_mode(
     let Some(latest) = read_state() else { return Deferred; };
     if !install_due(&latest, &remote, at) { return Deferred; }
     let allow_download = interval_elapsed(at, latest.last_install_attempt_unix);
-    // This is only a nonblocking idle preflight, not authority to replace.
-    // Normal users may enter immediately afterwards. The real publish has its
-    // own exclusive admission and will safely defer on a race.
-    match ManagedYtDlpPublication::try_acquire() {
-        Ok(idle) => drop(idle),
-        Err(_) => return Deferred,
+    // Background maintenance can transfer and validate while readers run.
+    // The final publication boundary already requires exclusive admission.
+    // Only synchronous failed-analysis recovery keeps the early idle check,
+    // avoiding an unnecessary foreground transfer for a busy dependency.
+    if held_action.is_some() {
+        match ManagedYtDlpPublication::try_acquire() {
+            Ok(idle) => drop(idle),
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return ResourceBusy,
+            Err(_) => return Deferred,
+        }
     }
     if !permitted() { return Deferred; }
     if allow_download {
@@ -833,9 +868,10 @@ fn maintain_after_use_mode(
             true
         });
     };
+    let resource_busy = matches!(&result, Err(PassiveInstallFailure::ResourceBusy(_)));
     let published = match result {
         Ok(published) => { clear_ready(); published }
-        Err(PassiveInstallFailure::PublicationBusy(message)) => {
+        Err(PassiveInstallFailure::PublicationBusy(message) | PassiveInstallFailure::ResourceBusy(message)) => {
             // The verified transfer and candidate preparation both finished.
             // A sharing/reader collision is not a network failure. A later
             // actual use may retry using only the authenticated cached asset.
@@ -846,7 +882,7 @@ fn maintain_after_use_mode(
                     true
                 });
             }
-            return Deferred;
+            return if resource_busy { ResourceBusy } else { Deferred };
         }
         Err(PassiveInstallFailure::CachedAssetUnavailable) => {
             clear_ready();

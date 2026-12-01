@@ -55,11 +55,15 @@ mod yt_dlp_publication;
 pub(crate) mod wgpu_api;
 pub(crate) mod xmp;
 pub(crate) mod yaml_store;
+#[cfg(windows)]
+mod yaml_resource_usage;
 mod youtube_login_rescue;
 pub(crate) mod yt_dlp_chapters;
 mod yt_dlp_playlist_analysis;
 
 pub(crate) use app_instance_registry::register_app_instance;
+#[cfg(windows)]
+pub(crate) use config::runtime_config_file_path;
 pub use component_update::{
     ComponentOwnership, ComponentUpdateAction, ComponentUpdateEntry,
     ComponentUpdateEvent, ComponentUpdateSnapshot, ComponentUpdateStatus, ManagedComponentId,

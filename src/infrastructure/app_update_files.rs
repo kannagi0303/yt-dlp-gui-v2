@@ -1,7 +1,7 @@
 //! Durable self-update files. Copy and sync beside the destination before
 //! replacement so failure never requires restoring a partially copied EXE.
 use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use super::runtime_paths::cache_metadata_is_link;
@@ -48,8 +48,7 @@ pub(super) fn read_update_yaml<T: serde::de::DeserializeOwned>(path: &Path) -> R
     let parent = path.parent().ok_or("Update file has no parent")?;
     validate_update_directory(parent, true)?;
     if !plain_file_exists(path)? { return Ok(None); }
-    let text = fs::read_to_string(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
-    serde_yaml::from_str(&text).map(Some).map_err(|e| format!("Could not parse {}: {e}", path.display()))
+    super::yaml_store::read_yaml_snapshot(path)
 }
 
 fn replace_with_written_file(
@@ -74,9 +73,9 @@ fn replace_with_written_file(
 }
 
 pub(super) fn write_update_yaml<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    let text = serde_yaml::to_string(value).map_err(|e| format!("Could not serialize update state: {e}"))?;
-    replace_with_written_file(path, |file, _| file.write_all(text.as_bytes())
-        .map_err(|e| format!("Could not write update state: {e}")))
+    ensure_update_directory(path.parent().ok_or("Update file has no parent")?)?;
+    plain_file_exists(path)?;
+    super::yaml_store::write_yaml_file(path, value)
 }
 
 pub(super) fn copy_verified(source: &Path, destination: &Path, expected_hash: &str) -> Result<(), String> {

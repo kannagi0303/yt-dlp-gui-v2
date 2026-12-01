@@ -15,7 +15,7 @@ use super::runtime_paths::{
 
 /// Hold for an entire managed update action, including the parallel workers
 /// and installed-record writes. Different cache settings still target the
-/// same installed tools and app manifest, so the lock uses the fixed installation cache.
+/// same installed tools and app manifest, so admission uses the installation identity.
 pub(super) fn try_component_update_access() -> Result<CacheLock, String> {
     try_component_update_access_at(&application_root())
 }
@@ -53,8 +53,8 @@ fn try_recovery_action_at(root: &Path) -> Result<ActionAdmission, String> {
 }
 
 // A recovery waits for an actual release of the existing cross-process action
-// lock, including an owner's process exit. std::fs::File::lock has no timed
-// cancellation API. Coalesce all local waiters behind ONE wait-only helper;
+// lock, including an owner's process exit. The blocking resource admission
+// does not expose cancellation. Coalesce local waiters behind ONE wait-only helper;
 // it never runs maintenance, acquires another lock, or holds the action after
 // waking. Owner waits have a deadline and cancellation notification. If all
 // owners leave early, the one helper may remain blocked until the OS lock is

@@ -1,5 +1,5 @@
 //! Per-directory Music cache writer coordination. Callers hold the shared
-//! registry cleanup gate before taking a key lock; lock files are retained.
+//! registry cleanup gate before taking a key lease. Windows uses Shared YAML.
 use crate::infrastructure::cache_lock::CacheLock;
 use std::fs;
 use std::io::ErrorKind;

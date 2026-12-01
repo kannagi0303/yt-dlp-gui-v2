@@ -1496,6 +1496,8 @@ pub(super) struct PassivePublicationResult {
 pub(super) enum PassiveInstallFailure {
     /// Only a verified candidate blocked at the final publication boundary.
     PublicationBusy(String),
+    /// A verified candidate blocked by cooperating resource admission.
+    ResourceBusy(String),
     /// A publication-only attempt may not start a new transfer.
     CachedAssetUnavailable,
     BeforeCommit(String),
@@ -1512,6 +1514,7 @@ impl From<super::yt_dlp_publication::PublicationFailure> for PassiveInstallFailu
         use super::yt_dlp_publication::PublicationFailure;
         match error {
             PublicationFailure::Busy(message) => Self::PublicationBusy(message),
+            PublicationFailure::ResourceBusy(message) => Self::ResourceBusy(message),
             PublicationFailure::BeforeCommit(message) => Self::BeforeCommit(message),
             PublicationFailure::AfterCommit(message) => Self::AfterCommit(message),
         }

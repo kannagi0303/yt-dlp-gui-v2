@@ -1,5 +1,7 @@
-//! Installation-wide OS file locks. Only the handles own locks; idle files
-//! can be retired without allowing two processes to lock different files.
+//! Installation-wide resource guards. Windows managed tools, delivery,
+//! Cookie writes and Music cache keys use Shared YAML admission and live
+//! named kernel markers. Whole-cache access retains one installation-local OS file lock;
+//! diagnostics use direct kernel synchronization without YAML writes.
 use std::{
     fs::{self, File, OpenOptions, TryLockError},
     io::{self, ErrorKind},
@@ -13,6 +15,44 @@ use super::runtime_paths::{application_root, cache_metadata_is_link, plain_cache
 pub(crate) struct CacheLock {
     path: PathBuf,
     file: Mutex<Option<File>>,
+    #[cfg(windows)]
+    usage: Option<super::yaml_resource_usage::ResourceUsage>,
+    #[cfg(windows)]
+    lease: Mutex<Option<super::yaml_resource_usage::ResourceLease>>,
+}
+
+/// Exclusive ownership of one flat download attempt. Its existing workspace
+/// YAML is the durable record; no second resource ledger entry is needed.
+/// A named event is atomically reserved on Windows and can follow the child
+/// job across threads. The installation cache gate still protects whole-root
+/// operations and app replacement.
+#[derive(Debug)]
+pub(crate) struct DownloadTaskLease {
+    #[cfg(windows)]
+    _marker: super::yaml_store::ResourceMarker,
+    #[cfg(not(windows))]
+    _lock: CacheLock,
+}
+
+impl DownloadTaskLease {
+    pub(super) fn try_acquire(id: &str) -> io::Result<Self> {
+        if !super::download_workspace::valid_attempt_id(id) {
+            return Err(io::Error::new(ErrorKind::InvalidInput, "Invalid download task ID"));
+        }
+        #[cfg(windows)]
+        {
+            let root = application_root().canonicalize()?;
+            let installation = super::sha256::sha256_hex_bytes(root.to_string_lossy().to_lowercase().as_bytes());
+            let marker = super::yaml_store::ResourceMarker::acquire(&format!("{installation}.download.{id}"), true)?;
+            Ok(Self { _marker: marker })
+        }
+        #[cfg(not(windows))]
+        {
+            let lock = open(&format!("task-{id}.lock"))?;
+            lock.try_lock()?;
+            Ok(Self { _lock: lock })
+        }
+    }
 }
 
 pub(crate) fn open(name: &str) -> io::Result<CacheLock> {
@@ -27,11 +67,43 @@ pub(super) fn open_at(root: &Path, name: &str) -> io::Result<CacheLock> {
             "Unknown cache lock name",
         ));
     }
+    #[cfg(windows)]
+    if let Some(usage) = super::yaml_resource_usage::ResourceUsage::for_lock(root, name)? {
+        return Ok(CacheLock {
+            path: root.join("cache").join("lock").join(name),
+            file: Mutex::new(None),
+            usage: Some(usage),
+            lease: Mutex::new(None),
+        });
+    }
+    // The installation gate is coordination state, not cached payload.
+    // Keep it independent of the selected Cache, and do not create a second
+    // portable cache/lock tree just to obtain this one OS file lock.
+    #[cfg(windows)]
+    let path = if name == "instance.lock" {
+        let data = root.join("data");
+        match fs::create_dir(&data) {
+            Ok(()) => {},
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {},
+            Err(error) => return Err(error),
+        }
+        if !plain_cache_directory(&data) {
+            return Err(io::Error::new(ErrorKind::InvalidInput, "Unsafe instance gate directory"));
+        }
+        data.join(name)
+    } else {
+        directory(root)?.join(name)
+    };
+    #[cfg(not(windows))]
     let path = directory(root)?.join(name);
     let file = open_file(&path, true)?;
     Ok(CacheLock {
         path,
         file: Mutex::new(Some(file)),
+        #[cfg(windows)]
+        usage: None,
+        #[cfg(windows)]
+        lease: Mutex::new(None),
     })
 }
 
@@ -58,19 +130,58 @@ pub(super) fn open_for_file(kind: &str, path: &Path) -> io::Result<CacheLock> {
     open_key(kind, canonical)
 }
 
-fn open_key(kind: &str, path: PathBuf) -> io::Result<CacheLock> {
+fn path_key(path: &Path) -> String {
     #[cfg(windows)]
     let bytes: Vec<u8> = {
-        use std::os::windows::ffi::OsStrExt;
-        path.as_os_str()
-            .encode_wide()
-            .flat_map(u16::to_le_bytes)
-            .collect()
+        // Windows managed paths are case-insensitive. Match the identity
+        // convention used by the installation and Shared YAML writer keys.
+        path.to_string_lossy().to_lowercase().encode_utf16()
+            .flat_map(u16::to_le_bytes).collect()
     };
     #[cfg(not(windows))]
     let bytes = path.as_os_str().as_encoded_bytes();
-    let key = super::sha256::sha256_hex_bytes(&bytes);
-    open(&format!("{kind}-{key}.lock"))
+    super::sha256::sha256_hex_bytes(&bytes)
+}
+
+fn open_key(kind: &str, path: PathBuf) -> io::Result<CacheLock> {
+    open(&format!("{kind}-{}.lock", path_key(&path)))
+}
+
+/// The operation journal is written and rotated on the calling thread. A
+/// short native mutex is enough; do not register a durable resource lease.
+#[cfg(windows)]
+pub(super) fn lock_operations_log(directory: &Path) -> io::Result<super::yaml_store::OperationMutexGuard> {
+    let key = path_key(&directory.canonicalize()?);
+    super::yaml_store::lock_operation(&format!("diagnostics.operations.{key}"))
+}
+
+#[cfg(not(windows))]
+pub(super) fn lock_operations_log(directory: &Path) -> io::Result<CacheLock> {
+    let lock = open_for_path("operations", directory)?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+// Startup diagnostics retains its exclusive ownership for the sink lifetime,
+// and the sink may be dropped from a different thread. Use a presence-only
+// event rather than a thread-owned mutex or a durable YAML transaction.
+#[cfg(windows)]
+pub(super) type StartupLogLease = super::yaml_store::ResourceMarker;
+#[cfg(not(windows))]
+pub(super) type StartupLogLease = CacheLock;
+
+pub(super) fn try_startup_log_lease(directory: &Path) -> io::Result<StartupLogLease> {
+    #[cfg(windows)]
+    {
+        let key = path_key(&directory.canonicalize()?);
+        StartupLogLease::acquire(&format!("diagnostics.startup.{key}"), true)
+    }
+    #[cfg(not(windows))]
+    {
+        let lock = open_for_path("startup", directory)?;
+        lock.try_lock()?;
+        Ok(lock)
+    }
 }
 
 fn directory(root: &Path) -> io::Result<PathBuf> {
@@ -113,6 +224,7 @@ fn is_lock_name(name: &str) -> bool {
     else {
         return false;
     };
+    if kind == "task" { return super::download_workspace::valid_attempt_id(id); }
     matches!(
         kind,
         "config" | "audio" | "audio-gen" | "cover" | "lyrics" | "operations" | "startup"
@@ -190,7 +302,23 @@ impl CacheLock {
     fn acquire(
         &self,
         lock: impl Fn(&File) -> Result<(), TryLockError>,
+        #[allow(unused_variables)] shared: bool,
+        #[allow(unused_variables)] nonblocking: bool,
     ) -> Result<(), TryLockError> {
+        #[cfg(windows)]
+        if let Some(usage) = &self.usage {
+            use super::yaml_resource_usage::Mode;
+            let mut slot = self.lease.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if slot.is_some() {
+                return Err(TryLockError::Error(io::Error::other("Resource guard already acquired")));
+            }
+            let mode = if shared { Mode::Shared } else { Mode::Exclusive };
+            *slot = Some(usage.acquire(mode, nonblocking).map_err(|error| {
+                if error.kind() == ErrorKind::WouldBlock { TryLockError::WouldBlock }
+                else { TryLockError::Error(error) }
+            })?);
+            return Ok(());
+        }
         #[allow(unused_mut)]
         let mut slot = self
             .file
@@ -214,29 +342,35 @@ impl CacheLock {
     }
 
     pub(crate) fn lock(&self) -> io::Result<()> {
-        self.acquire(|file| file.lock().map_err(TryLockError::Error))
+        self.acquire(|file| file.lock().map_err(TryLockError::Error), false, false)
             .map_err(io::Error::from)
     }
 
     pub(crate) fn lock_shared(&self) -> io::Result<()> {
-        self.acquire(|file| file.lock_shared().map_err(TryLockError::Error))
+        self.acquire(|file| file.lock_shared().map_err(TryLockError::Error), true, false)
             .map_err(io::Error::from)
     }
 
     pub(crate) fn try_lock(&self) -> Result<(), TryLockError> {
-        self.acquire(File::try_lock)
+        self.acquire(File::try_lock, false, true)
     }
 
     pub(crate) fn try_lock_shared(&self) -> Result<(), TryLockError> {
-        self.acquire(File::try_lock_shared)
+        self.acquire(File::try_lock_shared, true, true)
     }
 
     pub(crate) fn unlock(&self) -> io::Result<()> {
+        #[cfg(windows)]
+        if self.usage.is_some() {
+            drop(self.lease.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take());
+            return Ok(());
+        }
         let slot = self
             .file
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        slot.as_ref().expect("live cache lock handle").unlock()
+        slot.as_ref().expect("live cache lock handle").unlock()?;
+        Ok(())
     }
 }
 
@@ -248,6 +382,11 @@ impl Drop for CacheLock {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .take(),
         );
+        #[cfg(windows)]
+        if self.usage.is_some() {
+            drop(self.lease.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner).take());
+            return;
+        }
         remove_idle(&self.path);
     }
 }
@@ -255,6 +394,8 @@ impl Drop for CacheLock {
 /// An interrupted owner cannot run Drop. Sweep only our empty, known lock
 /// files and use the same non-blocking retirement as a normal release.
 pub(super) fn reap_idle_at(root: &Path) {
+    #[cfg(windows)]
+    remove_idle(&root.join("data").join("instance.lock"));
     let path = root.join("cache").join("lock");
     if !plain_cache_directory(&root.join("cache")) || !plain_cache_directory(&path) {
         return;

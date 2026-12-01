@@ -150,6 +150,7 @@ pub(super) struct PublishedYtDlp {
 /// existing String error interface.
 #[derive(Debug)]
 pub(super) enum PublicationFailure {
+    ResourceBusy(String),
     Busy(String),
     BeforeCommit(String),
     AfterCommit(String),
@@ -163,7 +164,7 @@ impl From<&str> for PublicationFailure {
 }
 impl PublicationFailure {
     pub(super) fn into_message(self) -> String {
-        match self { Self::Busy(message) | Self::BeforeCommit(message) | Self::AfterCommit(message) => message }
+        match self { Self::ResourceBusy(message) | Self::Busy(message) | Self::BeforeCommit(message) | Self::AfterCommit(message) => message }
     }
 }
 
@@ -294,7 +295,7 @@ impl StagedYtDlp {
         {
             let _publication = ManagedYtDlpPublication::try_acquire().map_err(|e| {
                 let message = format!("yt-dlp update deferred; executable publication unavailable: {e}");
-                if e.kind() == io::ErrorKind::WouldBlock { PublicationFailure::Busy(message) }
+                if e.kind() == io::ErrorKind::WouldBlock { PublicationFailure::ResourceBusy(message) }
                 else { PublicationFailure::BeforeCommit(message) }
             })?;
             let parent = self.target.parent().ok_or("Managed yt-dlp target has no parent")?;

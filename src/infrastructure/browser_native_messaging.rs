@@ -1883,7 +1883,7 @@ fn stream_download(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let (mut child, use_access) = super::yt_dlp_use_access::ManagedYtDlpChildUse::spawn(&mut prepared.command, "yt-dlp browser download")
+    let (mut child, use_access) = super::yt_dlp_use_access::ManagedYtDlpChildUse::spawn_for_task(&mut prepared.command, "yt-dlp browser download", Some(&workspace))
         .map_err(|error| format!("Could not start yt-dlp: {error}"))?;
 
     if cancelled.load(Ordering::Acquire) {

@@ -50,8 +50,20 @@ fn valid_ticket(ticket: &str) -> bool {
     ticket.len() == 32 && ticket.bytes().all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
 }
 
+// Separate from the component action lock: a detached helper may release
+// that lock while waiting for an active downloader. The ticket marker must
+// remain owned until the helper exits. Desktop maintenance can still adopt
+// a pending ticket through its existing component/publication coordination.
+#[cfg(windows)]
+fn worker_key(ticket: &str) -> std::io::Result<String> {
+    let installation = super::yaml_resource_usage::installation_key(&super::runtime_paths::application_root())?;
+    Ok(format!("{installation}.native-maintenance.{ticket}"))
+}
+
 fn launch_worker(ticket: &str) -> std::io::Result<()> {
     if !valid_ticket(ticket) || !live_managed_enabled() { return Ok(()); }
+    #[cfg(windows)]
+    if super::yaml_store::ResourceMarker::exists(&worker_key(ticket)?, true)? { return Ok(()); }
     // Avoid launching an obvious duplicate while an update/check already
     // holds the existing action lock. This is only a preflight: the actual
     // child must acquire the same claim itself and can still safely defer.
@@ -78,8 +90,20 @@ pub(super) fn run_worker_if_requested() -> bool {
     if args.next().is_some() || !valid_ticket(&ticket) || !live_managed_enabled() { return true; }
     if native_pending_ticket().as_deref() != Some(ticket.as_str()) { return true; }
     if super::runtime_paths::set_application_current_dir().is_err() { return true; }
+    // Atomic admission in the child closes the launch preflight race. A
+    // competing same-ticket helper exits before registering as an instance.
+    #[cfg(windows)]
+    let _ticket_owner = match worker_key(&ticket).and_then(|key| super::yaml_store::ResourceMarker::acquire(&key, true)) {
+        Ok(owner) => owner,
+        Err(_) => return true,
+    };
+    // The ticket might have been superseded while the helper was starting.
+    if native_pending_ticket().as_deref() != Some(ticket.as_str()) { return true; }
     let Ok(_instance) = super::register_app_instance() else { return true; };
     super::install_process_cleanup_panic_hook();
-    check_native_pending(&ticket, || false);
+    // A detached one-shot helper must not remain registered indefinitely
+    // or multiply into long-lived workers on repeated browser requests.
+    // A live desktop owner can wait through the release proof lifetime.
+    check_native_pending(&ticket, || false, Some(std::time::Duration::from_secs(30)));
     true
 }

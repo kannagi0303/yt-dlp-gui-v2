@@ -24,7 +24,7 @@ pub(super) const PICKER_ORDER: [LanguageSelection; 16] = [
     LanguageSelection::ZhTw,
 ];
 
-// Locales with strict key-order coverage in `cargo test i18n_keys`.
+// Locales with strict key-order coverage.
 // All compiled locale tables must keep the canonical en-US key order.
 pub(super) const RELEASE_LANGUAGES: [Language; 15] = ALL_LANGUAGES;
 

@@ -129,12 +129,44 @@ impl PortableCleanupSummary {
     }
 }
 
+fn cleanup_yaml_stages(directory: &Path, summary: &mut PortableCleanupSummary) {
+    let (entries, bytes) = super::yaml_store::reap_abandoned_stages(directory);
+    summary.removed_entries = summary.removed_entries.saturating_add(entries);
+    summary.removed_bytes = summary.removed_bytes.saturating_add(bytes);
+}
+
 fn cleanup_startup_transient_files(config: &AppConfig, tools: &ToolPaths) -> PortableCleanupSummary {
     let mut summary = PortableCleanupSummary::default();
+    // These installation-local files have independent document mutexes; do
+    // not require all download tasks to stop merely to retire a failed stage.
+    let app = super::runtime_paths::application_root();
+    #[cfg(windows)]
+    super::yaml_resource_usage::reap(&app);
+    for directory in [app.clone(), app.join("data"), app.join("data/cookies"), super::component_update::update_state_dir()] {
+        if super::app_update_files::validate_update_directory(&directory, false).is_ok() {
+            cleanup_yaml_stages(&directory, &mut summary);
+        }
+    }
+    let active_root = tools.effective_cache_root();
     let Ok(_access) = super::app_instance_registry::try_cache_cleanup_access() else {
+        // Other active instances need not block independent flat attempts.
+        // Keep a shared installation gate throughout this limited pass; do
+        // not touch gallery, update, root scratch or cross-volume recovery.
+        if let Ok(_shared) = super::app_instance_registry::try_child_cache_access() {
+            match managed_cache_cleanup_root(&active_root) {
+                Ok(Some(root)) => match verify_startup_cleanup_paths(config, tools, &root) {
+                    Ok(()) => match super::download_workspace_recovery::cleanup::WorkspaceScan::scan_idle_flat(&root) {
+                        Ok((mut scan, _leases)) => reclaim_scanned_workspaces(&mut scan, &mut summary),
+                        Err(error) => summary.errors.push(format!("Could not inspect idle download tasks: {error}")),
+                    },
+                    Err(error) => summary.errors.push(error),
+                },
+                Ok(None) => {},
+                Err(error) => summary.errors.push(error.to_string()),
+            }
+        }
         return summary;
     };
-    let active_root = tools.effective_cache_root();
     let mut roots = super::download_workspace_recovery::locations::inspect_locations(&mut summary.errors, true);
     super::download_workspace_recovery::maintain_replacement_locations(&mut summary.errors, |root| verify_startup_cleanup_paths(config, tools, root));
     match managed_cache_cleanup_root(&active_root) {
@@ -156,6 +188,7 @@ fn cleanup_startup_transient_files(config: &AppConfig, tools: &ToolPaths) -> Por
             summary.errors.push(error);
             continue;
         }
+        cleanup_yaml_stages(&cache_root, &mut summary);
         cleanup_private_workspaces(&cache_root, &mut summary);
         cleanup_root_scratch(&cache_root, &mut summary);
         cleanup_interrupted_thumbnail_writes(&cache_root, &mut summary);
@@ -212,23 +245,28 @@ fn cleanup_legacy_installation_payloads(summary: &mut PortableCleanupSummary) {
 }
 
 fn cleanup_private_workspaces(root: &Path, summary: &mut PortableCleanupSummary) {
-    use super::download_workspace_recovery::{cleanup, verify_replacement_recovery_outside_cleanup};
-    match cleanup::disposable_workspaces(root) {
-        Ok(paths) => for path in paths {
-            if let Err(error) = verify_replacement_recovery_outside_cleanup(std::slice::from_ref(&path)) {
-                summary.errors.push(error);
-                continue;
-            }
-            match cleanup::reclaim_workspace(&path) {
-                Ok(Some(bytes)) => {
-                    summary.removed_entries = summary.removed_entries.saturating_add(1);
-                    summary.removed_bytes = summary.removed_bytes.saturating_add(bytes);
-                }
-                Ok(None) => {},
-                Err(error) => summary.errors.push(format!("Could not reclaim {}: {error}", path.display())),
-            }
-        },
+    use super::download_workspace_recovery::cleanup;
+    match cleanup::WorkspaceScan::scan(root) {
+        Ok(mut scan) => reclaim_scanned_workspaces(&mut scan, summary),
         Err(error) => summary.errors.push(format!("Could not inspect terminal download workspaces: {error}")),
+    }
+}
+
+fn reclaim_scanned_workspaces(scan: &mut super::download_workspace_recovery::cleanup::WorkspaceScan, summary: &mut PortableCleanupSummary) {
+    use super::download_workspace_recovery::verify_replacement_recovery_outside_cleanup;
+    for path in scan.disposable_paths() {
+        if let Err(error) = verify_replacement_recovery_outside_cleanup(std::slice::from_ref(&path)) {
+            summary.errors.push(error);
+            continue;
+        }
+        match scan.reclaim(&path) {
+            Ok(Some(bytes)) => {
+                summary.removed_entries = summary.removed_entries.saturating_add(1);
+                summary.removed_bytes = summary.removed_bytes.saturating_add(bytes);
+            }
+            Ok(None) => {},
+            Err(error) => summary.errors.push(format!("Could not reclaim {}: {error}", path.display())),
+        }
     }
 }
 
@@ -273,6 +311,7 @@ fn cleanup_component_workspaces(root: &Path, summary: &mut PortableCleanupSummar
     for component in ["app", "yt-dlp", "gallery-dl", "ffmpeg", "deno", "aria2c"] {
         let path = root.join(format!("v2-update-{}-{component}", &key[..24]));
         if !owned_workspace(&path, component, &app) { continue; }
+        cleanup_yaml_stages(&path, summary);
         let protection = match component {
             "app" => app_stage.as_ref(),
             "ffmpeg" => ffmpeg_stage.as_ref(),
@@ -541,6 +580,10 @@ fn cleanup_audio_stream_cache(
         let path = entry.path();
         if super::audio_cache_policy::audio_cache_directory_is_expired(&path) {
             remove_counted_path(&path, summary);
+        } else if entry.file_name().to_str().and_then(|n| n.strip_prefix("music_"))
+            .is_some_and(|id| id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+            && plain_cache_directory(&path) {
+            cleanup_yaml_stages(&path, summary);
         }
     }
     for (store, names) in [("covers", &["cover.jpg", "cover.jpeg", "cover.png", "cover.webp", "cover.img"][..]),
@@ -563,6 +606,7 @@ fn cleanup_audio_stream_cache(
                 }
             }
             if !uncertain && !usable { remove_counted_path(&path, summary); }
+            else { cleanup_yaml_stages(&path, summary); }
         }
         remove_empty_dir(&store, summary);
     }

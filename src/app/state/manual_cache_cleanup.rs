@@ -9,7 +9,7 @@ use crate::infrastructure::runtime_paths::{
 // Existing, reproducible cache namespaces only. Never include manifest, state,
 // temp, download or transcode work here: their consumers still own their lifecycle.
 // Explicitly disposable download workspaces are separately planned and guarded.
-// cache/lock is retired by its handle owners, including the gate held by this cleanup.
+// The installation gate is not a cache payload; its handle owner retires it.
 const REGENERABLE_CACHE_DIRS: &[&str] = &[
     "audio",
     crate::infrastructure::queue_thumbnail_cache::DIRECTORY,
@@ -139,8 +139,9 @@ pub(super) fn remove_safe_app_cache_contents(root: &Path, approved_targets: &[Pa
         summary.entries = summary.entries.saturating_add(1);
     }
     use crate::infrastructure::download_workspace_recovery::cleanup;
+    let mut scan = cleanup::WorkspaceScan::scan(root)?;
     for path in approved_targets.iter().filter(|path| cleanup::is_download_workspace(path)) {
-        if let Some(bytes) = cleanup::reclaim_workspace(path)? {
+        if let Some(bytes) = scan.reclaim(path)? {
             summary.bytes = summary.bytes.saturating_add(bytes);
             summary.entries = summary.entries.saturating_add(1);
         }

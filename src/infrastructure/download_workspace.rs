@@ -1,5 +1,6 @@
 //! Hash-keyed download attempts and recoverable final delivery.
-use crate::infrastructure::cache_lock::CacheLock;
+use crate::infrastructure::cache_lock::{CacheLock, DownloadTaskLease};
+use std::sync::Arc;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -102,6 +103,7 @@ struct WorkspaceRecord<'a> {
 
 pub(crate) struct DownloadWorkspace {
     cache_access: Option<CacheLock>,
+    task_lease: Option<Arc<DownloadTaskLease>>,
     id: String,
     path: PathBuf,
     destination: PathBuf,
@@ -146,6 +148,15 @@ impl DownloadWorkspace {
         for _ in 0..16 {
             let id = random_id()?;
             let gallery = matches!(operation, "gallery_files" | "gallery_zip");
+            // Reserve the live task before any visible journal or artifact.
+            // A cleaner cannot see an unprotected in-progress reservation.
+            let task_lease = if gallery { None } else {
+                match DownloadTaskLease::try_acquire(&id) {
+                    Ok(lease) => Some(Arc::new(lease)),
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => continue,
+                    Err(e) => return Err(format!("Could not reserve download task: {e}")),
+                }
+            };
             let path = if gallery { root.join(format!("v2-download-{id}")) } else { root.to_path_buf() };
             let reservation = if gallery {
                 fs::create_dir(&path)
@@ -155,7 +166,7 @@ impl DownloadWorkspace {
             };
             match reservation {
                 Ok(()) => {
-                    let workspace = Self { cache_access: Some(cache_access), id, path, destination, operation };
+                    let workspace = Self { cache_access: Some(cache_access), task_lease, id, path, destination, operation };
                     if let Err(error) = workspace.record("downloading", None, &workspace.destination) {
                         if gallery { let _ = fs::remove_dir(&workspace.path); }
                         else { let _ = fs::remove_file(workspace.record_path()); }
@@ -172,6 +183,7 @@ impl DownloadWorkspace {
 
     pub(crate) fn path(&self) -> &Path { &self.path }
     pub(crate) fn id(&self) -> &str { &self.id }
+    pub(super) fn task_lease(&self) -> Option<Arc<DownloadTaskLease>> { self.task_lease.clone() }
 
     fn is_gallery(&self) -> bool {
         matches!(self.operation, "gallery_files" | "gallery_zip")
@@ -304,7 +316,11 @@ impl DownloadWorkspace {
 
     pub(crate) fn fresh_attempt(&self) -> Result<Self, String> {
         let root = if self.is_gallery() { self.path.parent().ok_or("Missing workspace root.")? } else { &self.path };
-        // Only called after a failed attempt and confirmed process-tree exit.
+        // A missing root Child slot is not proof of descendant exit. Do not
+        // mark the old attempt disposable while a retained Job owns its lease.
+        if self.task_lease.as_ref().is_some_and(|lease| Arc::strong_count(lease) != 1) {
+            return Err("Cannot retry while previous download task is still protected by its process tree.".into());
+        }
         let record = self.verified_record_path()?;
         if super::yaml_store::read_yaml_file::<serde_yaml::Value>(&record)
             .and_then(|v| v.get("state").and_then(|v| v.as_str()).map(str::to_owned)).as_deref() == Some("downloading") {
@@ -426,11 +442,19 @@ impl DownloadWorkspace {
 
 impl Drop for DownloadWorkspace {
     fn drop(&mut self) {
-        // Other cache writers (including a child whose tree exit could not be
-        // proved) keep their own shared lease. Never wait for them on Drop.
-        drop(self.cache_access.take());
+        // Flat tasks keep their own exclusive marker and shared cache gate
+        // through reclamation. An unresolved child holds another Arc; leave
+        // its files alone until a later maintenance event confirms exit.
+        // Gallery retains the previous whole-cache cleanup protocol.
+        let _gallery_cleanup = if let Some(lease) = self.task_lease.as_ref() {
+            if Arc::strong_count(lease) != 1 { return; }
+            None
+        } else {
+            drop(self.cache_access.take());
+            let Ok(access) = super::app_instance_registry::try_cache_cleanup_access() else { return; };
+            Some(access)
+        };
         if !super::runtime_paths::plain_cache_directory(&self.path) { return; }
-        let Ok(_access) = super::app_instance_registry::try_cache_cleanup_access() else { return; };
         let root = if self.is_gallery() { let Some(root) = self.path.parent() else { return; }; root } else { &self.path };
         if super::runtime_paths::managed_cache_cleanup_root(root).ok().flatten().is_none() { return; }
         let cleanup_target = if self.is_gallery() { self.path.clone() } else { self.record_path() };
