@@ -23,6 +23,12 @@ enum QueueRefreshOutput {
 }
 
 impl AppState {
+    pub(super) fn saved_download_refresh_already_analyzing(&self, item_id: QueueItemId) -> bool {
+        self.queue_item_by_id(item_id).is_some_and(|item| item.needs_analysis_refresh
+            && item.workflows.iter().any(|run| run.kind == WorkflowKind::AnalyzeMetadata
+                && matches!(run.state, WorkflowState::Queued | WorkflowState::Running)))
+    }
+
     pub(super) fn refresh_restored_queue_item(
         &mut self,
         item_id: QueueItemId,
@@ -65,6 +71,9 @@ impl AppState {
                 tool,
                 WorkflowState::Running,
             ));
+        }
+        if matches!(action, QueueRefreshAction::Download) {
+            self.download_refresh_workflow = Some(workflow_id);
         }
         let paths = self.tool_paths.clone();
         let tx = self.queue_refresh_tx.clone();
@@ -113,6 +122,7 @@ impl AppState {
 
     pub(super) fn poll_queue_reanalysis(&mut self) {
         while let Ok(message) = self.queue_refresh_rx.try_recv() {
+            let owns_download_slot = self.download_refresh_workflow == Some(message.workflow_id);
             if !self
                 .active_workflows
                 .get(&message.workflow_id)
@@ -120,6 +130,12 @@ impl AppState {
             {
                 continue;
             }
+            // Resume only a queued standard download, not a format-picker or direct export.
+            let resume_batch = owns_download_slot && matches!(message.action, QueueRefreshAction::Download)
+                && self.app_mode == AppMode::Standard && !self.queue_mode_downloads_as_audio()
+                && self.queue_item_by_id(message.item_id).is_some_and(|item| {
+                    item_latest_download_state(item) == Some(WorkflowState::Queued)
+                });
             let passive_use = message.passive_use;
             let action_id =
                 self.push_tool_log_action(self.app_mode.config_value(), "refresh saved item");
@@ -145,8 +161,9 @@ impl AppState {
             }
             match message.result {
                 Err(error) => {
-                    self.finish_queue_refresh_error(message.item_id, message.workflow_id, error);
+                    self.finish_queue_refresh_error(message.item_id, message.workflow_id, owns_download_slot, error);
                     schedule_accepted_use(passive_use);
+                    if resume_batch { self.dispatch_standard_queued_downloads(Some(message.item_id)); }
                     continue;
                 }
                 Ok(QueueRefreshOutput::Video(json)) => {
@@ -192,6 +209,14 @@ impl AppState {
                 }
             }
             schedule_accepted_use(passive_use);
+            // A successful refresh must have been consumed by its install path.
+            // Do not leave a serial download slot occupied if metadata was rejected.
+            if self.active_workflows.contains_key(&message.workflow_id) {
+                self.finish_queue_refresh_error(message.item_id, message.workflow_id, owns_download_slot,
+                    "Saved item analysis could not be installed.".to_owned());
+                if resume_batch { self.dispatch_standard_queued_downloads(Some(message.item_id)); }
+                continue;
+            }
             let validation = self.validate_queue_item_saved_selection(message.item_id);
             match message.action {
                 QueueRefreshAction::Picker(kind) => {
@@ -206,11 +231,12 @@ impl AppState {
                     }
                 }
                 QueueRefreshAction::Download => {
-                    if let Err(error) = validation {
+                    if !owns_download_slot { continue; }
+                    let result = validation.and_then(|()| self.start_download_task_at(message.item_id, false));
+                    if let Err(error) = result {
                         self.mark_download_preflight_failed(message.item_id, &error);
                         self.last_action = error;
-                    } else {
-                        let _ = self.start_download_task_at(message.item_id, false);
+                        if resume_batch { self.dispatch_standard_queued_downloads(Some(message.item_id)); }
                     }
                 }
             }
@@ -221,6 +247,7 @@ impl AppState {
         &mut self,
         item_id: QueueItemId,
         workflow_id: WorkflowRunId,
+        owns_download_slot: bool,
         error: String,
     ) {
         if let Some(item) = self.queue_item_mut_by_id(item_id) {
@@ -232,7 +259,9 @@ impl AppState {
             }
         }
         self.unregister_active_workflow(workflow_id);
-        self.mark_download_preflight_failed(item_id, &error);
+        // Picker refresh is not the owner of a queued download. Its failure
+        // must not consume another operation's queued run.
+        if owns_download_slot { self.mark_download_preflight_failed(item_id, &error); }
         self.last_action = error;
     }
 

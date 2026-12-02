@@ -1005,6 +1005,7 @@ impl AppState {
         }
         self.stop_music_playback();
         self.format_picker.open = false;
+        if !self.retire_all_pending_deliveries() { return; }
         self.queue_items.clear();
         self.batch_input.clear();
         let mut item = self.build_queue_item_from_url(&source);
@@ -1021,6 +1022,7 @@ impl AppState {
         }
         self.stop_music_playback();
         self.format_picker.open = false;
+        if !self.retire_all_pending_deliveries() { return; }
         self.queue_items.clear();
         self.batch_input.clear();
         self.add_gallery_analysis_to_queue(source, gallery);
@@ -1134,14 +1136,17 @@ impl AppState {
     }
 
     pub fn start_gallery_download(&mut self, item_id: QueueItemId) -> Result<(), String> {
+        if self.has_running_download_workflow() {
+            return Err("A download is already running.".to_owned());
+        }
+        if self.saved_download_refresh_already_analyzing(item_id) {
+            return Err("Wait for current analysis to finish before downloading this item.".to_owned());
+        }
         if self.refresh_restored_queue_item(
             item_id,
             super::queue_reanalysis_actions::QueueRefreshAction::Download,
         ) {
             return Ok(());
-        }
-        if self.has_running_download_workflow() {
-            return Err("A download is already running.".to_owned());
         }
         let Some(item) = self.queue_item_by_id(item_id) else {
             return Err("Image item not found.".to_owned());
@@ -1511,5 +1516,6 @@ fn run_gallery_download(
         target_kind: DownloadTargetKind::Normal,
         result,
         delivery_committed: success,
+        pending_delivery: None,
     }));
 }

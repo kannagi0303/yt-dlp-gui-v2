@@ -987,6 +987,28 @@ impl ToolPaths {
         self.prepare_download_with_plan(&tool_path, request, plan, workspace.path())
     }
 
+    /// Advisory UI only: the caller supplies the currently displayed container,
+    /// not an observed artifact suffix. Never use this to authorize delivery.
+    pub(crate) fn predicted_literal_media_conflict(
+        &self, output_dir: &str, requested_name: &str, extension: &str,
+    ) -> Option<PathBuf> {
+        // A reviewed config-owned template or selector can change the actual
+        // name. Do not imply that the editable queue filename is authoritative.
+        if !self.uses_managed_download_config() || self.effective_config_owns_output()
+            || self.effective_config_owns_format() || extension.is_empty()
+            || !extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        { return None; }
+        let (stem, _) = split_normal_download_file_name_parts(requested_name.trim());
+        if stem.is_empty() { return None; }
+        let name = format!("{stem}.{extension}");
+        super::download_workspace::validate_destination_name(&name).ok()?;
+        let target = resolve_output_dir(output_dir).ok()?.join(name);
+        // Match the delivery resolver's notion of an occupied path, including
+        // directories and links. Inspection failures are not positive evidence.
+        fs::symlink_metadata(&target).ok()?;
+        Some(target)
+    }
+
     /// Rename the actual staged family as a unit. Preserve compound suffixes
     /// and strip only the exact attempt identity at final publication.
     pub(crate) fn media_workspace_artifact_name(
@@ -1009,6 +1031,21 @@ impl ToolPaths {
             split_normal_download_file_name_parts(name)
         } else { split_file_name_parts(name) };
         if stem.is_empty() { return Err("Missing destination stem.".to_owned()); }
+        Ok(format!("{stem}{suffix}").into())
+    }
+
+    pub(crate) fn verify_retained_delivery_destination(&self, destination: &Path) -> Result<(), String> {
+        super::runtime_paths::verify_output_outside_cache(destination, &self.effective_cache_root())
+    }
+
+    /// A retained family already has its actual suffixes. The cache's old
+    /// metadata/literal naming mode cannot constrain a new delivery name.
+    pub(super) fn retained_media_artifact_name(&self, request: &DownloadRequest,
+        old_name: &str, suffix: &str) -> Result<std::ffi::OsString, String> {
+        if self.managed_config_output_template(request).is_some() { return Ok(old_name.into()); }
+        let Some(name) = managed_media_requested_name(request)? else { return Ok(old_name.into()); };
+        let (stem, _) = split_normal_download_file_name_parts(name);
+        if stem.is_empty() { return Err("Missing destination stem.".into()); }
         Ok(format!("{stem}{suffix}").into())
     }
 

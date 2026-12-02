@@ -151,6 +151,7 @@ fn describe(journal: &Journal) -> String {
             && (journal.artifacts.is_none() && journal.recovery_record.is_none() || count > 0) => "journal records completed publication; retained data is not a retry request",
         "delivery_cancelled" if committed == 0 && publishing == 0 => "journal records cancelled delivery; do not replay",
         "delivering" | "publishing" | "replacement_delivering" | "delivered" | "delivery_cancelled" => "publication outcome may be incomplete or uncertain; inspect before any retry",
+        "awaiting_delivery" => "verified complete GUI media retained before publication; reopen only with its queue owner and matching launch intent",
         "ready_to_deliver" => "delivery preparation recorded; consent and publication must not be inferred (older single-file journals may already have published)",
         "replacement_staging" => "replacement preparation recorded; preserve staging and original files",
         "downloading" | "media_ready" | "post_processing" | "post_processed" | "packing_gallery" | "packed_gallery" => "private processing record; no confirmed publication",

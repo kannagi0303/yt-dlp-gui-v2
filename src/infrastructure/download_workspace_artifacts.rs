@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 
-use super::{DownloadWorkspace, DeliveryConflictDecision, DELIVERY_CANCELLED, RECORD_NAME, publish_without_overwrite_observed, PublicationEvidence};
+use super::{DownloadWorkspace, DeliveryBatch, DeliveryConflictDecision, DeliveryConflictPair, DELIVERY_CANCELLED, RECORD_NAME, publish_without_overwrite_observed, PublicationEvidence};
 use super::replacement::{ExistingFileStamp, existing_file_stamp, verify_expected};
 use super::super::runtime_paths::{application_root, cache_metadata_is_link, plain_cache_directory};
 use crate::infrastructure::yaml_store::write_yaml_file;
@@ -156,20 +156,37 @@ impl DownloadWorkspace {
     /// Per-file no-replace publication protects each existing target. A set
     /// of files is not a filesystem transaction: on partial commit, retain
     /// the journal and report the partial result, never roll back user files.
-    pub(crate) fn deliver_media_artifacts(
+    /// Noninteractive exports never authorize replacement or retain a GUI queue owner.
+    pub(crate) fn deliver_media_artifacts_keep_both(
         &self, primaries: &[PathBuf], actual: &[PathBuf], sections: bool, cancel: &AtomicBool,
         destination_name: impl Fn(&Path) -> Result<OsString, String>,
     ) -> Result<String, String> {
-        self.deliver_media_artifacts_with_conflict_decision(primaries, actual, sections, cancel,
-            destination_name, |_, _| Ok(DeliveryConflictDecision::KeepBoth))
+        self.deliver_media_artifacts_with_policy(primaries, actual, sections, cancel,
+            destination_name, None, None,
+            None::<fn(&[DeliveryConflictPair], bool, bool) -> Result<DeliveryConflictDecision, String>>)
     }
 
     pub(crate) fn deliver_media_artifacts_with_conflict_decision(
         &self, primaries: &[PathBuf], actual: &[PathBuf], sections: bool, cancel: &AtomicBool,
         destination_name: impl Fn(&Path) -> Result<OsString, String>,
-        decide: impl FnOnce(&[PathBuf], bool) -> Result<DeliveryConflictDecision, String>,
+        batch: Option<&DeliveryBatch>,
+        pending: Option<&super::PendingDeliveryIntent>,
+        decide: impl FnOnce(&[DeliveryConflictPair], bool, bool) -> Result<DeliveryConflictDecision, String>,
     ) -> Result<String, String> {
-        if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
+        self.deliver_media_artifacts_with_policy(primaries, actual, sections, cancel,
+            destination_name, batch, pending, Some(decide))
+    }
+
+    fn deliver_media_artifacts_with_policy(
+        &self, primaries: &[PathBuf], actual: &[PathBuf], sections: bool, cancel: &AtomicBool,
+        destination_name: impl Fn(&Path) -> Result<OsString, String>,
+        batch: Option<&DeliveryBatch>,
+        pending: Option<&super::PendingDeliveryIntent>,
+        decide: Option<impl FnOnce(&[DeliveryConflictPair], bool, bool) -> Result<DeliveryConflictDecision, String>>,
+    ) -> Result<String, String> {
+        // A verified complete GUI family can be recorded even if Stop arrived
+        // just before delivery. No destination access is authorized by this.
+        if pending.is_none() && cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
         let representative = primaries.last().ok_or("No primary output to deliver.")?;
         let mut artifacts = Vec::new();
         let mut names = Vec::new();
@@ -193,22 +210,78 @@ impl DownloadWorkspace {
         }
         // Save the original plan even if lock acquisition or conflict
         // resolution fails. No destination has been touched at this point.
-        self.record_artifacts("ready_to_deliver", &artifacts)?;
+        // A verified normal GUI attempt is reusable until publication begins.
+        // Do not downgrade an existing retained journal before consent.
+        let retained = if let Some(intent) = pending {
+            let planned = artifacts.iter().map(|a| (a.source.clone(), a.destination.file_name()
+                .expect("Validated destination name").to_string_lossy().into_owned())).collect::<Vec<_>>();
+            let saved = self.record_pending(intent, primaries, actual, sections, &planned)?;
+            if !saved {
+                // Filesystems without usable publication IDs retain the
+                // original delivery capability, but cannot authorize replay.
+                if self.pending_record(&intent.owner).is_some() {
+                    return Err("Retained media file identity is no longer verifiable.".into());
+                }
+                eprintln!("[download workspace] Complete media cannot be retained for automatic replay: file identity unavailable");
+            }
+            saved
+        } else { false };
+        if !retained { self.record_artifacts("ready_to_deliver", &artifacts)?; }
+        if pending.is_some() {
+            // A new destination directory is valid for both fresh and retained
+            // GUI media. Batch reservation canonicalizes the parent before
+            // publication, so prepare it while the full family is still
+            // replayable. A failed mkdir must not downgrade a pending journal.
+            if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
+            super::super::runtime_paths::verify_output_outside_cache(&self.destination, self.path())?;
+            fs::create_dir_all(&self.destination)
+                .map_err(|e| format!("Could not create destination folder: {e}"))?;
+            super::super::runtime_paths::verify_output_outside_cache(&self.destination, self.path())?;
+        }
         // Different processes of this installation must not interleave group
         // selection and publication. External writers are not bound by this
         // lock: keep-both uses no-replace; explicit replacement rechecks IDs
         // and preserves the actual replaced file in its recovery directory.
-        let (_delivery_lock, chosen, replacement) = match resolve_group_destinations(&self.destination, &names, cancel, decide) {
+        let selection = if let Some(decide) = decide {
+            resolve_group_destinations(&self.destination, &names, cancel, batch, |conflicts, can_replace| {
+                let pairs = conflicts.iter().map(|target| {
+                    let artifact = artifacts.iter().find(|a| &a.destination == target)
+                        .ok_or("Conflict target absent from actual artifact plan.")?;
+                    Ok(DeliveryConflictPair::inspect(&artifact.source, target))
+                }).collect::<Result<Vec<_>, String>>()?;
+                decide(&pairs, can_replace, retained)
+            })
+        } else {
+            // No human decision or replacement identity is needed. Keep the
+            // cooperative lock from selection through journal and publication.
+            if batch.is_some() || pending.is_some() {
+                return Err("Automatic delivery cannot own an interactive queue decision.".into());
+            }
+            reserve_keep_both_group(&self.destination, &names, cancel)
+                .map(|(lock, targets)| (lock, targets, None))
+        };
+        let (_delivery_lock, chosen, replacement) = match selection {
             Ok(selection) => selection,
             Err(error) => {
-                if error == DELIVERY_CANCELLED {
+                if error == DELIVERY_CANCELLED && pending.is_none() {
                     if let Err(record_error) = self.record_artifacts("delivery_cancelled", &artifacts) {
                         eprintln!("[download workspace] Could not record cancelled delivery: {record_error}");
                     }
                 }
+                if error == DELIVERY_CANCELLED && pending.is_some() && !retained {
+                    // No trustworthy source identity: do not report an ordinary
+                    // pending cancellation that the queue cannot replay. The
+                    // ready journal is still protected from cleanup.
+                    return Err(format!("Delivery cancelled; completed files are protected but cannot be automatically reused. Workspace retained at {}", self.path().display()));
+                }
                 return Err(error);
             }
         };
+        // Stop before replacing the replayable journal with a publication
+        // journal when cancellation is already visible and nothing was moved.
+        if retained && cancel.load(Ordering::Acquire) {
+            return Err(DELIVERY_CANCELLED.to_owned());
+        }
         for (artifact, target) in artifacts.iter_mut().zip(chosen) {
             artifact.destination = target;
         }
@@ -218,7 +291,9 @@ impl DownloadWorkspace {
             let pairs: Vec<_> = artifacts.iter().map(|a| (a.source.clone(), a.destination.clone())).collect();
             return self.deliver_replacing(&pairs, expected, representative_target, cancel);
         }
-        self.record_artifacts("ready_to_deliver", &artifacts)?;
+        // Keep the replayable journal until the first publication is about
+        // to start. The delivering journal itself records the entire plan.
+        if !retained { self.record_artifacts("ready_to_deliver", &artifacts)?; }
         let total = artifacts.len();
         for index in 0..total {
             if cancel.load(Ordering::Relaxed) {
@@ -307,6 +382,7 @@ pub(super) fn actual_family_suffix<'a>(source: &'a Path, primaries: &[PathBuf], 
 /// and recheck the approved identities before authorizing replacement.
 pub(super) fn resolve_group_destinations(
     directory: &Path, names: &[(String, String)], cancel: &AtomicBool,
+    batch: Option<&DeliveryBatch>,
     decide: impl FnOnce(&[PathBuf], bool) -> Result<DeliveryConflictDecision, String>,
 ) -> Result<(CacheLock, Vec<PathBuf>, Option<Vec<Option<ExistingFileStamp>>>), String> {
     let mut lock = lock_media_delivery()?;
@@ -334,26 +410,60 @@ pub(super) fn resolve_group_destinations(
         originals.push(path);
         expected.push(stamp);
     }
-    if conflicts.is_empty() { return Ok((lock, originals, None)); }
+    if conflicts.is_empty() {
+        // Reservation survives deletion or a partial publication. Do not reuse
+        // a name selected earlier by this same operation even if now vacant.
+        let targets = if let Some(batch) = batch {
+            let mut protected = false;
+            for target in &originals { protected |= batch.protects(target)?; }
+            let targets = if protected {
+                choose_group_destinations_in_batch(directory, names, cancel, Some(batch))?
+            } else { originals };
+            batch.reserve(&targets)?;
+            targets
+        } else { originals };
+        return Ok((lock, targets, None));
+    }
     drop(lock);
     let decision = decide(&conflicts, can_replace)?;
     if decision == DeliveryConflictDecision::Cancel || cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
     lock = lock_media_delivery()?;
-    match decision {
-        DeliveryConflictDecision::KeepBoth => Ok((lock, choose_group_destinations(directory, names, cancel)?, None)),
+    // The cooperative delivery lock serializes selection, reservation and
+    // publication. Never replace a path already selected in this batch,
+    // including a partially published set. Rename the entire family instead.
+    let mut protected = false;
+    if decision == DeliveryConflictDecision::Replace {
+        if let Some(batch) = batch {
+            for target in &originals { protected |= batch.protects(target)?; }
+        }
+    }
+    let (targets, replacement) = match decision {
+        DeliveryConflictDecision::KeepBoth => (choose_group_destinations_in_batch(directory, names, cancel, batch)?, None),
+        DeliveryConflictDecision::Replace if protected => (choose_group_destinations_in_batch(directory, names, cancel, batch)?, None),
         DeliveryConflictDecision::Replace if can_replace => {
             for (target, stamp) in originals.iter().zip(&expected) { verify_expected(target, stamp.as_ref())?; }
-            Ok((lock, originals, Some(expected)))
+            (originals, Some(expected))
         }
-        _ => Err("Replacement is unavailable for these destinations.".to_owned()),
-    }
+        _ => return Err("Replacement is unavailable for these destinations.".to_owned()),
+    };
+    if let Some(batch) = batch { batch.reserve(&targets)?; }
+    Ok((lock, targets, replacement))
 }
 
 /// Every actual member receives the same conflict ordinal. Validate the
 /// original mapping independently; a duplicate mapping cannot be repaired
 /// by renaming it repeatedly. Only actual target paths are checked, never a
 /// guessed list of extensions. No replacement is authorized by this policy.
-pub(super) fn choose_group_destinations(directory: &Path, names: &[(String, String)], cancel: &AtomicBool) -> Result<Vec<PathBuf>, String> {
+pub(super) fn reserve_keep_both_group(directory: &Path, names: &[(String, String)],
+    cancel: &AtomicBool) -> Result<(CacheLock, Vec<PathBuf>), String> {
+    let lock = lock_media_delivery()?;
+    let targets = choose_group_destinations_in_batch(directory, names, cancel, None)?;
+    Ok((lock, targets))
+}
+
+fn choose_group_destinations_in_batch(directory: &Path, names: &[(String, String)], cancel: &AtomicBool,
+    batch: Option<&DeliveryBatch>,
+) -> Result<Vec<PathBuf>, String> {
     for ordinal in 1..=10_000 {
         if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
         let mut unique = HashSet::new();
@@ -367,6 +477,9 @@ pub(super) fn choose_group_destinations(directory: &Path, names: &[(String, Stri
                 return Err(format!("Artifact destination names collide: {name}"));
             }
             let target = directory.join(name);
+            if let Some(batch) = batch {
+                occupied |= batch.protects(&target)?;
+            }
             match fs::symlink_metadata(&target) {
                 Ok(_) => occupied = true,
                 Err(e) if e.kind() == ErrorKind::NotFound => {},

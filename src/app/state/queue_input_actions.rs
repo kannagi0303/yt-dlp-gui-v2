@@ -209,6 +209,7 @@ impl AppState {
                 return;
             }
             self.stop_music_playback();
+            if !self.retire_all_pending_deliveries() { return; }
             self.queue_items.clear();
             self.batch_input.clear();
             let item = self.build_queue_item_from_url(&source);

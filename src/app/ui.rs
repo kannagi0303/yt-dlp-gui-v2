@@ -73,6 +73,8 @@ mod options_language;
 mod options_layout;
 mod options_prompts;
 mod delivery_conflict_prompt;
+mod delivery_conflict_properties;
+mod file_display_time;
 mod options_tab;
 mod options_tab_template;
 mod options_window;
@@ -163,6 +165,7 @@ impl UiRenderResources {
 pub fn render_app(root_ui: &mut Ui, state: &mut AppState, render_resources: &UiRenderResources) {
     handle_hidden_music_aura_shortcut(root_ui, render_resources);
 
+    state.poll_delivery_conflict_preview(root_ui.ctx());
     let other_prompt_open = state.youtube_playlist_prompt.is_some()
         || state.gallery_backend_prompt_open()
         || state.music_download_prompt_open()
@@ -208,6 +211,10 @@ pub fn render_app(root_ui: &mut Ui, state: &mut AppState, render_resources: &UiR
                 content_frame.fill(panel_fill)
             };
             content_frame.show(ui, |ui| {
+                if delivery_prompt_open {
+                    delivery_conflict_prompt::render(ui, state);
+                    return;
+                }
                 ui.add_enabled_ui(!prompt_open, |ui| {
                     if state.gallery_range_picker.item_id.is_some() {
                         gallery_range_picker::render(ui, state);
@@ -266,9 +273,6 @@ pub fn render_app(root_ui: &mut Ui, state: &mut AppState, render_resources: &UiR
     options_prompts::render_gallery_backend_prompt(root_ui.ctx(), state);
     options_prompts::render_music_download_prompt(root_ui.ctx(), state);
     advance_cookie_rescue::render_youtube_login_rescue_dialog(root_ui.ctx(), state);
-    if delivery_prompt_open {
-        delivery_conflict_prompt::render(root_ui.ctx(), state);
-    }
 }
 
 fn handle_hidden_music_aura_shortcut(ui: &Ui, render_resources: &UiRenderResources) {

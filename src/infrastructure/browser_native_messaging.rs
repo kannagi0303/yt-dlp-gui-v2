@@ -1281,7 +1281,7 @@ fn progress_event(line: &str) -> Option<Value> {
         "eta": fields.get(percent_index + 1).copied().unwrap_or_default(),
         "downloaded": fields.get(percent_index + 2).copied().unwrap_or_default(),
         "total": fields.get(percent_index + 3).copied().unwrap_or_default(),
-        "speed": fields.get(percent_index + 4).copied().unwrap_or_default()
+        "speed": super::download_progress_format::normalize_progress_speed(fields.get(percent_index + 4).copied().unwrap_or_default()).unwrap_or_default()
     }))
 }
 
@@ -2019,7 +2019,7 @@ fn stream_download(
         let sections = download.download_section_args.len() > 1;
         let actual = workspace.discover_media_artifacts(&primaries, sections)?;
         workspace.record_media_inventory("media_ready", &primaries, &actual, None)?;
-        workspace.deliver_media_artifacts(&primaries, &actual, sections, cancelled, |source| {
+        workspace.deliver_media_artifacts_keep_both(&primaries, &actual, sections, cancelled, |source| {
             browser_workspace_artifact_name(source, workspace.id(), &download.file_name, whole_playlist)
         })
     })();

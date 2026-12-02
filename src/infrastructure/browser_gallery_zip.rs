@@ -116,7 +116,7 @@ pub(super) fn pack_gallery_directory(
     staging.workspace.record_media_inventory("packed_gallery", reported, &files, Some(&temporary_zip))?;
     if cancelled.load(Ordering::Acquire) { return Err(DELIVERY_CANCELLED.to_owned()); }
     let sources = [temporary_zip];
-    let delivered = staging.workspace.deliver_media_artifacts(
+    let delivered = staging.workspace.deliver_media_artifacts_keep_both(
         &sources, &sources, false, cancelled,
         |path| path.file_name().map(|name| name.to_os_string()).ok_or("Missing ZIP name.".to_owned()),
     )?;

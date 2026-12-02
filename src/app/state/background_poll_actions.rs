@@ -344,9 +344,10 @@ impl AppState {
 
         for _ in 0..BACKGROUND_DOWNLOAD_EVENT_BUDGET_PER_POLL {
             match self.download_result_rx.try_recv() {
-                Ok(DownloadEvent::DeliveryConflict { item_id, workflow_id, paths, can_replace, response }) => {
+                Ok(DownloadEvent::DeliveryConflict { item_id, workflow_id, pairs, can_replace, can_retain, response }) => {
                     self.enqueue_delivery_conflict(super::delivery_conflict_actions::DeliveryConflictPrompt {
-                        item_id, workflow_id, paths, can_replace, response,
+                        item_id, workflow_id, pairs, can_replace, can_retain, response,
+                        preview: Default::default(),
                     });
                 }
                 Ok(DownloadEvent::Metadata { item_id, json }) => {
@@ -640,8 +641,11 @@ impl AppState {
                         .filter(|title| !title.is_empty())
                         .unwrap_or_else(|| "Download item".to_owned());
                     let notification_result = message.result.clone();
-                    let should_send_windows_toast =
-                        message.workflow_kind == WorkflowKind::DownloadMedia;
+                    let is_media = message.workflow_kind == WorkflowKind::DownloadMedia
+                        && message.target_kind == DownloadTargetKind::Normal;
+                    let pending_delivery = message.pending_delivery.is_some();
+                    let should_send_windows_toast = message.workflow_kind == WorkflowKind::DownloadMedia
+                        && !pending_delivery;
                     let managed_post_process = self.active_workflows.get(&message.workflow_id)
                         .is_some_and(|active| active.kind == WorkflowKind::PostProcess);
                     self.unregister_active_workflow(message.workflow_id);
@@ -653,6 +657,9 @@ impl AppState {
                             .iter_mut()
                             .find(|run| run.id == message.workflow_id)
                         {
+                            if is_media && matches!(&item.backend, QueueBackend::YtDlp) {
+                                item.pending_delivery = message.pending_delivery.clone();
+                            }
                             match &message.result {
                                 Ok(output_path) => {
                                     run.state = WorkflowState::Finished;
@@ -710,6 +717,11 @@ impl AppState {
                                     run.state = WorkflowState::Cancelled;
                                     run.error = None;
                                     item.last_error = None;
+                                    if pending_delivery {
+                                        run.progress = 100.0;
+                                        item.progress.video = 100.0;
+                                        item.progress.audio = 100.0;
+                                    }
                                 }
                                 Err(error) => {
                                     run.state = WorkflowState::Failed;
@@ -739,7 +751,8 @@ impl AppState {
                         }
                         Err(error) if error == DOWNLOAD_CANCELLED_MESSAGE => {
                             self.push_runtime_log("Download cancelled".to_owned());
-                            self.last_action = "Download stopped.".to_owned();
+                            self.last_action = if pending_delivery { "Download complete; awaiting delivery.".to_owned() }
+                                else { "Download stopped.".to_owned() };
                         }
                         Err(error) => {
                             self.push_runtime_log(format!("Download failed: {error}"));
@@ -750,11 +763,14 @@ impl AppState {
                     }
 
                     self.finish_pending_queue_removal(finished_item_id);
+                    if is_media { self.save_queue_if_changed(); }
                     if should_send_windows_toast && !post_process_started {
                         self.send_download_result_windows_toast(
                             notification_title,
                             notification_result,
                         );
+                    }
+                    if message.workflow_kind == WorkflowKind::DownloadMedia && !post_process_started {
                         self.start_next_queued_download_after(finished_item_id);
                     }
                 }
@@ -903,6 +919,7 @@ impl AppState {
             return;
         }
 
+        if !self.retire_all_pending_deliveries() { return; }
         self.queue_items = urls
             .iter()
             .map(|url| self.build_queue_item_from_url(url))
@@ -1017,6 +1034,17 @@ impl AppState {
         }
 
         self.enqueue_download_ready_items();
+
+        if self.app_mode == AppMode::Standard && !self.queue_mode_downloads_as_audio() {
+            if !self.queue_items.iter().any(|item| {
+                item_latest_download_state(item) == Some(WorkflowState::Queued)
+            }) {
+                self.last_action = "There are no runnable batch items.".to_owned();
+                return;
+            }
+            self.dispatch_standard_queued_downloads(None);
+            return;
+        }
 
         let Some(item_id) = self
             .queue_items

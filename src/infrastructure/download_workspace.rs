@@ -14,6 +14,12 @@ use super::download_workspace_recovery::locations;
 
 #[path = "download_workspace_artifacts.rs"]
 mod artifacts;
+#[path = "download_workspace_batch.rs"]
+mod batch;
+#[path = "download_workspace_pending.rs"]
+mod pending;
+pub(crate) use pending::{PendingDeliveryIntent, can_replay_pending, pending_queue_selection, find_pending_for_owners, pending_record_is_current, resolve_pending_record, retire_pending};
+pub(crate) use batch::DeliveryBatch;
 pub(super) use artifacts::validate_destination_name;
 #[path = "download_workspace_music_chapters.rs"]
 pub(super) mod music_chapters;
@@ -75,6 +81,39 @@ impl PublicationEvidence {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DeliveryConflictDecision { KeepBoth, Replace, Cancel }
+
+/// Display-only metadata; never used as replacement authorization.
+#[derive(Clone, Debug)]
+pub(crate) struct DeliveryConflictFile {
+    pub(crate) path: PathBuf,
+    pub(crate) size: Option<u64>,
+    pub(crate) modified_unix: Option<u64>,
+}
+
+impl DeliveryConflictFile {
+    fn inspect(path: &Path) -> Self {
+        let metadata = fs::symlink_metadata(path).ok().filter(|m| m.is_file() && !super::runtime_paths::cache_metadata_is_link(m));
+        Self {
+            path: path.to_path_buf(),
+            size: metadata.as_ref().map(|m| m.len()),
+            modified_unix: metadata.as_ref().and_then(|m| m.modified().ok())
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_secs()),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct DeliveryConflictPair {
+    pub(crate) source: DeliveryConflictFile,
+    pub(crate) destination: DeliveryConflictFile,
+}
+
+impl DeliveryConflictPair {
+    fn inspect(source: &Path, destination: &Path) -> Self {
+        Self { source: DeliveryConflictFile::inspect(source), destination: DeliveryConflictFile::inspect(destination) }
+    }
+}
 
 const RECORD_NAME: &str = "workspace.yaml";
 pub(super) const FLAT_RECORD_SUFFIX: &str = ".workspace.yaml";
@@ -373,7 +412,7 @@ impl DownloadWorkspace {
 
     pub(crate) fn deliver_subtitle(
         &self, source: &Path, cancel: &AtomicBool,
-        decide: impl FnOnce(&[PathBuf], bool) -> Result<DeliveryConflictDecision, String>,
+        decide: impl FnOnce(&[DeliveryConflictPair], bool) -> Result<DeliveryConflictDecision, String>,
     ) -> Result<String, String> {
         self.validate_source(source)?;
         self.record("ready_to_deliver", Some(source), &self.destination)?;
@@ -382,7 +421,10 @@ impl DownloadWorkspace {
         let stem = self.destination.file_stem().and_then(|v| v.to_str()).ok_or("Invalid subtitle destination stem.")?;
         let suffix = name.strip_prefix(stem).ok_or("Invalid subtitle destination suffix.")?;
         let names = [(stem.to_owned(), suffix.to_owned())];
-        let (_lock, targets, replacement) = match artifacts::resolve_group_destinations(parent, &names, cancel, decide) {
+        let (_lock, targets, replacement) = match artifacts::resolve_group_destinations(parent, &names, cancel, None, |conflicts, can_replace| {
+            let pairs: Vec<_> = conflicts.iter().map(|target| DeliveryConflictPair::inspect(source, target)).collect();
+            decide(&pairs, can_replace)
+        }) {
             Ok(selection) => selection,
             Err(error) => {
                 if error == DELIVERY_CANCELLED {

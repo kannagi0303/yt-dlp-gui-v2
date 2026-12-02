@@ -19,6 +19,7 @@ impl AppState {
         for item_id in ready_item_ids {
             self.enqueue_download_ready_item(item_id);
         }
+        self.begin_delivery_batch();
     }
 
     pub(super) fn enqueue_download_ready_item(&mut self, item_id: QueueItemId) {
@@ -133,6 +134,9 @@ impl AppState {
     }
 
     pub(super) fn unregister_active_workflow(&mut self, workflow_id: WorkflowRunId) {
+        if self.download_refresh_workflow == Some(workflow_id) {
+            self.download_refresh_workflow = None;
+        }
         if let Some(workflow) = self.active_workflows.remove(&workflow_id) {
             if workflow.kind == WorkflowKind::AnalyzeMetadata {
                 if let Some(cancelled) = workflow.cancel_requested {
@@ -140,6 +144,7 @@ impl AppState {
                 }
             }
         }
+        self.delivery_batch_runs.remove(&workflow_id);
         self.prune_delivery_conflicts();
     }
 
@@ -196,12 +201,13 @@ impl AppState {
     }
 
     pub(super) fn has_running_download_workflow(&self) -> bool {
-        self.active_workflows.values().any(|workflow| {
-            matches!(
-                workflow.kind,
-                WorkflowKind::DownloadMedia | WorkflowKind::ExportMedia | WorkflowKind::PostProcess
-            )
-        })
+        self.download_refresh_workflow.is_some_and(|id| self.active_workflows.contains_key(&id))
+            || self.active_workflows.values().any(|workflow| {
+                matches!(
+                    workflow.kind,
+                    WorkflowKind::DownloadMedia | WorkflowKind::ExportMedia | WorkflowKind::PostProcess
+                )
+            })
     }
 
     pub(super) fn queue_structure_mutation_blocked(&mut self, action: &str) -> bool {
@@ -311,6 +317,11 @@ impl AppState {
             return;
         }
 
+        if self.app_mode == AppMode::Standard && !self.queue_mode_downloads_as_audio() {
+            self.dispatch_standard_queued_downloads(Some(finished_item_id));
+            return;
+        }
+
         let Some(next_item_id) = self
             .queue_items
             .iter()
@@ -334,6 +345,28 @@ impl AppState {
             .queue_item_by_id(next_item_id)
             .is_some_and(|item| !item.metadata_loaded());
         let _ = self.start_download_task_at(next_item_id, emit_json);
+    }
+
+    /// Start one standard queue item, or continue past synchronous admission failures.
+    /// Asynchronous download/refresh completion resumes through its own event.
+    pub(super) fn dispatch_standard_queued_downloads(&mut self, skip: Option<QueueItemId>) {
+        if self.app_mode != AppMode::Standard || self.queue_mode_downloads_as_audio()
+            || self.has_running_download_workflow() { return; }
+        loop {
+            let Some(item_id) = self.queue_items.iter().find(|item| {
+                Some(item.id) != skip
+                    && item_latest_download_state(item) == Some(WorkflowState::Queued)
+            }).map(|item| item.id) else { return; };
+            let emit_json = self.queue_item_by_id(item_id).is_some_and(|item| !item.metadata_loaded());
+            match self.start_download_task_at(item_id, emit_json) {
+                Ok(()) => return,
+                Err(error) => {
+                    self.mark_download_preflight_failed(item_id, &error);
+                    self.last_action = error;
+                    self.prune_delivery_conflicts();
+                }
+            }
+        }
     }
 
     pub fn active_workflow_count(&self) -> usize {

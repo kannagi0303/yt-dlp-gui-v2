@@ -15,6 +15,8 @@ pub struct AppState {
     pub(super) queue_persistence: super::queue_persistence_actions::QueuePersistenceState,
     pub(super) queue_refresh_rx: Receiver<super::queue_reanalysis_actions::QueueRefreshResult>,
     pub(super) queue_refresh_tx: Sender<super::queue_reanalysis_actions::QueueRefreshResult>,
+    // A saved-item refresh requested by Download owns the serial download slot.
+    pub(super) download_refresh_workflow: Option<WorkflowRunId>,
     pub(super) queue_display_mode: QueueDisplayMode,
     pub(super) app_mode: AppMode,
     pub item_defaults: DownloadOptions,
@@ -61,6 +63,8 @@ pub struct AppState {
     pub(super) download_result_rx: Receiver<DownloadEvent>,
     pub(super) download_result_tx: Sender<DownloadEvent>,
     pub(super) delivery_conflicts: VecDeque<super::delivery_conflict_actions::DeliveryConflictPrompt>,
+    pub(super) delivery_name_prediction: super::delivery_name_prediction::DeliveryNamePrediction,
+    pub(super) delivery_batch_runs: HashMap<WorkflowRunId, Arc<crate::infrastructure::download_workspace::DeliveryBatch>>,
     pub(super) post_process_result_rx: Receiver<PostProcessEvent>,
     pub(super) post_process_result_tx: Sender<PostProcessEvent>,
     pub(super) component_update_result_rx: Receiver<ComponentUpdateEvent>,
@@ -121,6 +125,7 @@ impl AppState {
             queue_persistence: Default::default(),
             queue_refresh_rx,
             queue_refresh_tx,
+            download_refresh_workflow: None,
             queue_display_mode,
             app_mode,
             item_defaults: {
@@ -173,6 +178,8 @@ impl AppState {
             download_result_rx,
             download_result_tx,
             delivery_conflicts: VecDeque::new(),
+            delivery_name_prediction: Default::default(),
+            delivery_batch_runs: HashMap::new(),
             post_process_result_rx,
             post_process_result_tx,
             component_update_result_rx,
@@ -253,6 +260,7 @@ impl AppState {
         }
         self.active_workflows.clear();
         self.delivery_conflicts.clear();
+        self.delivery_batch_runs.clear();
 
         crate::infrastructure::force_cleanup_tracked_processes();
     }

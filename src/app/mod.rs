@@ -482,6 +482,7 @@ impl eframe::App for NgDlpApp {
 
     fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
         ui::render_app(ui, &mut self.state, &self.ui_render_resources);
+        self.state.finish_delivery_name_prediction_frame(ui.ctx());
         self.state.save_queue_if_changed();
     }
 

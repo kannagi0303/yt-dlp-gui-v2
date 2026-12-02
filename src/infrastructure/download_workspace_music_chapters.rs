@@ -1,7 +1,7 @@
 //! Chapter exports preserve the full track and publish the actual split
 //! directory as a unit. The journal survives partial group publication.
 use super::{DownloadWorkspace, DELIVERY_CANCELLED, publish_without_overwrite, publish_without_overwrite_observed, PublicationEvidence};
-use super::artifacts::{actual_family_suffix, choose_group_destinations, is_unfinished_suffix, lock_media_delivery, validate_destination_name};
+use super::artifacts::{actual_family_suffix, reserve_keep_both_group, is_unfinished_suffix, validate_destination_name};
 use super::super::runtime_paths::{cache_metadata_is_link, plain_cache_directory};
 use super::super::yaml_store::write_yaml_file;
 use serde::{Deserialize, Serialize};
@@ -108,8 +108,7 @@ impl DownloadWorkspace {
         names.push((folder_name.to_owned(), String::new()));
         records.push(ChapterPublication { source: chapters[0].clone(), destination: self.destination.join(folder_name), state: "pending", staging: None, publication: None, directory_publication: None });
         self.record_chapter_group("ready_to_deliver", &records, &chapters)?;
-        let _lock = lock_media_delivery()?;
-        let targets = choose_group_destinations(&self.destination, &names, cancel)?;
+        let (_lock, targets) = reserve_keep_both_group(&self.destination, &names, cancel)?;
         for (record, target) in records.iter_mut().zip(targets) { record.destination = target; }
         self.record_chapter_group("ready_to_deliver", &records, &chapters)?;
         let count = records.len();

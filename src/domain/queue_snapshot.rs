@@ -105,6 +105,8 @@ pub(crate) fn normal_queue_items<'a>(
 pub(crate) struct DownloadQueueItemSnapshot {
     #[serde(rename = "id")]
     persistent_id: super::PersistentItemId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending_delivery: Option<std::path::PathBuf>,
     source_url: String,
     backend: SavedBackend,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,6 +193,7 @@ impl DownloadQueueItemSnapshot {
         Self {
             source_url: item.source_url.clone(),
             persistent_id: item.persistent_id.clone(),
+            pending_delivery: item.pending_delivery.clone(),
             playlist_index: item.playlist_index,
             media_id: item.source_media_id.clone(),
             title: item.title.clone(),
@@ -225,6 +228,11 @@ impl DownloadQueueItemSnapshot {
         }
         let mut item =
             QueueItem::with_persistent_id(id, self.persistent_id, self.source_url, self.title);
+        item.pending_delivery = self.pending_delivery;
+        if item.pending_delivery.is_some() {
+            item.progress.video = 100.0;
+            item.progress.audio = 100.0;
+        }
         item.playlist_index = self.playlist_index;
         item.source_media_id = self.media_id;
         item.thumbnail_url = self.thumbnail_url;

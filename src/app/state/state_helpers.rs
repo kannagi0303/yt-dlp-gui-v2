@@ -164,6 +164,10 @@ pub(super) fn queue_item_status_key(item: &QueueItem) -> &'static str {
         };
     }
 
+    if item.pending_delivery.is_some() && item.last_error.is_none() {
+        return "item.status.awaiting_delivery";
+    }
+
     if let Some(run) = item
         .workflows
         .iter()

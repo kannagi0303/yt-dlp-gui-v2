@@ -63,6 +63,7 @@ impl AppState {
         }
 
         let status = match run.state {
+            WorkflowState::Cancelled if item.pending_delivery.is_some() => self.ui_i18n_text_for_key("item.status.awaiting_delivery"),
             WorkflowState::Queued => self.ui_i18n_text_for_key("item.status.queued"),
             WorkflowState::Running => self.ui_i18n_text_for_key("item.status.running"),
             WorkflowState::Finished if item.last_error.is_some() => {
@@ -143,6 +144,7 @@ impl AppState {
                 return;
             }
             self.stop_music_playback();
+            if !self.retire_all_pending_deliveries() { return; }
             self.queue_items.clear();
             self.batch_input.clear();
             let item = self.build_queue_item_from_url(&source);
@@ -303,7 +305,7 @@ impl AppState {
             return active_sides.iter().any(|value| *value < 100.0);
         }
 
-        false
+        item.pending_delivery.is_some() && item.last_error.is_none()
     }
     pub fn item_subtitle_progress_visible(&self, item_index: usize) -> bool {
         let Some(item) = self.queue_items.get(item_index) else {
@@ -1088,6 +1090,7 @@ impl AppState {
             item.selection.subtitle_selector = default_subtitle.clone();
             item.selection.subtitle_source = default_subtitle_source;
             item.selection.file_name = default_file_name.clone();
+            if !self.retire_all_pending_deliveries() { return; }
             self.queue_items = vec![item];
         }
 

@@ -54,6 +54,11 @@ impl AppState {
         {
             self.enqueue_download_ready_item(item_id);
         }
+        if let Some(run_id) = self.queue_item_by_id(item_id).and_then(|item| {
+            item.workflows.iter().rev().find(|run| run.kind == WorkflowKind::DownloadMedia).map(|run| run.id)
+        }) {
+            self.delivery_batch_runs.remove(&run_id);
+        }
         let emit_json = self
             .queue_item_by_id(item_id)
             .is_some_and(|item| !item.metadata_loaded());

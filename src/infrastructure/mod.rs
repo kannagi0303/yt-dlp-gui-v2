@@ -18,6 +18,8 @@ pub(crate) mod cookie_site_index;
 mod cookie_site_scope;
 pub(crate) mod edition;
 pub(crate) mod download_workspace;
+pub(crate) mod delivery_file_preview;
+pub(crate) mod download_progress_format;
 pub(crate) mod download_workspace_recovery;
 pub(crate) mod extractor_index;
 mod gallery_browser_stream;

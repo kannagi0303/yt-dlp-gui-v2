@@ -12,12 +12,13 @@ use serde_json::Value;
 
 use super::post_process_worker::{PostProcessEvent, POST_PROCESS_CANCELLED_MESSAGE, run_output_conversion_attempt};
 use crate::infrastructure::TranscodeIntentSettings;
+use crate::infrastructure::download_progress_format::{normalize_progress_bytes, normalize_progress_speed};
 use super::download_resilience::{
     DownloadAttemptContext, DownloadAttemptFailure, DownloadErrorKind, DownloadResiliencePolicy,
     RecoveryDecision,
 };
 use crate::domain::GalleryDownloadArtifact;
-use crate::infrastructure::download_workspace::{DownloadWorkspace, DeliveryConflictDecision, DELIVERY_CANCELLED};
+use crate::infrastructure::download_workspace::{DownloadWorkspace, DeliveryBatch, DeliveryConflictDecision, DeliveryConflictPair, PendingDeliveryIntent, resolve_pending_record, DELIVERY_CANCELLED};
 use crate::domain::{QueueItemId, WorkflowKind, WorkflowRunId};
 use crate::infrastructure::{
     DownloadRequest, DownloadTargetKind, FileTimeMode, PreparedDownload,
@@ -47,6 +48,8 @@ pub(super) struct DownloadResult {
     pub result: Result<String, String>,
     /// True only when the managed delivery has already committed its output.
     pub delivery_committed: bool,
+    /// Updated only for ordinary GUI media downloads.
+    pub pending_delivery: Option<PathBuf>,
 }
 
 pub(super) enum DownloadEvent {
@@ -99,8 +102,9 @@ pub(super) enum DownloadEvent {
     DeliveryConflict {
         item_id: QueueItemId,
         workflow_id: WorkflowRunId,
-        paths: Vec<PathBuf>,
+        pairs: Vec<DeliveryConflictPair>,
         can_replace: bool,
+        can_retain: bool,
         response: mpsc::Sender<DeliveryConflictDecision>,
     },
     ManagedPostProcessStarted { item_id: QueueItemId, workflow_id: WorkflowRunId },
@@ -148,6 +152,15 @@ fn emit_download_tool_finished(
     });
 }
 
+/// Frozen GUI ownership and admission mode. Replay-only work must never
+/// fall back to network download or retire a changed retained family.
+pub(super) struct QueueDeliveryOwner {
+    pub(super) owner: crate::domain::PersistentItemId,
+    pub(super) record: Option<PathBuf>,
+    pub(super) selection: Option<Value>,
+    pub(super) replay_only: bool,
+}
+
 pub(super) fn run_download_worker(
     mut tool_paths: ToolPaths,
     request: DownloadRequest,
@@ -155,13 +168,54 @@ pub(super) fn run_download_worker(
     workflow_id: WorkflowRunId,
     workflow_kind: WorkflowKind,
     managed_post_process_settings: Option<TranscodeIntentSettings>,
+    delivery_batch: Option<Arc<DeliveryBatch>>,
+    queue_owner: Option<QueueDeliveryOwner>,
     tx: mpsc::Sender<DownloadEvent>,
     child_handle: Arc<Mutex<Option<Child>>>,
     cancel_requested: Arc<AtomicBool>,
 ) {
     let passive = crate::infrastructure::passive_use_events::UseScope::begin();
-    let workspace_result = tool_paths.snapshot_managed_download_config().and_then(|()| {
-        if request.target_kind == DownloadTargetKind::Subtitle {
+    let replay_only = queue_owner.as_ref().is_some_and(|owner| owner.replay_only);
+    let mut retained_record = queue_owner.as_ref().and_then(|owner| owner.record.clone());
+    let setup = tool_paths.snapshot_managed_download_config();
+    let pending_intent = queue_owner.as_ref().map(|owner| PendingDeliveryIntent::new(
+        owner.owner.clone(), &request, &tool_paths, managed_post_process_settings.as_ref(),
+        owner.selection.as_ref()));
+    let workspace_result = setup.and_then(|()| {
+        if let Some(intent) = &pending_intent {
+            if cancel_requested.load(Ordering::Acquire) { return Err(DELIVERY_CANCELLED.to_owned()); }
+            if !replay_only {
+                retained_record = resolve_pending_record(&tool_paths.effective_cache_root(),
+                    &intent.owner, retained_record.as_deref())?;
+            }
+            if let Some(record) = &retained_record {
+                let destination = tool_paths.managed_desktop_media_destination(&request)?;
+                let destination = crate::infrastructure::runtime_paths::resolve_application_path(&destination)?;
+                let current_root = tool_paths.effective_cache_root();
+                if crate::infrastructure::runtime_paths::managed_cache_cleanup_root(&current_root)
+                    .map_err(|e| e.to_string())?.is_some() {
+                    // The destination must not be inside either the original
+                    // retained cache or the currently selected disposable root.
+                    tool_paths.verify_retained_delivery_destination(&destination)?;
+                }
+                if let Some((workspace, pending)) = DownloadWorkspace::reopen_pending(record, &intent.owner, Some(&destination))? {
+                    if replay_only {
+                        if pending.matches_queue_replay(intent) { return Ok((workspace, Some(pending))); }
+                        return Err("Retained delivery settings changed; retry with normal download preparation.".into());
+                    }
+                    if pending.matches(intent) { return Ok((workspace, Some(pending))); }
+                    // New content intent requires an independent attempt ID.
+                    // Never let new yt-dlp writes touch the retained family.
+                    workspace.discard_pending()?;
+                    drop(workspace);
+                }
+                retained_record = None;
+            }
+        }
+        if replay_only {
+            return Err("Retained delivery is no longer available; retry download preparation.".into());
+        }
+        let workspace = if request.target_kind == DownloadTargetKind::Subtitle {
             request.output_path.as_deref()
                 .ok_or_else(|| "Subtitle export has no destination.".to_owned())
                 .and_then(|destination| DownloadWorkspace::create_subtitle(
@@ -172,18 +226,40 @@ pub(super) fn run_download_worker(
             destination_dir.and_then(|destination| DownloadWorkspace::create_media(
                 &tool_paths.effective_cache_root(), &destination,
             ))
-        }
+        }?;
+        Ok((workspace, None))
     });
-    let mut workspace = match workspace_result {
+    let (mut workspace, replay) = match workspace_result {
         Ok(workspace) => workspace,
         Err(error) => {
             let _ = tx.send(DownloadEvent::Finished(DownloadResult {
                 item_id, workflow_id, workflow_kind,
                 target_kind: request.target_kind, result: Err(error), delivery_committed: false,
+                pending_delivery: retained_record,
             }));
             return;
         }
     };
+    if let (Some(pending), Some(intent)) = (replay, pending_intent.as_ref()) {
+        let actual = pending.actual();
+        // Preserve the full original resolved launch spec on offline retry;
+        // the offline preview is not extractor metadata and must not replace it.
+        let original_intent = replay_only.then(|| pending.original_intent());
+        let result = workspace.deliver_media_artifacts_with_conflict_decision(
+            &pending.primary_paths, &actual, pending.sections(), &cancel_requested,
+            |source| pending.name(source, &tool_paths, &request), delivery_batch.as_deref(), Some(original_intent.as_ref().unwrap_or(intent)),
+            |pairs, can_replace, can_retain| request_delivery_conflict_decision(item_id, workflow_id, &tx, &cancel_requested, pairs, can_replace, can_retain));
+        let pending_delivery = workspace.pending_record(&intent.owner);
+        let delivery_committed = result.is_ok();
+        drop(workspace);
+        let _ = tx.send(DownloadEvent::Finished(DownloadResult {
+            item_id, workflow_id, workflow_kind, target_kind: request.target_kind,
+            result, delivery_committed, pending_delivery,
+        }));
+        // This branch ran no yt-dlp or post-processing tool. Do not report
+        // it as a completed tool-use event for passive maintenance.
+        return;
+    }
     eprintln!("[download] Managed workspace: {}", workspace.path().display());
     let policy = DownloadResiliencePolicy::default();
     let mut context = DownloadAttemptContext::new();
@@ -294,17 +370,22 @@ pub(super) fn run_download_worker(
 
     let result = match result {
         Ok(output) => {
-            if cancel_requested.load(Ordering::Relaxed) {
+            // Only a confirmed complete ordinary GUI family with no further
+            // conversion required may enter the retention path after Stop.
+            let can_record_complete = pending_intent.is_some()
+                && request.target_kind == DownloadTargetKind::Normal
+                && managed_post_process_settings.is_none();
+            if cancel_requested.load(Ordering::Relaxed) && !can_record_complete {
                 eprintln!("[download] Cancelled; workspace retained: {}", workspace.path().display());
                 Err(DOWNLOAD_CANCELLED_MESSAGE.to_owned())
             } else {
                 let delivery = if request.target_kind == DownloadTargetKind::Subtitle {
                     workspace.deliver_subtitle(Path::new(&output.representative), &cancel_requested, |paths, can_replace| {
-                        request_delivery_conflict_decision(item_id, workflow_id, &tx, &cancel_requested, paths, can_replace)
+                        request_delivery_conflict_decision(item_id, workflow_id, &tx, &cancel_requested, paths, can_replace, false)
                     })
                 } else {
                     complete_managed_media(&tool_paths, &current_request, managed_post_process_settings.as_ref(),
-                        &workspace, output.primary_paths, item_id, workflow_id, &tx, &child_handle, &cancel_requested)
+                        &workspace, output.primary_paths, item_id, workflow_id, &tx, &child_handle, &cancel_requested, delivery_batch.as_deref(), pending_intent.as_ref())
                 };
                 if delivery.is_err() {
                     eprintln!("[download] Delivery did not fully commit; workspace retained: {}", workspace.path().display());
@@ -321,8 +402,10 @@ pub(super) fn run_download_worker(
             else { Err(format!("{error} Workspace retained at {}", workspace.path().display())) }
         }
     };
+    let pending_delivery = pending_intent.as_ref().and_then(|intent| workspace.pending_record(&intent.owner));
     let delivery_committed = result.is_ok();
     let success = result.is_ok();
+    drop(workspace);
     let delivered = tx.send(DownloadEvent::Finished(DownloadResult {
         item_id,
         workflow_id,
@@ -330,6 +413,7 @@ pub(super) fn run_download_worker(
         target_kind: request.target_kind,
         result,
         delivery_committed,
+        pending_delivery,
     })).is_ok();
     passive.complete(success && delivered && !cancel_requested.load(Ordering::Acquire));
 }
@@ -341,6 +425,8 @@ fn complete_managed_media(
     workspace: &DownloadWorkspace, mut primary_paths: Vec<PathBuf>,
     item_id: QueueItemId, workflow_id: WorkflowRunId, tx: &mpsc::Sender<DownloadEvent>,
     child_handle: &Arc<Mutex<Option<Child>>>, cancel: &Arc<AtomicBool>,
+    delivery_batch: Option<&DeliveryBatch>,
+    pending: Option<&PendingDeliveryIntent>,
 ) -> Result<String, String> {
     let sections = request.download_section_args.len() > 1;
     let mut actual = workspace.discover_media_artifacts(&primary_paths, sections)?;
@@ -371,18 +457,18 @@ fn complete_managed_media(
     // suffixes (language, chapter, section, etc.), not requested extensions.
     workspace.deliver_media_artifacts_with_conflict_decision(&primary_paths, &actual, sections, cancel, |source| {
         tool_paths.media_workspace_artifact_name(request, source, workspace.id())
-    }, |paths, can_replace| request_delivery_conflict_decision(item_id, workflow_id, tx, cancel, paths, can_replace))
+    }, delivery_batch, pending, |paths, can_replace, can_retain| request_delivery_conflict_decision(item_id, workflow_id, tx, cancel, paths, can_replace, can_retain))
 }
 
 /// The GUI owns the response sender. Closing the app, cancelling the workflow
 /// or dropping a stale event disconnects the channel; no timed worker polling.
 fn request_delivery_conflict_decision(
     item_id: QueueItemId, workflow_id: WorkflowRunId, tx: &mpsc::Sender<DownloadEvent>,
-    cancel: &AtomicBool, paths: &[PathBuf], can_replace: bool,
+    cancel: &AtomicBool, pairs: &[DeliveryConflictPair], can_replace: bool, can_retain: bool,
 ) -> Result<DeliveryConflictDecision, String> {
     if cancel.load(Ordering::Relaxed) { return Err(DELIVERY_CANCELLED.to_owned()); }
     let (response, decision) = mpsc::channel();
-    tx.send(DownloadEvent::DeliveryConflict { item_id, workflow_id, paths: paths.to_vec(), can_replace, response })
+    tx.send(DownloadEvent::DeliveryConflict { item_id, workflow_id, pairs: pairs.to_vec(), can_replace, can_retain, response })
         .map_err(|_| DELIVERY_CANCELLED.to_owned())?;
     match decision.recv() {
         Ok(decision) if !cancel.load(Ordering::Relaxed) && decision != DeliveryConflictDecision::Cancel => Ok(decision),
@@ -1526,51 +1612,6 @@ fn normalize_progress_text(value: &str) -> Option<String> {
         None
     } else {
         Some(value.to_owned())
-    }
-}
-
-fn normalize_progress_bytes(value: &str) -> Option<String> {
-    let value = value.trim();
-    if value.is_empty() || matches!(value, "NA" | "N/A") {
-        return None;
-    }
-    let bytes = value.parse::<f64>().ok()?;
-    Some(format_progress_bytes(bytes))
-}
-
-fn normalize_progress_speed(value: &str) -> Option<String> {
-    let value = value.trim();
-    if value.is_empty() || matches!(value, "NA" | "N/A") {
-        return None;
-    }
-    if let Ok(bytes) = value.parse::<f64>() {
-        return Some(format!("{}/s", format_progress_bytes(bytes)));
-    }
-    Some(value.to_owned())
-}
-
-fn format_progress_bytes(bytes: f64) -> String {
-    if !bytes.is_finite() || bytes < 0.0 {
-        return String::new();
-    }
-    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
-    let mut value = bytes;
-    let mut unit = UNITS[0];
-    for next_unit in UNITS.iter().skip(1) {
-        if value < 1024.0 {
-            break;
-        }
-        value /= 1024.0;
-        unit = next_unit;
-    }
-    if unit == "B" {
-        format!("{} {unit}", value.round() as u64)
-    } else if value >= 100.0 {
-        format!("{value:.0} {unit}")
-    } else if value >= 10.0 {
-        format!("{value:.1} {unit}")
-    } else {
-        format!("{value:.2} {unit}")
     }
 }
 

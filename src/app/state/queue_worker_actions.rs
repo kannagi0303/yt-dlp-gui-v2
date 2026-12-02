@@ -256,7 +256,32 @@ impl AppState {
         item_id: QueueItemId,
         emit_json: bool,
     ) -> Result<(), String> {
-        if self.refresh_restored_queue_item(
+        if self.has_running_download_workflow() {
+            let error = "A download is already running. Please wait for it to finish.".to_owned();
+            self.last_action = error.clone();
+            return Err(error);
+        }
+        // A pending pointer is only a candidate, not authority. Compare the
+        // durable launch choices before asking for extractor metadata or tools.
+        let managed_post_process_settings = (self.config.post_download_conversion_enabled
+            && resolve_transcode_plan(&self.config.transcode_intent).is_executable())
+            .then(|| self.config.transcode_intent.clone());
+        let replay_only = self.queue_item_by_id(item_id).is_some_and(|item| {
+            Self::item_can_own_pending_delivery(item)
+                && !item.workflows.iter().any(|run| run.kind == WorkflowKind::AnalyzeMetadata
+                    && matches!(run.state, WorkflowState::Queued | WorkflowState::Running))
+                && item.pending_delivery.as_ref().is_some_and(|record| {
+                    crate::infrastructure::download_workspace::pending_queue_selection(item)
+                        .is_some_and(|selection| crate::infrastructure::download_workspace::can_replay_pending(
+                            record, item, &self.tool_paths, managed_post_process_settings.as_ref(), &selection))
+                })
+        });
+        if !replay_only && self.saved_download_refresh_already_analyzing(item_id) {
+            let error = "Wait for current analysis to finish before downloading this item.".to_owned();
+            self.last_action = error.clone();
+            return Err(error);
+        }
+        if !replay_only && self.refresh_restored_queue_item(
             item_id,
             super::queue_reanalysis_actions::QueueRefreshAction::Download,
         ) {
@@ -273,16 +298,13 @@ impl AppState {
             self.last_action = error.clone();
             return Err(error);
         };
-        if self.has_running_download_workflow() {
-            let error = "A download is already running. Please wait for it to finish.".to_owned();
-            self.last_action = error.clone();
-            return Err(error);
-        }
 
-        if let Err(error) = self.ensure_yt_dlp_ready() {
-            self.mark_download_preflight_failed(item_id, &error);
-            self.last_action = error.clone();
-            return Err(error);
+        if !replay_only {
+            if let Err(error) = self.ensure_yt_dlp_ready() {
+                self.mark_download_preflight_failed(item_id, &error);
+                self.last_action = error.clone();
+                return Err(error);
+            }
         }
 
         let Some(item) = self.queue_items.get(task_index) else {
@@ -291,7 +313,7 @@ impl AppState {
             return Err(error);
         };
 
-        if item.metadata_loaded() {
+        if !replay_only && item.metadata_loaded() {
             if let Err(error) = self.validate_queue_item_saved_selection(item_id) {
                 self.mark_download_preflight_failed(item_id, &error);
                 self.last_action = error.clone();
@@ -300,6 +322,11 @@ impl AppState {
         }
         let item = &self.queue_items[task_index];
 
+        let queue_owner = crate::app::download_worker::QueueDeliveryOwner {
+            owner: item.persistent_id.clone(), record: item.pending_delivery.clone(),
+            selection: crate::infrastructure::download_workspace::pending_queue_selection(item),
+            replay_only,
+        };
         let title = item.title.clone();
         let source_url = item.source_url.clone();
         let (
@@ -413,15 +440,22 @@ impl AppState {
             download_section_args: self.item_download_section_arguments(task_index),
         };
 
-        let aria2_fallback = self.disable_missing_aria2_for_request(&mut request);
+        let aria2_fallback = !replay_only && self.disable_missing_aria2_for_request(&mut request);
 
-        if let Err(error) = self.tool_paths.validate_cookie_setup(request.use_cookies) {
-            self.mark_download_preflight_failed(item_id, &error);
-            self.last_action = error.clone();
-            return Err(error);
+        if !replay_only {
+            if let Err(error) = self.tool_paths.validate_cookie_setup(request.use_cookies) {
+                self.mark_download_preflight_failed(item_id, &error);
+                self.last_action = error.clone();
+                return Err(error);
+            }
         }
 
+        let queued_run = self.queue_items[task_index].workflows.iter().rev()
+            .find(|run| run.kind == WorkflowKind::DownloadMedia)
+            .filter(|run| run.state == WorkflowState::Queued)
+            .map(|run| run.id);
         let workflow_id = self.alloc_workflow_run_id();
+        let delivery_batch = self.bind_delivery_batch(queued_run, workflow_id);
         self.register_active_workflow(
             item_id,
             workflow_id,
@@ -430,6 +464,10 @@ impl AppState {
         );
         if let Some(item) = self.queue_items.get_mut(task_index) {
             reset_item_for_new_work(item, DownloadTargetKind::Normal);
+            if replay_only {
+                item.progress.video = 100.0;
+                item.progress.audio = 100.0;
+            }
             item.completed_selection = None;
             if let Some(run) = item.workflows.iter_mut().rev().find(|run| {
                 run.kind == WorkflowKind::DownloadMedia
@@ -452,7 +490,9 @@ impl AppState {
                 item.workflows.push(run);
             }
         }
-        self.last_action = if aria2_fallback {
+        self.last_action = if replay_only {
+            "Delivering retained download...".to_owned()
+        } else if aria2_fallback {
             i18n::format_fixed_english(
                 "Downloading: {title} (Aria2 not found; using yt-dlp native download)",
                 &[("{title}", title.as_str())],
@@ -471,11 +511,7 @@ impl AppState {
             cancel_requested.clone(),
         );
 
-        // Freeze the requested conversion at launch; changing UI settings
-        // cannot change a managed in-flight download's stage sequence.
-        let managed_post_process_settings = (self.config.post_download_conversion_enabled
-            && resolve_transcode_plan(&self.config.transcode_intent).is_executable())
-            .then(|| self.config.transcode_intent.clone());
+        // The conversion and queue choices were frozen above, before admission.
         thread::spawn(move || {
             run_download_worker(
                 tool_paths,
@@ -484,6 +520,8 @@ impl AppState {
                 workflow_id,
                 WorkflowKind::DownloadMedia,
                 managed_post_process_settings,
+                delivery_batch,
+                Some(queue_owner),
                 tx,
                 child_handle,
                 cancel_requested,
@@ -786,6 +824,8 @@ impl AppState {
                 workflow_id,
                 WorkflowKind::ExportMedia,
                 None,
+                None,
+                None,
                 tx,
                 child_handle,
                 cancel_requested,
@@ -794,11 +834,97 @@ impl AppState {
         Ok(())
     }
 
+    /// Only ordinary GUI media can own a retained delivery journal.
+    fn item_can_own_pending_delivery(item: &QueueItem) -> bool {
+        matches!(&item.backend, QueueBackend::YtDlp)
+            && item.view_kind != QueueItemViewKind::MusicCompact
+    }
+
+    /// Retire a retained attempt before dropping its queue owner. A missing
+    /// pointer is not proof of absence: the journal can be committed before
+    /// the result event or queue snapshot reaches the desktop.
+    pub(super) fn retire_item_pending_delivery(&mut self, index: usize) -> bool {
+        let Some(item) = self.queue_items.get(index) else { return true; };
+        if !Self::item_can_own_pending_delivery(item) { return true; }
+        let resolved = crate::infrastructure::download_workspace::resolve_pending_record(
+            &self.tool_paths.effective_cache_root(), &item.persistent_id, item.pending_delivery.as_deref());
+        self.retire_resolved_item_pending_delivery(index, resolved)
+    }
+
+    fn retire_resolved_item_pending_delivery(&mut self, index: usize,
+        resolved: Result<Option<std::path::PathBuf>, String>) -> bool {
+        let result = resolved.and_then(|record| match record {
+            Some(record) => crate::infrastructure::download_workspace::retire_pending(
+                &record, &self.queue_items[index].persistent_id),
+            None => Ok(()),
+        });
+        match result {
+            Ok(()) => {
+                let item = &mut self.queue_items[index];
+                if item.pending_delivery.take().is_some() {
+                    item.progress.video = 0.0;
+                    item.progress.audio = 0.0;
+                }
+                true
+            }
+            Err(error) => {
+                self.last_action = error.clone();
+                eprintln!("[delivery] Retained item not removed: {error}");
+                false
+            }
+        }
+    }
+
+    pub(super) fn retire_all_pending_deliveries(&mut self) -> bool {
+        use crate::infrastructure::download_workspace::{find_pending_for_owners, pending_record_is_current};
+        // Resolve existing pointers first, including previous cache roots.
+        // One inventory handles all missing or stale pointers in this clear,
+        // rather than enumerating the flat cache separately for every item.
+        let mut owners = std::collections::HashSet::new();
+        let mut resolved = Vec::new();
+        for (index, item) in self.queue_items.iter().enumerate() {
+            if !Self::item_can_own_pending_delivery(item) { continue; }
+            let current = match item.pending_delivery.as_ref() {
+                Some(record) => match pending_record_is_current(record, &item.persistent_id) {
+                    Ok(true) => Some(record.clone()),
+                    Ok(false) => None,
+                    Err(error) => {
+                        self.last_action = error;
+                        return false;
+                    }
+                },
+                None => None,
+            };
+            if current.is_none() { owners.insert(item.persistent_id.clone()); }
+            resolved.push((index, current));
+        }
+        let mut found = match find_pending_for_owners(&self.tool_paths.effective_cache_root(), &owners) {
+            Ok(found) => found,
+            Err(error) => { self.last_action = error; return false; }
+        };
+        // Fail before retiring any family if an owner has ambiguous candidates.
+        for (index, record) in &mut resolved {
+            if record.is_some() { continue; }
+            if let Some(mut candidates) = found.remove(&self.queue_items[*index].persistent_id) {
+                if candidates.len() != 1 {
+                    self.last_action = "Multiple retained deliveries for one queue item; no automatic reuse.".into();
+                    return false;
+                }
+                *record = candidates.pop();
+            }
+        }
+        for (index, record) in resolved {
+            if !self.retire_resolved_item_pending_delivery(index, Ok(record)) { return false; }
+        }
+        true
+    }
+
     pub fn clear_queue(&mut self) {
         if self.queue_structure_mutation_blocked("clearing the queue") {
             return;
         }
 
+        if !self.retire_all_pending_deliveries() { return; }
         self.stop_music_playback();
         self.queue_items.clear();
         self.music.music_history_back.clear();
@@ -828,6 +954,7 @@ impl AppState {
             return;
         }
 
+        if !self.retire_item_pending_delivery(index) { return; }
         if self.music.music_player_current_item_id == Some(item_id) {
             self.stop_music_playback();
         }

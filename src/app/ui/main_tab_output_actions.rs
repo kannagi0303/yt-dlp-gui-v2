@@ -237,7 +237,8 @@ impl DownloadButton {
                     && state
                         .queue_items
                         .first()
-                        .is_some_and(|item| matches!(&item.backend, QueueBackend::YtDlp))
+                        .is_some_and(|item| matches!(&item.backend, QueueBackend::YtDlp)
+                            && item.pending_delivery.is_none())
                     && state.required_dependency_notice().is_some();
                 let label = state.ui_i18n_text_for_key(main_download_label_key(state));
                 let button = if missing_yt_dlp {
@@ -266,7 +267,16 @@ impl DownloadButton {
                 return;
             }
             let has_pending_downloads = state.has_pending_download_items();
-            let missing_yt_dlp = has_pending_downloads
+            // A retained media candidate must be allowed to reach replay
+            // admission even without an installed extractor. The worker still
+            // validates the journal and does not bypass fresh-download preflight.
+            let has_retained_candidate = !state.queue_mode_downloads_as_audio()
+                && state.queue_items.iter().any(|item| {
+                    matches!(&item.backend, QueueBackend::YtDlp)
+                        && item.pending_delivery.is_some()
+                        && crate::app::queue_status::item_can_enter_download_queue(item)
+                });
+            let missing_yt_dlp = has_pending_downloads && !has_retained_candidate
                 && state.queue_items.iter().any(|item| {
                     matches!(&item.backend, crate::domain::QueueBackend::YtDlp)
                         && crate::app::queue_status::item_can_enter_download_queue(item)

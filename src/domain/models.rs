@@ -383,6 +383,8 @@ pub struct QueueItem {
     pub id: QueueItemId,
     /// Permanent task identity; id above is only an in-process UI/event handle.
     pub persistent_id: super::PersistentItemId,
+    /// Pointer only: the managed journal and task lease authorize reuse.
+    pub(crate) pending_delivery: Option<std::path::PathBuf>,
     /// Restored intent has only a display preview, never authoritative formats/media.
     pub needs_analysis_refresh: bool,
     pub(crate) saved_download_display: super::queue_preview::DownloadQueueDisplay,
@@ -431,6 +433,7 @@ impl QueueItem {
         Self {
             id,
             persistent_id,
+            pending_delivery: None,
             needs_analysis_refresh: false,
             saved_download_display: Default::default(),
             restored_chapters_unresolved: false,
@@ -494,6 +497,10 @@ impl QueueItem {
                 WorkflowState::Running => "Running",
                 _ => "Queued",
             };
+        }
+
+        if self.pending_delivery.is_some() && self.last_error.is_none() {
+            return "Awaiting delivery";
         }
 
         if let Some(run) = self

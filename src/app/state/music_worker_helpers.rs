@@ -99,7 +99,7 @@ pub(super) fn run_music_download_worker(
                 let primary = workspace.verified_media_source(&output)?;
                 let primaries = vec![primary];
                 let actual = workspace.discover_media_artifacts(&primaries, false)?;
-                return workspace.deliver_media_artifacts(&primaries, &actual, false, &cancel_requested, |source| {
+                return workspace.deliver_media_artifacts_keep_both(&primaries, &actual, false, &cancel_requested, |source| {
                     Ok(workspace_metadata_name(source, workspace.id())?.into())
                 }).map(|path| (path, false));
             }

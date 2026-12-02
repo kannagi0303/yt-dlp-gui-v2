@@ -116,6 +116,8 @@ pub(super) fn render_video_queue_item(
     let show_section_row = state.item_shows_download_section_row(index);
     let section_summary = state.selected_download_section_summary(index);
     let item_error_text = state.item_error_text(index);
+    let awaiting_delivery = !item_locked && item_error_text.is_none()
+        && state.queue_items[index].pending_delivery.is_some();
     let item_label_width = visible_item_label_width(
         ui,
         state,
@@ -160,7 +162,7 @@ pub(super) fn render_video_queue_item(
                     show_audio_row,
                     show_subtitle_row,
                     show_section_row,
-                    item_error_text.is_some(),
+                    item_error_text.is_some() || awaiting_delivery,
                 );
                 let body_target_height =
                     semantic_ui_metrics::item_card_body_target_height_for_header_height(
@@ -176,6 +178,7 @@ pub(super) fn render_video_queue_item(
                         body_content_height,
                     );
                 let error_color = accent_red_for_ui(ui);
+                let pending_color = ui.visuals().text_color();
 
                 if item_header_row(
                     tui,
@@ -263,6 +266,9 @@ pub(super) fn render_video_queue_item(
                         &state.localize_message(error_text),
                         error_color,
                     );
+                } else if awaiting_delivery {
+                    item_status_message_row(tui, item_label_width, "",
+                        state.ui_i18n_text_for_key("item.status.awaiting_delivery"), pending_color);
                 }
                 item_taffy_spacer(tui, body_spacer);
                 item_file_name_input_row(tui, state, index, !item_locked, item_label_width);
@@ -1073,6 +1079,7 @@ fn file_name_text_edit(
     value: &mut String,
     row_height: f32,
     enabled: bool,
+    predicted_conflict: bool,
 ) -> egui::Response {
     let bg_fill = if enabled {
         ui.visuals().text_edit_bg_color()
@@ -1086,16 +1093,14 @@ fn file_name_text_edit(
         row_contract,
         ui.available_width(),
     );
-    ui.add_enabled_ui(enabled, |ui| {
-        ui.add_sized(
-            size.to_array(),
-            TextEdit::singleline(value)
-                .desired_width(size.width)
-                .background_color(bg_fill)
-                .margin(semantic_ui_metrics::item_card_field_text_edit_margin()),
-        )
-    })
-    .inner
+    let mut edit = TextEdit::singleline(value)
+        .desired_width(size.width)
+        .background_color(bg_fill)
+        .margin(semantic_ui_metrics::item_card_field_text_edit_margin());
+    if predicted_conflict {
+        edit = edit.text_color(accent_red_for_ui(ui));
+    }
+    ui.add_enabled_ui(enabled, |ui| ui.add_sized(size.to_array(), edit)).inner
 }
 
 fn draw_file_name_display(
@@ -1282,6 +1287,7 @@ fn item_file_name_input_row(
     let action_width = item_card_action_column_width_for_row(row_contract);
     let output_path = state.item_output_file_path(index);
     let output_action_mode = state.config.output_file_action_mode;
+    let predicted_conflict = if enabled { state.predicted_item_filename_conflict(index) } else { None };
     let file_name_progress = state.item_file_name_progress(index);
     let show_file_name_progress = state.item_file_name_progress_visible(index);
     let container_preference = state.queue_items[index].selection.container_preference;
@@ -1304,9 +1310,13 @@ fn item_file_name_input_row(
                         &mut state.queue_items[index].selection.file_name,
                         row_height,
                         true,
+                        predicted_conflict.is_some(),
                     );
                     if response.changed() {
                         state.normalize_item_download_base_name(index);
+                        ui.ctx().request_repaint();
+                    } else if let Some(path) = predicted_conflict.as_ref() {
+                        let _ = response.on_hover_text(path.display().to_string());
                     }
                 } else {
                     let _ = draw_file_name_display(

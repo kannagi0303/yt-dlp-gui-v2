@@ -34,6 +34,7 @@ impl AppState {
                 items.push(item);
             }
         }
+        self.recover_unlinked_pending_deliveries(&mut items);
         let audio = snapshot
             .audio
             .into_iter()
@@ -50,6 +51,47 @@ impl AppState {
         self.mark_font_content_changed();
         self.sync_queue_thumbnail_cache();
         // Restored pending work is idle. No worker is registered or started here.
+    }
+
+    /// Reattach a journal committed before the queue snapshot. No files are
+    /// deleted or delivered during restoration. Reopening later still checks
+    /// the exact owner, inventory, file identities and task lease.
+    fn recover_unlinked_pending_deliveries(&self, items: &mut [QueueItem]) {
+        use crate::infrastructure::download_workspace::pending_record_is_current;
+        // A previously saved pointer can be obsolete after an interrupted
+        // retirement/publication. Keep unknown or invalid pointers visible;
+        // they must fail closed on reopen rather than be silently replaced.
+        for item in items.iter_mut() {
+            if !matches!(&item.backend, QueueBackend::YtDlp) { continue; }
+            let Some(record) = item.pending_delivery.as_ref() else { continue; };
+            match pending_record_is_current(record, &item.persistent_id) {
+                Ok(false) => {
+                    item.pending_delivery = None;
+                    item.progress.video = 0.0;
+                    item.progress.audio = 0.0;
+                }
+                Ok(true) => {}
+                Err(error) => eprintln!("[delivery] Retained pointer not verified: {error}"),
+            }
+        }
+        let owners = items.iter().filter(|item| matches!(&item.backend, QueueBackend::YtDlp)
+            && item.pending_delivery.is_none()).map(|item| item.persistent_id.clone()).collect();
+        let mut found = match crate::infrastructure::download_workspace::find_pending_for_owners(
+            &self.tool_paths.effective_cache_root(), &owners) {
+            Ok(found) => found,
+            Err(error) => { eprintln!("[delivery] Pending discovery deferred: {error}"); return; }
+        };
+        for item in items {
+            if item.pending_delivery.is_some() { continue; }
+            let Some(mut paths) = found.remove(&item.persistent_id) else { continue; };
+            if paths.len() != 1 {
+                eprintln!("[delivery] Ambiguous retained attempts for queue owner {}", item.persistent_id.as_str());
+                continue;
+            }
+            item.pending_delivery = paths.pop();
+            item.progress.video = 100.0;
+            item.progress.audio = 100.0;
+        }
     }
 
     pub fn save_queue_if_changed(&mut self) {
