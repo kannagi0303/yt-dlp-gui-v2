@@ -6,7 +6,7 @@ const ITEM_ROUTE = /^\/item\/(0|[1-9]\d*)\/(?:format\/(video|audio)\/|time-range
 
 /** Only restore actual popup routes; dynamic smart-select pages are not routable on a fresh popup. */
 export function popupRoute(url) {
-  if (url === '/' || url === '/settings/') return url;
+  if (url === '/') return url;
   return typeof url === 'string' && (ITEM_ROUTE.test(url) || GALLERY_ROUTE.test(url)) ? url : '/';
 }
 

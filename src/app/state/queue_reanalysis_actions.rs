@@ -185,7 +185,7 @@ impl AppState {
                         .into_iter()
                         .chain(analysis.media.first().map(|m| &m.source_metadata))
                         .collect();
-                    analysis.persisted_metadata = Some(crate::app::gallery_canonical_metadata::map_gallery_canonical_metadata_from_roots(&roots));
+                    analysis.persisted_metadata = Some(crate::infrastructure::gallery_canonical_metadata::map_gallery_canonical_metadata_from_roots(&roots));
                     let preview =
                         crate::app::gallery_metadata_mapping::map_gallery_ui_metadata(&analysis);
                     if let Some(item) = self.queue_item_mut_by_id(message.item_id) {

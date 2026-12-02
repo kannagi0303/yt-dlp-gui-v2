@@ -1,5 +1,5 @@
-import { t as e } from "./chunks/url-matcher-Dhjm-XP6.js";
-import { t } from "./chunks/i18n-AbxOa6Bv.js";
+import { t as e } from "./chunks/url-matcher-BEFa3rKt.js";
+import { t } from "./chunks/i18n-DLGEYIfr.js";
 // src/matcher/matcher-worker.js
 var n;
 self.onmessage = async ({ data: r }) => {

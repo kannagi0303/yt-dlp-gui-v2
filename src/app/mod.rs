@@ -9,7 +9,6 @@ mod download_resilience;
 mod download_worker;
 mod format_picker_state;
 mod format_picker_visibility;
-pub(crate) mod gallery_canonical_metadata;
 pub(crate) mod gallery_metadata_mapping;
 mod media_probe;
 mod metadata;

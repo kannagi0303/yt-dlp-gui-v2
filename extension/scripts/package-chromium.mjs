@@ -2,13 +2,15 @@
 // source/dependency directories. Reuse the project's existing ZIP writer.
 import { lstat, open, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { deflateRawSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { storedZip } from '../src/album/zip-store.js';
+import { deflatedZip, storedZip } from '../src/album/zip-store.js';
 
 const root = fileURLToPath(new URL('../chromium/', import.meta.url));
-const output = path.join(root, 'extension.zip');
-const temporary = path.join(root, `.extension-${randomUUID()}.tmp`);
+const destination = process.argv[2];
+const output = destination ? path.resolve(destination) : path.join(root, 'extension.zip');
+const temporary = path.join(path.dirname(output), `.extension-${randomUUID()}.tmp`);
 const files = [];
 const include = async relative => {
   const absolute = path.join(root, relative);
@@ -25,10 +27,10 @@ const include = async relative => {
     throw Error(`Unexpected extension entry: ${relative}`);
   }
 };
-for (const relative of ['manifest.json', 'popup.html', 'album.html', 'album.css',
+for (const relative of ['manifest.json', 'popup.html', 'options.html', 'album.html', 'album.css',
   'THIRD-PARTY-NOTICES.txt', '_locales', 'icons', 'resources', 'build']) await include(relative);
 const manifest = JSON.parse(files.find(file => file.name === 'manifest.json').bytes.toString('utf8'));
-const required = [manifest.background?.service_worker, manifest.action?.default_popup,
+const required = [manifest.background?.service_worker, manifest.action?.default_popup, manifest.options_page,
   ...Object.values(manifest.icons || {}), ...Object.values(manifest.action?.default_icon || {}),
   `_locales/${manifest.default_locale}/messages.json`,
   'build/popup.js', 'build/popup.css', 'build/album.js', 'build/matcher-worker.js',
@@ -37,7 +39,9 @@ const required = [manifest.background?.service_worker, manifest.action?.default_
 for (const relative of required) {
   if (!files.some(file => file.name === relative && file.bytes.length)) throw Error(`Missing extension asset: ${relative}`);
 }
-const archive = storedZip(files);
+const archive = destination
+  ? deflatedZip(files, data => deflateRawSync(data, { level: 9 }))
+  : storedZip(files);
 const file = await open(temporary, 'wx');
 try {
   try {

@@ -93,22 +93,7 @@ impl AppState {
         let _ = self.config.save();
     }
     pub fn set_browser_integration_enabled(&mut self, enabled: bool) {
-        let previous = self.config.browser_integration_enabled;
-        if previous != enabled {
-            self.config.browser_integration_enabled = enabled;
-            if let Err(error) = self.config.save() {
-                self.config.browser_integration_enabled = previous;
-                self.set_last_action_message(format!(
-                    "Could not save browser integration preference: {error}"
-                ));
-                return;
-            }
-        }
-
-        let result =
-            crate::infrastructure::browser_native_messaging::synchronize_browser_integration(
-                enabled,
-            );
+        let result = crate::infrastructure::native_host_registration::set_browser_integration_enabled(enabled);
         self.set_last_action_message(match result {
             Ok(_) if enabled => self
                 .ui_i18n_text_for_key("advance.browser_connection_enabled_message")
@@ -116,6 +101,13 @@ impl AppState {
             Ok(_) => self
                 .ui_i18n_text_for_key("advance.browser_connection_disabled_message")
                 .to_owned(),
+            Err(error) => error,
+        });
+    }
+    pub fn select_gui_browser_integration(&mut self) {
+        let result = crate::infrastructure::native_host_registration::select_gui_owner();
+        self.set_last_action_message(match result {
+            Ok(_) => self.ui_i18n_text_for_key("advance.browser_connection_enabled_message").to_owned(),
             Err(error) => error,
         });
     }

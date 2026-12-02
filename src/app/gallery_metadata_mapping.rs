@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::domain::GalleryAnalysis;
 
-use super::gallery_canonical_metadata::map_gallery_canonical_metadata_from_roots;
+use crate::infrastructure::gallery_canonical_metadata::map_gallery_canonical_metadata_from_roots;
 use super::site_icon::SiteIcon;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -204,7 +204,7 @@ fn render_metadata_format(roots: &[Option<&Value>], format: &str) -> Option<Stri
 
 fn first_text(roots: &[Option<&Value>], paths: &[&str]) -> Option<String> {
     let roots = roots.iter().flatten().copied().collect::<Vec<_>>();
-    super::gallery_canonical_metadata::first_text(&roots, paths)
+    crate::infrastructure::gallery_canonical_metadata::first_text(&roots, paths)
 }
 
 fn source_site_name(category: &str, source_url: &str) -> String {

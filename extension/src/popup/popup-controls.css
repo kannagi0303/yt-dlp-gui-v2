@@ -163,6 +163,8 @@
 .popup-view [data-name="chapter-range"] .item-after { font-size: 12px; font-variant-numeric: tabular-nums; }
 .range-error, .error-message { color: var(--f7-color-red); }
 .extension-version { color: var(--egui-text-muted); font-size: 12px; }
+.options-content { max-width: 720px; margin-inline: auto; }
+.shared-setting-path { overflow-wrap: anywhere; }
 .tool-settings { display: grid; gap: var(--ui-space); }
 .tool-settings-heading { font-weight: 600; }
 .tool-settings-row { display: grid; grid-template-columns: var(--ui-select-size) minmax(0, 1fr) auto; align-items: center; gap: var(--ui-space); cursor: pointer; }

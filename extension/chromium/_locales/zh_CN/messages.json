@@ -587,6 +587,24 @@
   "settings": {
     "message": "设置"
   },
+  "extensionOptionsTab": { "message": "扩展设置" },
+  "sharedOptionsTab": { "message": "共享设置" },
+  "sharedDownloadDirectory": { "message": "下载文件夹" },
+  "sharedChooseFolder": { "message": "选择文件夹" },
+  "sharedCache": { "message": "缓存" },
+  "sharedCacheCustom": { "message": "指定缓存文件夹" },
+  "sharedCacheDefault": { "message": "默认缓存" },
+  "sharedCacheWindows": { "message": "Windows 临时文件夹" },
+  "sharedCacheRestartHint": { "message": "桌面程序重新启动后会使用新的缓存位置。" },
+  "sharedProxyEnabled": { "message": "使用代理服务器" },
+  "sharedProxyUrl": { "message": "代理服务器网址" },
+  "sharedProxyDesktopOnly": { "message": "请在桌面程序修改现有的高级代理网址。" },
+  "sharedDependencyTools": { "message": "依赖工具" },
+  "sharedAutoUpdateDependencies": { "message": "自动更新依赖工具" },
+  "sharedReloadSettings": { "message": "重试" },
+  "sharedSettingsWorking": { "message": "处理中…" },
+  "sharedSettingsSaved": { "message": "共享设置已保存。" },
+  "sharedSettingsFailed": { "message": "无法读取或更改共享设置：{message}" },
   "saveSiteCookies": {
     "message": "传送 Cookie 至 yt-dlp-gui 保存"
   },

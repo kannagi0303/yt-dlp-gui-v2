@@ -1,4 +1,5 @@
 //! Requested next-launch API is distinct from the adapter actually created.
+#[cfg(feature = "desktop")]
 use eframe::{egui_wgpu, wgpu};
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +24,7 @@ impl WgpuApi {
         }
     }
 
+    #[cfg(feature = "desktop")]
     pub fn backends(self) -> Option<wgpu::Backends> {
         match self {
             Self::Auto => None,
@@ -32,6 +34,7 @@ impl WgpuApi {
         }
     }
 
+    #[cfg(feature = "desktop")]
     pub fn configure(self, options: &mut egui_wgpu::WgpuConfiguration) {
         if let (Some(backends), egui_wgpu::WgpuSetup::CreateNew(setup)) =
             (self.backends(), &mut options.wgpu_setup)
@@ -41,6 +44,7 @@ impl WgpuApi {
     }
 }
 
+#[cfg(feature = "desktop")]
 #[derive(Clone, Debug)]
 pub struct RuntimeRendererInfo {
     pub api: String,
@@ -48,6 +52,7 @@ pub struct RuntimeRendererInfo {
     pub is_wgpu: bool,
 }
 
+#[cfg(feature = "desktop")]
 impl RuntimeRendererInfo {
     pub fn from_creation(cc: &eframe::CreationContext<'_>) -> Self {
         let info = if let Some(state) = &cc.wgpu_render_state {
@@ -69,7 +74,8 @@ impl RuntimeRendererInfo {
                 is_wgpu: true,
             }
         } else {
-            use eframe::glow::HasContext;
+            #[cfg(feature = "desktop")]
+use eframe::glow::HasContext;
             Self {
                 api: "OpenGL (Glow)".to_owned(),
                 gpu: cc

@@ -60,6 +60,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         }
         "tab.advanced" => "Advanced",
         "advance.browser_integration" => "Browser extension",
+        "advance.browser_owner_host" => "Standalone Host",
+        "advance.browser_use_gui" => "Use desktop app",
         "advance.browser_connection" => "Native Messaging",
         "advance.browser_connection_enabled" => "Enabled for {browsers}",
         "advance.browser_connection_disabled" => "Allow Chrome, Brave and Edge to connect",

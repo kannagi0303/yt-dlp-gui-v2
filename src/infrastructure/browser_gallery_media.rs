@@ -39,7 +39,7 @@ pub(super) fn browser_item(
         "extension":media.extension, "relativePath":media.browser_relative_path,
         "width":media.width, "height":media.height, "date":post.map(|post|post.date.as_str()).unwrap_or(""),
         "archiveKey":media.archive_key,
-        "canonicalMetadata":crate::app::gallery_canonical_metadata::map_gallery_canonical_metadata_from_roots(
+        "canonicalMetadata":crate::infrastructure::gallery_canonical_metadata::map_gallery_canonical_metadata_from_roots(
             &[&media.source_metadata, &post.map(|post|post.source_metadata.clone()).unwrap_or(serde_json::Value::Null)])
     }))
 }

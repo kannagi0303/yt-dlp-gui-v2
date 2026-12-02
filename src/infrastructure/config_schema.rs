@@ -288,6 +288,11 @@ pub(super) const FIELDS: &[Field] = &[
         comment: "Automatically register and repair the browser extension connection.",
     },
     Field {
+        source: "browser_integration_owner",
+        path: "integration.browser.owner",
+        comment: "Native Messaging owner: gui | host.",
+    },
+    Field {
         source: "theme_mode",
         path: "interface.appearance.theme",
         comment: "Theme: system | light | dark.",

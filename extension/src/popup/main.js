@@ -11,11 +11,14 @@ import { restorePopupNavigation } from './popup-navigation.js';
 Framework7.use(Framework7Svelte);
 
 const target = document.getElementById('app');
-const disposePopupHostSizing = installPopupHostSizing(target);
-const navigation = await restorePopupNavigation(chrome.tabs, chrome.storage.session,
-  (sourceTabId, url) => chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_ANALYSIS_SNAPSHOT',
-    request: { sourceTabId, url, playlistScope: 'current' } }))
-  .catch(() => ({ key: null, route: '/' }));
-mount(App, { target, props: { navigation } });
-
-window.addEventListener('unload', disposePopupHostSizing, { once: true });
+if (target.hasAttribute('data-options')) {
+  mount(App, { target, props: { options: true } });
+} else {
+  const disposePopupHostSizing = installPopupHostSizing(target);
+  const navigation = await restorePopupNavigation(chrome.tabs, chrome.storage.session,
+    (sourceTabId, url) => chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_ANALYSIS_SNAPSHOT',
+      request: { sourceTabId, url, playlistScope: 'current' } }))
+    .catch(() => ({ key: null, route: '/' }));
+  mount(App, { target, props: { navigation } });
+  window.addEventListener('unload', disposePopupHostSizing, { once: true });
+}

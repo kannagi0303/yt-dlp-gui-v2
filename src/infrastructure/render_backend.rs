@@ -19,6 +19,7 @@ impl RenderBackend {
         }
     }
 
+    #[cfg(feature = "desktop")]
     pub fn renderer(self) -> eframe::Renderer {
         match self {
             Self::Glow => eframe::Renderer::Glow,

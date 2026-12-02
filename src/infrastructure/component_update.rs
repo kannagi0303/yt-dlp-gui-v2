@@ -534,7 +534,7 @@ fn reset_cached_entry_remote_check_state_for_session(entry: &mut ComponentUpdate
 // A persisted pending installation is authoritative, not the About history.
 // A failed apply stays available for explicit retry, not an automatic loop.
 fn refresh_pending_app_entry(snapshot: &mut ComponentUpdateSnapshot) {
-    if !app_self_update_disabled_for_custom_edition() {
+    if !app_self_update_disabled() {
         apply_pending_app_entry(snapshot.ensure_entry_mut(ManagedComponentId::App));
     }
 }
@@ -667,16 +667,20 @@ pub fn clear_pending_app_update_manifest() {
     }
 }
 
-pub fn app_self_update_disabled_for_custom_edition() -> bool {
-    super::edition::current_exe_has_edition_manifest()
+fn app_self_update_disabled() -> bool {
+    !cfg!(feature = "desktop") || super::edition::current_exe_has_edition_manifest()
 }
 
-fn custom_edition_app_update_blocked_entry() -> ComponentUpdateEntry {
+fn app_update_blocked_entry() -> ComponentUpdateEntry {
     let mut entry = ComponentUpdateEntry::new(ManagedComponentId::App);
     entry.ownership = ComponentOwnership::ManagedPortable;
     entry.local_version = current_app_build_version();
     entry.status = ComponentUpdateStatus::Skipped;
-    entry.message = "app self-update is disabled for Custom Edition".to_owned();
+    entry.message = if cfg!(feature = "desktop") {
+        "app self-update is disabled for Custom Edition"
+    } else {
+        "app self-update is disabled in this Native Host build"
+    }.to_owned();
     entry
 }
 
@@ -684,7 +688,7 @@ fn runtime_component_ids() -> Vec<ManagedComponentId> {
     ManagedComponentId::ALL
         .into_iter()
         .filter(|id| {
-            !(app_self_update_disabled_for_custom_edition() && *id == ManagedComponentId::App)
+            !(app_self_update_disabled() && *id == ManagedComponentId::App)
         })
         .collect()
 }
@@ -821,10 +825,10 @@ fn refresh_snapshot_local_component_state(snapshot: &mut ComponentUpdateSnapshot
         let entry = snapshot.ensure_entry_mut(id);
         apply_local_component_probe(entry, ownership, local_version);
     }
-    if app_self_update_disabled_for_custom_edition() {
+    if app_self_update_disabled() {
         snapshot
             .ensure_entry_mut(ManagedComponentId::App)
-            .clone_from(&custom_edition_app_update_blocked_entry());
+            .clone_from(&app_update_blocked_entry());
     }
 }
 
@@ -836,10 +840,10 @@ fn refresh_snapshot_local_component_presence(snapshot: &mut ComponentUpdateSnaps
             startup_cached_local_version(id, ownership, entry.local_version.clone());
         apply_local_component_probe(entry, ownership, cached_version);
     }
-    if app_self_update_disabled_for_custom_edition() {
+    if app_self_update_disabled() {
         snapshot
             .ensure_entry_mut(ManagedComponentId::App)
-            .clone_from(&custom_edition_app_update_blocked_entry());
+            .clone_from(&app_update_blocked_entry());
     }
 }
 
@@ -950,7 +954,7 @@ fn update_many_managed(
     let ids = deduplicate_component_ids(ids)
         .into_iter()
         .filter(|id| {
-            !(app_self_update_disabled_for_custom_edition() && *id == ManagedComponentId::App)
+            !(app_self_update_disabled() && *id == ManagedComponentId::App)
         })
         .collect::<Vec<_>>();
     if ids.is_empty() {
@@ -1195,8 +1199,8 @@ fn update_one_component(
     cache_root: &Path,
     emit: &mut impl FnMut(ComponentUpdateEvent),
 ) -> Result<(), String> {
-    if id == ManagedComponentId::App && app_self_update_disabled_for_custom_edition() {
-        let entry = custom_edition_app_update_blocked_entry();
+    if id == ManagedComponentId::App && app_self_update_disabled() {
+        let entry = app_update_blocked_entry();
         snapshot.ensure_entry_mut(id).clone_from(&entry);
         snapshot.selected = Some(id);
         emit(ComponentUpdateEvent::Snapshot(snapshot.clone()));
@@ -1222,8 +1226,8 @@ fn check_component(id: ManagedComponentId, proxy_url: Option<&str>, cache_root: 
 fn check_component_with_release(id: ManagedComponentId, proxy_url: Option<&str>, cache_root: &Path)
     -> (ComponentUpdateEntry, Option<RemoteRelease>)
 {
-    if id == ManagedComponentId::App && app_self_update_disabled_for_custom_edition() {
-        return (custom_edition_app_update_blocked_entry(), None);
+    if id == ManagedComponentId::App && app_self_update_disabled() {
+        return (app_update_blocked_entry(), None);
     }
 
     let mut checked_release = None;
@@ -3071,8 +3075,8 @@ fn prepare_update_runner(stage: &Path) -> Result<PathBuf, String> {
 }
 
 pub fn launch_pending_app_update(restart: bool) -> Result<(), String> {
-    if app_self_update_disabled_for_custom_edition() {
-        return Err("App self-update is disabled for Custom Edition.".to_owned());
+    if app_self_update_disabled() {
+        return Err(app_update_blocked_entry().message);
     }
     let _update_access = try_component_update_access()?;
     let _registration_gate = try_cache_cleanup_access().map_err(|e| format!("Cannot apply app update: {e}"))?;
@@ -3207,7 +3211,7 @@ pub fn parse_apply_update_args() -> Option<ApplyUpdateArgs> {
 }
 
 pub fn resume_pending_app_update_on_launch() -> Result<bool, String> {
-    if app_self_update_disabled_for_custom_edition() {
+    if app_self_update_disabled() {
         return Ok(false);
     }
     let Ok(_update_access) = try_component_update_access() else { return Ok(false); };

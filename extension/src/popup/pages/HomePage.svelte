@@ -5,9 +5,16 @@
   import { popupResultItems, popupDownloadPresentation } from '../popup-result-list.js';
   import { galleryPostGroups } from '../../shared/gallery-post-groups.js';
   import { t } from '../../shared/i18n.js';
+  import { openExtensionOptions } from '../../options/options-source.js';
   import SourcePreview from '../components/SourcePreview.svelte';
   import ResultCard from '../components/ResultCard.svelte';
   import SourceCapabilities from '../components/SourceCapabilities.svelte';
+  let optionsError = '';
+  async function openOptions() {
+    optionsError = '';
+    try { await openExtensionOptions(state.sourceTabId, state.sourceUrl); }
+    catch { optionsError = t('optionsOpenFailed'); }
+  }
   $: state = $controller;
   $: items = popupResultItems(state);
   $: download = popupDownloadPresentation(state);
@@ -22,7 +29,7 @@
       <span class="site-name">{state.sourceSiteName || 'yt-dlp-gui'}</span>
     </span></NavTitle>
     <NavRight>
-      <Button small href="/settings/" disabled={state.busy || state.analysisRunning || state.downloadRunning}>{t('settings')}</Button>
+      <Button small onClick={openOptions} disabled={state.busy || state.analysisRunning || state.downloadRunning}>{t('settings')}</Button>
       {#if state.analysisRunning}
         <Button small fill disabled={state.busy} onClick={() => controller.stopAnalysis()}><Preloader /> {t('stop')}</Button>
       {:else}
@@ -30,6 +37,7 @@
       {/if}
     </NavRight>
   </Navbar>
+  {#if optionsError}<Block inset role="alert">{optionsError}</Block>{/if}
   {#if state.preferencesLoaded && !state.analysisTools.y && !state.analysisTools.g}<Block inset>{t('selectAnalysisTool')}</Block>{/if}
   {#each ['y', 'g'] as backend}
     {#if state.analysisErrors[backend]}

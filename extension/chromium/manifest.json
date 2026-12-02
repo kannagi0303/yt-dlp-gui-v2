@@ -36,6 +36,7 @@
       "32": "icons/app-disabled-32.png"
     }
   },
+  "options_page": "options.html",
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'"
   }

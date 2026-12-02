@@ -36,6 +36,7 @@ import { ANALYSIS_TOOLS_KEY, ANALYSIS_DETECTION_KEY, normalizedAnalysisTools,
   enabledAnalysisTools, detectedAnalysisTools, initialToolsFromDetection } from '../shared/analysis-tool-preferences.js';
 import { ALBUM_WHEEL_KEY, normalizedAlbumWheelMode } from '../shared/album-preferences.js';
 import { rangeForTimeline, timelineRange } from '../shared/gallery-timeline-range.js';
+import { optionsSourceUrl } from '../options/options-source.js';
 
 const ANALYSIS_EVENT = 'YT_DLP_GUI_ANALYSIS_EVENT';
 
@@ -121,7 +122,7 @@ function nativeRequest(request) {
 
 export function createPopupController() {
   const state = writable(initialState());
-  const matcherWorker = new Worker(chrome.runtime.getURL('build/matcher-worker.js'), { type: 'module' });
+  let matcherWorker;
   const matcherIndexUrl = chrome.runtime.getURL('resources/extractor-index.json');
   let recognitionRevision = 0;
   let restoreRevision = 0;
@@ -155,7 +156,7 @@ export function createPopupController() {
     onError(error) { message(error.message, true); },
   });
 
-  matcherWorker.onerror = event => {
+  const onMatcherError = event => {
     matcherFailure = event.message || t('matcherIndexLoadFailed');
     if (destroyed) return;
     patch({
@@ -624,7 +625,7 @@ export function createPopupController() {
     await restoreScopedPageState(id);
   }
 
-  matcherWorker.onmessage = async ({ data }) => {
+  const onMatcherMessage = async ({ data }) => {
     if (destroyed || data.id !== recognitionRevision) return;
     if (data.error) {
       patch({
@@ -687,7 +688,7 @@ export function createPopupController() {
   };
 
   const storageListener = (changes, area) => {
-    if (area === 'local' && (changes.v2DownloadDirectory || changes[GALLERY_DOWNLOAD_STORAGE_KEY]
+    if (area === 'local' && (changes.v2DownloadDirectory || changes.playlistItemLimit || changes[GALLERY_DOWNLOAD_STORAGE_KEY]
         || changes[ANALYSIS_TOOLS_KEY] || changes[ANALYSIS_DETECTION_KEY] || changes[ALBUM_WHEEL_KEY])) {
       loadPreferences();
     }
@@ -1083,24 +1084,30 @@ export function createPopupController() {
   }
 
 
-  async function saveSiteCookies() {
+  async function saveSiteCookies(source) {
     const current = get(state);
     if (current.busy || current.analysisRunning || current.downloadRunning || current.cookieSaveRunning) return;
-    if (!current.sourceUrl || !Number.isInteger(current.sourceTabId)) {
-      patch({ cookieSaveMessage: t('cookieSaveNoPage'), cookieSaveError: true });
-      return;
-    }
     patch({ cookieSaveRunning: true, cookieSaveMessage: '', cookieSaveError: false });
     try {
-      const origins = await sitePermissionOrigins(current.sourceUrl);
+      const url = await optionsSourceUrl(source);
+      if (!url) {
+        patch({ cookieSaveMessage: t('cookieSaveNoPage'), cookieSaveError: true });
+        return;
+      }
+      const origins = await sitePermissionOrigins(url);
       if (!await ensureSitePermissions(origins)) {
         patch({ cookieSaveMessage: t('permissionRequired'), cookieSaveError: true });
         return;
       }
+      const liveUrl = await optionsSourceUrl(source);
+      if (!liveUrl) {
+        patch({ cookieSaveMessage: t('cookieSaveNoPage'), cookieSaveError: true });
+        return;
+      }
       const response = await nativeRequest({
         action: 'saveBrowserCookies',
-        url: current.sourceUrl,
-        sourceTabId: current.sourceTabId,
+        url: liveUrl,
+        sourceTabId: source.tabId,
       });
       patch({
         cookieSaveMessage: t(response.data?.autoUpdateEnabled === true ? 'cookieSaveSuccess' : 'cookieSaveAutoUpdateUnavailable'),
@@ -1149,21 +1156,29 @@ export function createPopupController() {
     destroyed = true;
     recognitionRevision += 1;
     pageSource.destroy();
-    matcherWorker.terminate();
+    matcherWorker?.terminate();
     chrome.runtime.onMessage.removeListener(runtimeListener);
     chrome.storage.onChanged.removeListener(storageListener);
   }
 
-  async function init() {
+  function initOptions() {
     document.documentElement.lang = chrome.i18n.getUILanguage?.() || 'en';
-    chrome.runtime.onMessage.addListener(runtimeListener);
     chrome.storage.onChanged.addListener(storageListener);
-    await Promise.all([loadPreferences(), pageSource.start(), restoreTask()]);
+    return loadPreferences().catch(error => patch({ toolSettingsMessage: t('toolSettingsFailed', { message: error.message }), toolSettingsError: true }));
+  }
+
+  async function init() {
+    matcherWorker = new Worker(chrome.runtime.getURL('build/matcher-worker.js'), { type: 'module' });
+    matcherWorker.onerror = onMatcherError;
+    matcherWorker.onmessage = onMatcherMessage;
+    chrome.runtime.onMessage.addListener(runtimeListener);
+    await Promise.all([initOptions(), pageSource.start(), restoreTask()]);
   }
 
   return {
     subscribe: state.subscribe,
     init,
+    initOptions,
     destroy,
     analyze,
     retryAnalysis: backend => analyze(backend),

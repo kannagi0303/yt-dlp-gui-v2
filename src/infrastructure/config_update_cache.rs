@@ -7,7 +7,7 @@ use crate::infrastructure::yaml_store;
 
 pub(super) type ConfigFileGuard = yaml_store::YamlWriteGuard;
 
-pub(super) fn lock_config_file(path: &Path) -> Result<ConfigFileGuard, String> {
+pub(in crate::infrastructure) fn lock_config_file(path: &Path) -> Result<ConfigFileGuard, String> {
     yaml_store::lock_yaml(path)
 }
 
@@ -15,17 +15,17 @@ pub(super) fn try_lock_config_file(path: &Path) -> Option<ConfigFileGuard> {
     yaml_store::try_lock_yaml(path).ok().flatten()
 }
 
-pub(super) fn read_config_from_path(path: &Path) -> Result<Option<AppConfig>, String> {
+pub(in crate::infrastructure) fn read_config_from_path(path: &Path) -> Result<Option<AppConfig>, String> {
     yaml_store::read_yaml_text(path)?.map(|content| document::decode(&content)
         .map_err(|e| format!("Could not parse {}: {e}", path.display()))).transpose()
 }
 
-pub(super) fn read_config_locked(guard: &ConfigFileGuard) -> Result<Option<AppConfig>, String> {
+pub(in crate::infrastructure) fn read_config_locked(guard: &ConfigFileGuard) -> Result<Option<AppConfig>, String> {
     guard.read_text()?.map(|text| document::decode(&text)).transpose()
 }
 
 /// The guard identifies the exact document and keeps the transaction open.
-pub(super) fn write_config_to_path_locked(guard: &ConfigFileGuard, config: &AppConfig) -> Result<(), String> {
+pub(in crate::infrastructure) fn write_config_to_path_locked(guard: &ConfigFileGuard, config: &AppConfig) -> Result<(), String> {
     guard.write_text(&document::encode(config)?)
 }
 

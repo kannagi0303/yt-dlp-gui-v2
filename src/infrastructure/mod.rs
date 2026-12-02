@@ -1,3 +1,4 @@
+#[cfg(feature = "desktop")]
 pub(crate) mod app_identity;
 pub(crate) mod audio_cache_policy;
 pub(crate) mod app_instance_registry;
@@ -8,7 +9,9 @@ mod browser_gallery_media;
 mod browser_gallery_path;
 mod browser_gallery_timeline;
 mod browser_native_cookies;
+pub(crate) mod native_host_registration;
 pub(crate) mod browser_native_messaging;
+mod browser_shared_settings;
 pub(crate) mod cache_lock;
 mod app_update_files;
 mod component_update;
@@ -18,16 +21,20 @@ pub(crate) mod cookie_site_index;
 mod cookie_site_scope;
 pub(crate) mod edition;
 pub(crate) mod download_workspace;
+#[cfg(feature = "desktop")]
 pub(crate) mod delivery_file_preview;
 pub(crate) mod download_progress_format;
 pub(crate) mod download_workspace_recovery;
 pub(crate) mod extractor_index;
 mod gallery_browser_stream;
+pub(crate) mod gallery_canonical_metadata;
 pub(crate) mod gallery_dl;
 pub(crate) mod gallery_workspace;
 pub(crate) mod gallery_xmp;
 pub(crate) mod gallery_xmp_packet;
+#[cfg(feature = "desktop")]
 mod media_session;
+#[cfg(feature = "desktop")]
 mod notification;
 pub(crate) mod operation_diagnostics;
 mod output_actions;
@@ -86,10 +93,12 @@ pub use edition::{
     load_current_runtime_edition, parse_edition_command, run_edition_command, runtime_window_title,
     set_runtime_edition,
 };
+#[cfg(feature = "desktop")]
 pub use media_session::{
     MediaSession, MediaSessionCommand, MediaSessionPlaybackStatus, MediaSessionTimeline,
     MediaSessionTrack,
 };
+#[cfg(feature = "desktop")]
 pub use notification::{send_download_failed_windows_toast, send_download_finished_windows_toast};
 
 pub use output_actions::{

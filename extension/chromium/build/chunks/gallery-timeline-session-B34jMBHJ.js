@@ -1,4 +1,4 @@
-import { t as e } from "./i18n-AbxOa6Bv.js";
+import { t as e } from "./i18n-DLGEYIfr.js";
 import { t } from "./site-permission-request-Bs_ZK7_e.js";
 // src/album/album-data.js
 function n(e) {
@@ -112,35 +112,38 @@ function b(e) {
 		date: t - 1980 << 9 | e.getMonth() + 1 << 5 | e.getDate()
 	};
 }
-function x(t) {
+function x(e) {
+	return S(e);
+}
+function S(t, n) {
 	if (!t.length || t.length > 65535) throw Error(e("zipItemsLimit"));
-	let n = [], r = [], i = 0, a = b(/* @__PURE__ */ new Date());
+	let r = [], i = [], a = 0, o = b(/* @__PURE__ */ new Date());
 	for (let e of t) {
-		let t = m.encode(e.name), o = e.bytes instanceof Uint8Array ? e.bytes : new Uint8Array(e.bytes);
-		if (!t.length || t.length > 65535 || o.length > 0xffffffff) throw Error("Invalid ZIP item.");
-		let s = g(o), c = _(30 + t.length), l = new DataView(c.buffer);
-		y(l, 0, 67324752), v(l, 4, 20), v(l, 6, 2048), v(l, 8, 0), v(l, 10, a.time), v(l, 12, a.date), y(l, 14, s), y(l, 18, o.length), y(l, 22, o.length), v(l, 26, t.length), c.set(t, 30), n.push(c, o);
-		let u = _(46 + t.length), d = new DataView(u.buffer);
-		y(d, 0, 33639248), v(d, 4, 20), v(d, 6, 20), v(d, 8, 2048), v(d, 10, 0), v(d, 12, a.time), v(d, 14, a.date), y(d, 16, s), y(d, 20, o.length), y(d, 24, o.length), v(d, 28, t.length), y(d, 42, i), u.set(t, 46), r.push(u), i += c.length + o.length;
+		let t = m.encode(e.name), s = e.bytes instanceof Uint8Array ? e.bytes : new Uint8Array(e.bytes);
+		if (!t.length || t.length > 65535 || s.length > 0xffffffff) throw Error("Invalid ZIP item.");
+		let c = n?.(s), l = c && c.length < s.length, u = l ? c : s, d = l ? 8 : 0, f = g(s), p = _(30 + t.length), h = new DataView(p.buffer);
+		y(h, 0, 67324752), v(h, 4, 20), v(h, 6, 2048), v(h, 8, d), v(h, 10, o.time), v(h, 12, o.date), y(h, 14, f), y(h, 18, u.length), y(h, 22, s.length), v(h, 26, t.length), p.set(t, 30), r.push(p, u);
+		let b = _(46 + t.length), x = new DataView(b.buffer);
+		y(x, 0, 33639248), v(x, 4, 20), v(x, 6, 20), v(x, 8, 2048), v(x, 10, d), v(x, 12, o.time), v(x, 14, o.date), y(x, 16, f), y(x, 20, u.length), y(x, 24, s.length), v(x, 28, t.length), y(x, 42, a), b.set(t, 46), i.push(b), a += p.length + u.length;
 	}
-	let o = r.reduce((e, t) => e + t.length, 0);
-	if (i + o + 22 > 0xffffffff) throw Error(e("zipSizeLimit"));
-	let s = _(22), c = new DataView(s.buffer);
-	return y(c, 0, 0x6054b50), v(c, 8, t.length), v(c, 10, t.length), y(c, 12, o), y(c, 16, i), new Blob([
-		...n,
+	let s = i.reduce((e, t) => e + t.length, 0);
+	if (a + s + 22 > 0xffffffff) throw Error(e("zipSizeLimit"));
+	let c = _(22), l = new DataView(c.buffer);
+	return y(l, 0, 0x6054b50), v(l, 8, t.length), v(l, 10, t.length), y(l, 12, s), y(l, 16, a), new Blob([
 		...r,
-		s
+		...i,
+		c
 	], { type: "application/zip" });
 }
 // src/album/album-download-path.js
-function S(t) {
+function C(t) {
 	let n = t?.relativePath;
 	if (typeof n != "string" || !n) throw Error(e("galleryPathMissing"));
 	let r = n.replaceAll("\\", "/");
 	if (r.split("/").some((e) => !e || e === "." || e === ".." || /[<>:"|?*\x00-\x1f\x7f]/.test(e) || /[. ]$/.test(e) || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(e))) throw Error(e("galleryPathInvalid"));
 	return r;
 }
-function C(e) {
+function w(e) {
 	let t = /* @__PURE__ */ new Set();
 	return e.map((e) => {
 		let n = e.lastIndexOf("/"), r = e.slice(0, n + 1), i = e.slice(n + 1), a = i.lastIndexOf("."), o = a > 0 ? i.slice(0, a) : i, s = a > 0 ? i.slice(a) : "", c = e, l = 2;
@@ -149,11 +152,11 @@ function C(e) {
 	});
 }
 // src/album/album-download.js
-async function w(n, r) {
+async function T(n, r) {
 	let i = [...new Set(n.map((e) => new URL(e.url).origin + "/*"))];
 	if (!await chrome.permissions.contains({ origins: i }) && (r || !await t(i))) throw Error(e("mediaPermissionRequired"));
 }
-function T(t, n, r) {
+function E(t, n, r) {
 	r?.throwIfAborted();
 	let i = URL.createObjectURL(t);
 	return new Promise((t, a) => {
@@ -184,11 +187,11 @@ function T(t, n, r) {
 		});
 	});
 }
-async function E({ gallery: t, media: n, selected: r, asZip: i, progress: s, session: c, signal: l, permissionsAlreadyGranted: u = !1, save: d = T }) {
+async function D({ gallery: t, media: n, selected: r, asZip: i, progress: s, session: c, signal: l, permissionsAlreadyGranted: u = !1, save: d = E }) {
 	let f = [...r].sort((e, t) => e - t);
 	if (!f.length) return;
-	let p = f.map((e) => S(n[e])), m = i ? C(p) : p;
-	await w(f.map((e) => n[e]), u);
+	let p = f.map((e) => C(n[e])), m = i ? w(p) : p;
+	await T(f.map((e) => n[e]), u);
 	let h = [], g = 0;
 	for (let [t, r] of f.entries()) {
 		l?.throwIfAborted(), await s(e("processingMedia", {
@@ -214,17 +217,17 @@ async function E({ gallery: t, media: n, selected: r, asZip: i, progress: s, ses
 	}) : e("downloadCompletedXmp", { count: f.length }));
 }
 // src/image/gallery-image-processor.js
-var D, O = 0, k = /* @__PURE__ */ new Map();
-function A() {
-	return D || (D = new Worker(chrome.runtime.getURL("build/xmp-worker.js"), { type: "module" }), D.onmessage = ({ data: e }) => {
-		let t = k.get(e.id);
-		t && (k.delete(e.id), e.error ? t.reject(Error(e.error)) : t.resolve(new Uint8Array(e.bytes)));
-	}, D.onerror = (e) => {
-		for (let t of k.values()) t.reject(Error(e.message || "XMP worker failed"));
-		k.clear(), D?.terminate(), D = null;
-	}, D);
+var O, k = 0, A = /* @__PURE__ */ new Map();
+function j() {
+	return O || (O = new Worker(chrome.runtime.getURL("build/xmp-worker.js"), { type: "module" }), O.onmessage = ({ data: e }) => {
+		let t = A.get(e.id);
+		t && (A.delete(e.id), e.error ? t.reject(Error(e.error)) : t.resolve(new Uint8Array(e.bytes)));
+	}, O.onerror = (e) => {
+		for (let t of A.values()) t.reject(Error(e.message || "XMP worker failed"));
+		A.clear(), O?.terminate(), O = null;
+	}, O);
 }
-function j(e) {
+function M(e) {
 	return e[0] === 255 && e[1] === 216 ? ["image/jpeg", !0] : e.length >= 8 && [
 		137,
 		80,
@@ -236,7 +239,7 @@ function j(e) {
 		10
 	].every((t, n) => e[n] === t) ? ["image/png", !0] : e.length >= 6 && new TextDecoder().decode(e.subarray(0, 6)).match(/^GIF8[79]a$/) ? ["image/gif", !0] : ["", !1];
 }
-async function M(t, { signal: n, writeXmp: r = N } = {}) {
+async function N(t, { signal: n, writeXmp: r = P } = {}) {
 	let i = await fetch(t.url, {
 		credentials: "include",
 		signal: n
@@ -244,7 +247,7 @@ async function M(t, { signal: n, writeXmp: r = N } = {}) {
 	if (!i.ok) throw Error(`HTTP ${i.status}`);
 	let a = new Uint8Array(await i.arrayBuffer());
 	n?.throwIfAborted();
-	let [o, s] = j(a);
+	let [o, s] = M(a);
 	if (!s) return {
 		bytes: a,
 		mime: i.headers.get("content-type") || "application/octet-stream",
@@ -261,10 +264,10 @@ async function M(t, { signal: n, writeXmp: r = N } = {}) {
 		xmp: !0
 	};
 }
-function N(e, t) {
+function P(e, t) {
 	return new Promise((n, r) => {
-		let i = ++O, a = A();
-		k.set(i, {
+		let i = ++k, a = j();
+		A.set(i, {
 			resolve: n,
 			reject: r
 		});
@@ -275,18 +278,18 @@ function N(e, t) {
 				metadata: t
 			}, [e.buffer]);
 		} catch (e) {
-			k.delete(i), r(e);
+			A.delete(i), r(e);
 		}
 	});
 }
 // src/shared/gallery-timeline-session.js
-function P(e) {
+function F(e) {
 	return e.postId || e.media?.map((e) => e.archiveKey || e.relativePath).join("\n") || e.sourcePageUrl;
 }
-function F(e, t, { allowSameCursor: n = !1 } = {}) {
+function I(e, t, { allowSameCursor: n = !1 } = {}) {
 	if (!Array.isArray(t?.posts) || typeof t.hasMore != "boolean" || !t.timelineRange) throw Error("Incomplete timeline page response.");
-	let r = e.timeline?.postStart > 1 && e.posts || [], i = new Set(r.map(P)), a = t.posts.filter((e) => {
-		let t = P(e);
+	let r = e.timeline?.postStart > 1 && e.posts || [], i = new Set(r.map(F)), a = t.posts.filter((e) => {
+		let t = F(e);
 		return !t || i.has(t) ? !1 : (i.add(t), !0);
 	}), o = e.timeline?.postStart || 1;
 	if (!Number.isInteger(t.nextStart) || t.nextStart < o || t.hasMore && t.nextStart === o && !n) throw Error("Invalid timeline continuation cursor.");
@@ -302,7 +305,7 @@ function F(e, t, { allowSameCursor: n = !1 } = {}) {
 		}
 	};
 }
-function I(e) {
+function L(e) {
 	let t = e.timeline;
 	return {
 		url: t.url,
@@ -313,4 +316,4 @@ function I(e) {
 		...t.pageSize == null ? {} : { postCount: t.pageSize }
 	};
 }
-export { S as a, f as c, r as d, i as f, E as i, s as l, a as m, I as n, p as o, c as p, M as r, d as s, F as t, n as u };
+export { C as a, f as c, r as d, i as f, D as i, s as l, a as m, L as n, p as o, c as p, N as r, d as s, I as t, n as u };

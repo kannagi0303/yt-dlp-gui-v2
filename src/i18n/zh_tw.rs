@@ -58,6 +58,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         }
         "tab.advanced" => "進階",
         "advance.browser_integration" => "瀏覽器外掛",
+        "advance.browser_owner_host" => "獨立 Host",
+        "advance.browser_use_gui" => "改用桌面程式",
         "advance.browser_connection" => "Native Messaging",
         "advance.browser_connection_enabled" => "已啟用：{browsers}",
         "advance.browser_connection_disabled" => "允許 Chrome、Brave 與 Edge 連接",

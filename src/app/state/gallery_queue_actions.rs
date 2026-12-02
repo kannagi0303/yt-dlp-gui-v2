@@ -3,7 +3,7 @@ use super::gallery_analysis_log::{analysis_worker_panic, send_analysis_log};
 use crate::infrastructure::passive_use_events::{CompletedUse, UseScope, schedule_accepted_use};
 use super::*;
 use crate::app::download_worker::{DownloadResult, wait_download_child};
-use crate::app::gallery_canonical_metadata::map_gallery_artifact_metadata;
+use crate::infrastructure::gallery_canonical_metadata::map_gallery_artifact_metadata;
 use crate::app::gallery_metadata_mapping::map_gallery_ui_metadata;
 use crate::domain::GalleryAnalysis;
 use crate::infrastructure::extractor_index::{
@@ -1101,7 +1101,7 @@ impl AppState {
             .chain(analysis.media.first().map(|media| &media.source_metadata))
             .collect();
         analysis.persisted_metadata = Some(
-            crate::app::gallery_canonical_metadata::map_gallery_canonical_metadata_from_roots(
+            crate::infrastructure::gallery_canonical_metadata::map_gallery_canonical_metadata_from_roots(
                 &roots,
             ),
         );

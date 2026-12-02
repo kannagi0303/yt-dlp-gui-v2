@@ -6,7 +6,6 @@ import GalleryRangePage from './pages/GalleryRangePage.svelte';
 import FormatPage from './pages/FormatPage.svelte';
 import TimeRangePage from './pages/TimeRangePage.svelte';
 import ChapterRangePage from './pages/ChapterRangePage.svelte';
-import SettingsPage from './pages/SettingsPage.svelte';
 
 export const routes = [
   { path: '/', component: HomePage },
@@ -17,5 +16,4 @@ export const routes = [
   { path: '/item/:itemIndex/format/:formatKind/', component: FormatPage },
   { path: '/item/:itemIndex/time-range/', component: TimeRangePage },
   { path: '/item/:itemIndex/chapter-range/', component: ChapterRangePage },
-  { path: '/settings/', component: SettingsPage },
 ];

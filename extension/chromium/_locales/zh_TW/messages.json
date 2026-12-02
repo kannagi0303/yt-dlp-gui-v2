@@ -587,6 +587,25 @@
   "settings": {
     "message": "設置"
   },
+  "optionsOpenFailed": { "message": "無法開啟外掛選項頁面。" },
+  "extensionOptionsTab": { "message": "外掛設定" },
+  "sharedOptionsTab": { "message": "共用設定" },
+  "sharedDownloadDirectory": { "message": "下載資料夾" },
+  "sharedChooseFolder": { "message": "選擇資料夾" },
+  "sharedCache": { "message": "快取" },
+  "sharedCacheCustom": { "message": "指定快取資料夾" },
+  "sharedCacheDefault": { "message": "預設快取" },
+  "sharedCacheWindows": { "message": "Windows 暫存資料夾" },
+  "sharedCacheRestartHint": { "message": "桌面程式重新啟動後會使用新的快取位置。" },
+  "sharedProxyEnabled": { "message": "使用代理伺服器" },
+  "sharedProxyUrl": { "message": "代理伺服器網址" },
+  "sharedProxyDesktopOnly": { "message": "現有的進階代理網址請在桌面程式修改。" },
+  "sharedDependencyTools": { "message": "依賴工具" },
+  "sharedAutoUpdateDependencies": { "message": "自動更新依賴工具" },
+  "sharedReloadSettings": { "message": "重試" },
+  "sharedSettingsWorking": { "message": "處理中…" },
+  "sharedSettingsSaved": { "message": "共用設定已儲存。" },
+  "sharedSettingsFailed": { "message": "無法讀取或變更共用設定：{message}" },
   "saveSiteCookies": {
     "message": "傳送 Cookie 至 yt-dlp-gui 保存"
   },

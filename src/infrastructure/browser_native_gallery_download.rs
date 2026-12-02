@@ -13,7 +13,7 @@ use std::{
 };
 
 use crate::{
-    app::gallery_canonical_metadata::map_gallery_artifact_metadata,
+    infrastructure::gallery_canonical_metadata::map_gallery_artifact_metadata,
     infrastructure::{
         gallery_dl::{
             GalleryDlMetadataEvent, PreparedGalleryDlDownload, parse_gallery_dl_download_event,

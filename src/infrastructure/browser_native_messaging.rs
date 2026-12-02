@@ -8,7 +8,6 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    fs,
     io::{BufReader, Read, Write},
     path::{Path, PathBuf},
     process::Stdio,
@@ -36,9 +35,9 @@ mod browser_native_analysis_unified;
 mod browser_native_gallery_download;
 
 pub const HOST_NAME: &str = "kannagi0303.yt_dlp_gui";
-const HOST_NAMES: [&str; 1] = [HOST_NAME];
+
 pub const EXTENSION_ID: &str = "jnhdidpednnfdphbcbeignbhceemminn";
-const EXTENSION_ORIGIN: &str = "chrome-extension://jnhdidpednnfdphbcbeignbhceemminn/";
+pub(super) const EXTENSION_ORIGIN: &str = "chrome-extension://jnhdidpednnfdphbcbeignbhceemminn/";
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 const MAX_URL_BYTES: usize = 8192;
@@ -85,32 +84,7 @@ const NATIVE_CAPABILITIES: &[&str] = &[
     "directory.open.v1",
 ];
 
-const BROWSERS: [(&str, &str); 3] = [
-    ("chrome", r"Google\Chrome"),
-    ("brave", r"BraveSoftware\Brave-Browser"),
-    ("edge", r"Microsoft\Edge"),
-];
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BrowserIntegrationStatus {
-    pub enabled: bool,
-    pub chrome_registered: bool,
-    pub brave_registered: bool,
-    pub edge_registered: bool,
-    pub extension_id: &'static str,
-    pub manifest_path: String,
-}
-
-#[derive(Serialize)]
-struct NativeHostManifest<'a> {
-    name: &'a str,
-    description: &'a str,
-    path: String,
-    #[serde(rename = "type")]
-    host_type: &'a str,
-    allowed_origins: [&'a str; 1],
-}
+pub use super::native_host_registration::{browser_integration_status, synchronize_browser_integration};
 
 #[derive(Serialize)]
 struct NativeResponse<'a> {
@@ -134,200 +108,6 @@ fn host_protocol_info() -> Value {
             "chaptersPerItem": MAX_CHAPTERS_PER_ITEM
         }
     })
-}
-
-fn integration_dir() -> Result<PathBuf, String> {
-    let local = std::env::var_os("LOCALAPPDATA")
-        .ok_or_else(|| "LOCALAPPDATA is unavailable.".to_owned())?;
-    Ok(PathBuf::from(local)
-        .join("yt-dlp-gui-v2")
-        .join("NativeMessaging"))
-}
-
-fn manifest_path(host_name: &str) -> Result<PathBuf, String> {
-    Ok(integration_dir()?.join(format!("{host_name}.json")))
-}
-
-fn current_executable() -> Result<PathBuf, String> {
-    std::env::current_exe().map_err(|error| format!("Could not locate the application: {error}"))
-}
-
-#[cfg(windows)]
-fn registry_key(browser: &str, host_name: &str) -> String {
-    format!(r"Software\{browser}\NativeMessagingHosts\{host_name}")
-}
-
-#[cfg(windows)]
-fn registered_manifest(browser: &str, host_name: &str) -> Option<PathBuf> {
-    use winreg::{RegKey, enums::HKEY_CURRENT_USER};
-    RegKey::predef(HKEY_CURRENT_USER)
-        .open_subkey(registry_key(browser, host_name))
-        .ok()?
-        .get_value::<String, _>("")
-        .ok()
-        .map(PathBuf::from)
-}
-
-#[cfg(not(windows))]
-fn registered_manifest(_browser: &str, _host_name: &str) -> Option<PathBuf> {
-    None
-}
-
-#[cfg(windows)]
-fn set_registered_manifest(browser: &str, host_name: &str, path: &Path) -> Result<(), String> {
-    use winreg::{RegKey, enums::HKEY_CURRENT_USER};
-    let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
-        .create_subkey(registry_key(browser, host_name))
-        .map_err(|error| format!("Could not create the {browser} Native Host key: {error}"))?;
-    key.set_value("", &path.to_string_lossy().as_ref())
-        .map_err(|error| format!("Could not register the {browser} Native Host: {error}"))
-}
-
-#[cfg(windows)]
-fn remove_registered_manifest(browser: &str, host_name: &str) -> Result<(), String> {
-    use std::io::ErrorKind;
-    use winreg::{RegKey, enums::HKEY_CURRENT_USER};
-    match RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(registry_key(browser, host_name)) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!(
-            "Could not remove the {browser} Native Host: {error}"
-        )),
-    }
-}
-
-fn manifest_is_current(path: &Path, executable: &Path, host_name: &str) -> bool {
-    fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .is_some_and(|value| {
-            value.get("name").and_then(Value::as_str) == Some(host_name)
-                && value.get("type").and_then(Value::as_str) == Some("stdio")
-                && value
-                    .get("path")
-                    .and_then(Value::as_str)
-                    .is_some_and(|path| PathBuf::from(path) == executable)
-                && value
-                    .get("allowed_origins")
-                    .and_then(Value::as_array)
-                    .is_some_and(|origins| {
-                        origins.len() == 1 && origins[0].as_str() == Some(EXTENSION_ORIGIN)
-                    })
-        })
-}
-
-pub fn browser_integration_status() -> Result<BrowserIntegrationStatus, String> {
-    let manifest = manifest_path(HOST_NAME)?;
-    let executable = current_executable()?;
-    let registered = BROWSERS.map(|(_, browser)| {
-        HOST_NAMES.iter().all(|host_name| {
-            let Ok(path) = manifest_path(host_name) else {
-                return false;
-            };
-            registered_manifest(browser, host_name).as_deref() == Some(path.as_path())
-        })
-    });
-    let manifest_valid = HOST_NAMES.iter().all(|host_name| {
-        manifest_path(host_name)
-            .is_ok_and(|path| manifest_is_current(&path, &executable, host_name))
-    });
-    Ok(BrowserIntegrationStatus {
-        enabled: manifest_valid && registered.iter().all(|value| *value),
-        chrome_registered: registered[0],
-        brave_registered: registered[1],
-        edge_registered: registered[2],
-        extension_id: EXTENSION_ID,
-        manifest_path: manifest.display().to_string(),
-    })
-}
-
-#[cfg(windows)]
-pub fn synchronize_browser_integration(
-    preferred_enabled: bool,
-) -> Result<BrowserIntegrationStatus, String> {
-    let status = browser_integration_status()?;
-    if preferred_enabled {
-        return if status.enabled {
-            Ok(status)
-        } else {
-            enable_browser_integration()
-        };
-    }
-
-    let has_registration = BROWSERS.iter().any(|(_, browser)| {
-        HOST_NAMES
-            .iter()
-            .any(|host_name| registered_manifest(browser, host_name).is_some())
-    });
-    let has_manifest = HOST_NAMES
-        .iter()
-        .any(|host_name| manifest_path(host_name).is_ok_and(|path| path.exists()));
-    if has_registration || has_manifest {
-        disable_browser_integration()
-    } else {
-        Ok(status)
-    }
-}
-
-#[cfg(not(windows))]
-pub fn synchronize_browser_integration(
-    _preferred_enabled: bool,
-) -> Result<BrowserIntegrationStatus, String> {
-    Err("Browser integration currently supports Windows only.".to_owned())
-}
-
-#[cfg(windows)]
-pub fn enable_browser_integration() -> Result<BrowserIntegrationStatus, String> {
-    let executable = current_executable()?;
-    for host_name in HOST_NAMES {
-        let path = manifest_path(host_name)?;
-        super::app_update_files::ensure_update_directory(path.parent().expect("manifest has parent"))?;
-        super::app_update_files::plain_file_exists(&path)?;
-        let manifest = NativeHostManifest {
-            name: host_name,
-            description: "yt-dlp GUI browser integration",
-            path: executable.display().to_string(),
-            host_type: "stdio",
-            allowed_origins: [EXTENSION_ORIGIN],
-        };
-        let mut bytes = serde_json::to_vec_pretty(&manifest)
-            .map_err(|error| format!("Could not serialize the Native Host manifest: {error}"))?;
-        bytes.push(b'\n');
-        super::yaml_store::write_bytes_atomically(&path, &bytes)?;
-        for (_, browser) in BROWSERS {
-            set_registered_manifest(browser, host_name, &path)?;
-        }
-    }
-    browser_integration_status()
-}
-
-#[cfg(not(windows))]
-pub fn enable_browser_integration() -> Result<BrowserIntegrationStatus, String> {
-    Err("Browser integration currently supports Windows only.".to_owned())
-}
-
-#[cfg(windows)]
-pub fn disable_browser_integration() -> Result<BrowserIntegrationStatus, String> {
-    for host_name in HOST_NAMES {
-        for (_, browser) in BROWSERS {
-            remove_registered_manifest(browser, host_name)?;
-        }
-        match fs::remove_file(manifest_path(host_name)?) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(format!(
-                    "Could not remove the Native Host manifest: {error}"
-                ));
-            }
-        }
-    }
-    browser_integration_status()
-}
-
-#[cfg(not(windows))]
-pub fn disable_browser_integration() -> Result<BrowserIntegrationStatus, String> {
-    Err("Browser integration currently supports Windows only.".to_owned())
 }
 
 fn validated_url(value: &Value) -> Result<&str, String> {
@@ -1287,7 +1067,7 @@ fn progress_event(line: &str) -> Option<Value> {
 
 // Analysis and tool detection need no writable destination. Report the
 // configured path without creating it or forcing the user to reselect it.
-fn configured_output_directory_display(config: &AppConfig) -> String {
+pub(super) fn configured_output_directory_display(config: &AppConfig) -> String {
     resolve_output_dir(&config.download_dir)
         .map(|path| path.display().to_string())
         .unwrap_or_else(|_| config.download_dir.clone())
@@ -2079,6 +1859,18 @@ fn handle_request(request: &Value) -> Result<(&'static str, Value), String> {
                 }),
             ))
         }
+        Some("getSharedSettings") => Ok((
+            "Shared settings loaded",
+            super::browser_shared_settings::read()?,
+        )),
+        Some("updateSharedSettings") => Ok((
+            "Shared settings saved",
+            super::browser_shared_settings::update(request)?,
+        )),
+        Some("chooseSharedCacheDirectory") => Ok((
+            "Cache folder selection complete",
+            super::browser_shared_settings::choose_cache_directory()?,
+        )),
         Some("saveBrowserCookies") => {
             let saved = super::browser_cookie_persistence::save_and_enable(request)?;
             Ok((

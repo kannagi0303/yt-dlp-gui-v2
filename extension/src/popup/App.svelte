@@ -5,8 +5,10 @@
   import { popupController } from './popup-runtime.js';
   import { routes } from './routes.js';
   import { extensionTouchPolicy } from '../shared/framework7-interaction-policy.js';
+  import SettingsPage from '../options/SettingsPage.svelte';
 
   export let navigation = { key: null, route: '/' };
+  export let options = false;
   const themePreference = matchMedia('(prefers-color-scheme: dark)');
   let dark = themePreference.matches;
 
@@ -15,7 +17,7 @@
     id: 'me.kannagi.ytdlpgui.extension',
     theme: 'md',
     touch: extensionTouchPolicy,
-    routes,
+    routes: options ? [{ path: '/', component: SettingsPage }] : routes,
     smartSelect: {
       openIn: 'page',
       closeOnSelect: true,
@@ -27,6 +29,13 @@
   onMount(() => {
     const updateTheme = event => { dark = event.matches; };
     themePreference.addEventListener('change', updateTheme);
+    if (options) {
+      popupController.initOptions();
+      return () => {
+        themePreference.removeEventListener('change', updateTheme);
+        popupController.destroy();
+      };
+    }
     let disposed = false;
     let router = null;
     let pageResetRevision = 0;

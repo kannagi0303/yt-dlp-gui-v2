@@ -1,5 +1,7 @@
 # Rust build output.
 /target/
+/dist/
+/extension/chromium/extension.zip
 /extension/xmp-wasm/target/
 
 # Private Codex workspace state and machine-first notes.
@@ -12,6 +14,7 @@
 # Local data / notice preparation tools; builds consume prepared inputs.
 /scripts/*
 !/scripts/export-project-zip.ps1
+!/scripts/build-host.ps1
 /assets/third-party/
 /resources/
 
@@ -37,6 +40,7 @@
 
 # Local build artifacts at repo root.
 /yt-dlp-gui.exe
+/yt-dlp-host.exe
 /*.pdb
 /*.zip
 

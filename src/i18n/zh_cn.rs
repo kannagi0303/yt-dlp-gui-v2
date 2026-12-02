@@ -61,6 +61,8 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "about.availability.missing" => "未找到",
         "tab.advanced" => "高级",
         "advance.browser_integration" => "浏览器连接",
+        "advance.browser_owner_host" => "独立 Host",
+        "advance.browser_use_gui" => "改用桌面程序",
         "advance.browser_connection" => "浏览器连接",
         "advance.browser_connection_enabled" => "已为 {browsers} 启用",
         "advance.browser_connection_disabled" => "连接 Chrome、Brave 和 Edge",

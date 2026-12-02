@@ -11,7 +11,7 @@ use super::tools::{CacheLocationMode, FileTimeMode, ToolPaths};
 #[path = "config_document.rs"]
 mod document;
 #[path = "config_update_cache.rs"]
-mod update_cache;
+pub(super) mod update_cache;
 
 pub(crate) use update_cache::{
     import_runtime_component_update_cache, read_runtime_component_update_cache, write_runtime_component_update_cache,
@@ -22,6 +22,14 @@ pub(crate) use update_cache::{
 pub struct ConfigFileOption {
     pub name: String,
     pub path: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum BrowserIntegrationOwner {
+    #[default]
+    Gui,
+    Host,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -87,6 +95,7 @@ pub struct AppConfig {
     pub youtube_high_risk_playlist_prompt: bool,
     pub windows_toast_enabled: bool,
     pub browser_integration_enabled: bool,
+    pub(crate) browser_integration_owner: BrowserIntegrationOwner,
     pub music_volume: f32,
     pub music_playback_mode: String,
     #[serde(skip_serializing)]
@@ -944,6 +953,7 @@ impl Default for AppConfig {
             youtube_high_risk_playlist_prompt: true,
             windows_toast_enabled: false,
             browser_integration_enabled: true,
+            browser_integration_owner: BrowserIntegrationOwner::Gui,
             music_volume: 0.80,
             music_playback_mode: "sequential".to_owned(),
             queue_display_mode: "normal".to_owned(),
@@ -1078,18 +1088,23 @@ impl AppConfig {
         let path = self.config_path.as_ref().ok_or("Settings path is unavailable")?;
         let _guard = update_cache::lock_config_file(path)?;
         let mut latest = update_cache::read_config_locked(&_guard)?.unwrap_or_default();
-        latest.auto_update_dependencies = enabled;
+        latest.apply_auto_update_dependencies(enabled)?;
+        update_cache::write_config_to_path_locked(&_guard, &latest)?;
+        self.auto_update_dependencies = enabled;
+        Ok(())
+    }
+
+    pub(super) fn apply_auto_update_dependencies(&mut self, enabled: bool) -> Result<(), String> {
+        self.auto_update_dependencies = enabled;
         if !enabled {
             // Invalidate a queued Host ticket even if the user turns the
             // preference back on before the one-shot worker actually starts.
-            if let Some(mut state) = super::passive_dependency_observer::PassiveYtDlpState::decode(latest.passive_yt_dlp_state.as_ref()) {
+            if let Some(mut state) = super::passive_dependency_observer::PassiveYtDlpState::decode(self.passive_yt_dlp_state.as_ref()) {
                 state.native_pending = None;
                 state.enable_generation = state.enable_generation.saturating_add(1);
-                latest.passive_yt_dlp_state = Some(serde_yaml::to_value(state).map_err(|error| error.to_string())?);
+                self.passive_yt_dlp_state = Some(serde_yaml::to_value(state).map_err(|error| error.to_string())?);
             }
         }
-        update_cache::write_config_to_path_locked(&_guard, &latest)?;
-        self.auto_update_dependencies = enabled;
         Ok(())
     }
 
@@ -1410,6 +1425,10 @@ pub(super) fn try_passive_publication_config() -> Option<PassivePublicationConfi
 
 fn config_file_path() -> PathBuf {
     let app_dir = portable_root_dir();
+    #[cfg(not(feature = "desktop"))]
+    let file_name = "yt-dlp-gui.yaml";
+    // Preserve the existing setting name for renamed desktop installations.
+    #[cfg(feature = "desktop")]
     let file_name = std::env::current_exe()
         .ok()
         .and_then(|path| {

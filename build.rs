@@ -1,9 +1,11 @@
 use std::time::{SystemTime as StdSystemTime, UNIX_EPOCH};
 
+#[cfg(feature = "desktop")]
 #[path = "build_support/aura_shader.rs"]
 mod aura_shader;
 
 fn main() {
+    #[cfg(feature = "desktop")]
     aura_shader::compile();
     let build_date = build_date_string();
     emit_build_date(&build_date);

@@ -4,7 +4,9 @@ use crate::{
     app::state::AppState, infrastructure::browser_native_messaging::browser_integration_status,
 };
 
-use super::settings_components::{SettingsFormLayout, settings_section, settings_toggle_row};
+use super::settings_components::{
+    SettingsFormLayout, settings_flexible_form_row, settings_section, settings_toggle_row,
+};
 
 pub(super) fn render_browser_integration_section(
     tui: &mut Tui,
@@ -39,14 +41,30 @@ pub(super) fn render_browser_integration_section(
                     tui,
                     form,
                     state.ui_i18n_text_for_key("advance.browser_connection"),
-                    state.config.browser_integration_enabled && status.enabled,
+                    status.enabled,
                     &detail,
                 ) {
                     state.set_browser_integration_enabled(enabled);
                 }
+                if status.owned_by_host {
+                    let mut select_gui = false;
+                    settings_flexible_form_row(
+                        tui,
+                        form,
+                        state.ui_i18n_text_for_key("advance.browser_owner_host"),
+                        |ui| {
+                            select_gui = ui
+                                .button(state.ui_i18n_text_for_key("advance.browser_use_gui"))
+                                .clicked();
+                        },
+                    );
+                    if select_gui {
+                        state.select_gui_browser_integration();
+                    }
+                }
             }
             Err(error) => {
-                super::settings_components::settings_flexible_form_row(
+                settings_flexible_form_row(
                     tui,
                     form,
                     state.ui_i18n_text_for_key("advance.browser_connection"),
