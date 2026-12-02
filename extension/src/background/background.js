@@ -6,6 +6,8 @@ import { ANALYSIS_CACHE_VERSION, analysisKeys, preferFreshAnalysisResponse } fro
 import { installTimelineBrowsePort } from './gallery-timeline-port.js';
 import { albumGalleryMedia, isValidGalleryMedia } from '../album/album-data.js';
 import { createMatcher } from '../matcher/url-matcher.js';
+import { withExtractorRecognition } from './native-extractor-recognition.js';
+import { installDependencyToolPort } from './dependency-tool-port.js';
 import { NATIVE_HOST_HELP_URL, isNativeHostMissingError } from '../shared/native-host-errors.js';
 import { hostProtocolFrom, withClientProtocol } from '../shared/native-protocol.js';
 import { siteDomainFromUrl } from '../shared/site-domain.js';
@@ -18,6 +20,7 @@ installTimelineBrowsePort(readTimeline);
 const browserDownloads = createBrowserDownloadJobs({ readTimeline });
 
 const HOST = 'kannagi0303.yt_dlp_gui';
+installDependencyToolPort(HOST);
 const TASK_EVENT = 'YT_DLP_GUI_TASK_EVENT';
 const ANALYSIS_EVENT = 'YT_DLP_GUI_ANALYSIS_EVENT';
 const ENABLED_ICONS = { 16: '/icons/app-enabled-16.png', 32: '/icons/app-enabled-32.png' };
@@ -227,7 +230,7 @@ async function withBrowserCookies(request) {
   const traceId = request.traceId || operationTraceId();
   recordDiagnostic('cookies.start', { traceId });
   try {
-    const prepared = await prepareBrowserCookies({ ...request, traceId });
+    const prepared = await prepareBrowserCookies(await withExtractorRecognition({ ...request, traceId }, matcherReady));
     recordDiagnostic('cookies.resolved', { traceId, cookieCount: prepared.browserCookies?.length || 0 });
     return prepared;
   } catch (error) {

@@ -337,6 +337,7 @@ impl ComponentUpdateSnapshot {
 #[derive(Clone, Debug)]
 pub enum ComponentUpdateAction {
     CheckAll,
+    CheckMany(Vec<ManagedComponentId>),
     UpdateAllManaged,
     UpdateMany(Vec<ManagedComponentId>),
     UpdateOne(ManagedComponentId),
@@ -605,7 +606,7 @@ fn remove_legacy_component_history() {
     }
 }
 
-fn read_component_update_history() -> ComponentUpdateSnapshot {
+pub(super) fn read_component_update_history() -> ComponentUpdateSnapshot {
     if let Some(value) = super::config::read_runtime_component_update_cache() {
         if let Ok(snapshot) = serde_yaml::from_value::<ComponentUpdateSnapshot>(value) {
             remove_legacy_component_history();
@@ -721,6 +722,7 @@ pub fn run_component_update_action(
     snapshot.running = true;
     snapshot.message = match &action {
         ComponentUpdateAction::CheckAll => "checking updates".to_owned(),
+        ComponentUpdateAction::CheckMany(_) => "checking updates".to_owned(),
         ComponentUpdateAction::UpdateAllManaged => "updating managed components".to_owned(),
         ComponentUpdateAction::UpdateMany(ids) => update_many_message(ids),
         ComponentUpdateAction::UpdateOne(id) => format!("updating {}", id.label()),
@@ -737,6 +739,10 @@ pub fn run_component_update_action(
     let result = match action {
         ComponentUpdateAction::CheckAll => {
             check_all_components(&mut snapshot, proxy_url.as_deref(), cache_root, &mut emit)
+        }
+        ComponentUpdateAction::CheckMany(ids) => {
+            let ids = deduplicate_component_ids(ids);
+            check_components(&mut snapshot, &ids, proxy_url.as_deref(), cache_root, &mut emit)
         }
         ComponentUpdateAction::UpdateAllManaged => {
             update_all_managed(&mut snapshot, proxy_url.as_deref(), cache_root, &mut emit)
@@ -779,7 +785,7 @@ fn mark_action_entries_started(
 ) {
     let ids = component_update_action_initial_ids(action);
     let message = match action {
-        ComponentUpdateAction::CheckAll => "checking",
+        ComponentUpdateAction::CheckAll | ComponentUpdateAction::CheckMany(_) => "checking",
         ComponentUpdateAction::UpdateAllManaged
         | ComponentUpdateAction::UpdateMany(_)
         | ComponentUpdateAction::UpdateOne(_) => "queued",
@@ -803,7 +809,7 @@ fn component_update_action_initial_ids(action: &ComponentUpdateAction) -> Vec<Ma
         ComponentUpdateAction::CheckAll | ComponentUpdateAction::UpdateAllManaged => {
             runtime_component_ids()
         }
-        ComponentUpdateAction::UpdateMany(ids) => deduplicate_component_ids(ids.clone()),
+        ComponentUpdateAction::CheckMany(ids) | ComponentUpdateAction::UpdateMany(ids) => deduplicate_component_ids(ids.clone()),
         ComponentUpdateAction::UpdateOne(id) => vec![*id],
     }
 }

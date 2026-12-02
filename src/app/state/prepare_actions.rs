@@ -770,13 +770,7 @@ impl AppState {
         // Validate the selection before changing either persistent or live state.
         crate::infrastructure::runtime_paths::resolve_application_path(Path::new(path.trim()))?;
         let previous = self.config.clone();
-        match tool {
-            DependencyTool::YtDlp => self.config.set_yt_dlp_path(path),
-            DependencyTool::GalleryDl => self.config.set_gallery_dl_path(path),
-            DependencyTool::Ffmpeg => self.config.set_ffmpeg_path(path),
-            DependencyTool::Aria2c => self.config.set_aria2c_path(path),
-            DependencyTool::Deno => self.config.set_deno_path(path),
-        }
+        self.config.set_dependency_path(tool, path);
         if let Err(error) = self.config.save() {
             self.config = previous;
             return Err(error);

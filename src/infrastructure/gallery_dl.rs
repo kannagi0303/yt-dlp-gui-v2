@@ -98,7 +98,13 @@ impl GalleryDlBackend {
         tool_paths: &ToolPaths,
         use_cookies: bool,
     ) -> Result<GalleryDlAnalyzeOutput, super::AnalyzeError> {
-        self.analyze_metadata_detailed(url, tool_paths, use_cookies, true)
+        let mut output = self.analyze_metadata_detailed(url, tool_paths, use_cookies, true)?;
+        #[cfg(feature = "desktop")]
+        {
+            output.analysis.root_extractor = super::extractor_index::matching_gallery_extractor(url)
+                .ok().flatten().unwrap_or_default();
+        }
+        Ok(output)
     }
 
     /// A proven root Dispatch only needs its Queue messages to count feeds.
@@ -110,9 +116,8 @@ impl GalleryDlBackend {
         url: &str,
         tool_paths: &ToolPaths,
         use_cookies: bool,
+        dispatch_only: bool,
     ) -> Result<bool, String> {
-        let (_, metadata) = super::extractor_index::matching_extractor_metadata(url)?;
-        let dispatch_only = analysis_policy::is_proven_root_dispatch(metadata.as_ref());
         let analysis = self
             .analyze_metadata_detailed(url, tool_paths, use_cookies, !dispatch_only)
             .map_err(|error| error.message)?
@@ -199,7 +204,7 @@ impl GalleryDlBackend {
             &output,
             Some(&parsed),
         );
-        let mut analysis = parsed.map_err(|message| {
+        let analysis = parsed.map_err(|message| {
             let detail = String::from_utf8_lossy(&output.stderr);
             let detail = detail.trim();
             failure(if detail.is_empty() {
@@ -208,11 +213,6 @@ impl GalleryDlBackend {
                 format!("{message}\n\n{detail}")
             })
         })?;
-        // Auxiliary scope lookup must not invalidate successful forced analysis.
-        analysis.root_extractor = super::extractor_index::matching_gallery_extractor(url)
-            .ok()
-            .flatten()
-            .unwrap_or_default();
         Ok(GalleryDlAnalyzeOutput {
             analysis,
             command_line,
@@ -223,23 +223,7 @@ impl GalleryDlBackend {
     /// (-J) does not compute. DownloadJob with download=false emits after/skip
     /// metadata without downloading, persisting an archive or updating cookies.
     /// Desktop's bounded -J analysis remains independent and unchanged.
-    pub fn analyze_browser_url(
-        &self,
-        url: &str,
-        tool_paths: &ToolPaths,
-        use_cookies: bool,
-    ) -> Result<GalleryDlAnalyzeOutput, String> {
-        self.analyze_browser_window(
-            url,
-            tool_paths,
-            use_cookies,
-            None,
-            1,
-            analysis_policy::ANALYSIS_POST_LIMIT,
-        )
-    }
-
-    pub fn analyze_browser_window(
+    pub(super) fn analyze_browser_window_stream(
         &self,
         url: &str,
         tool_paths: &ToolPaths,
@@ -247,26 +231,7 @@ impl GalleryDlBackend {
         range: Option<&crate::domain::GalleryDownloadRange>,
         start: u32,
         end: u32,
-    ) -> Result<GalleryDlAnalyzeOutput, String> {
-        self.analyze_browser_window_stream(
-            url,
-            tool_paths,
-            use_cookies,
-            range,
-            start,
-            end,
-            |_, _| Ok(()),
-        )
-    }
-
-    pub fn analyze_browser_window_stream(
-        &self,
-        url: &str,
-        tool_paths: &ToolPaths,
-        use_cookies: bool,
-        range: Option<&crate::domain::GalleryDownloadRange>,
-        start: u32,
-        end: u32,
+        recognition: &super::browser_extractor::GalleryHint,
         on_post: impl FnMut(&GalleryAnalysis, usize) -> Result<(), String>,
     ) -> Result<GalleryDlAnalyzeOutput, String> {
         let mut prepared =
@@ -291,15 +256,12 @@ impl GalleryDlBackend {
             .map(crate::domain::GalleryDownloadRange::post_filter)
             .transpose()?
             .flatten();
-        let root_metadata = super::extractor_index::matching_extractor_metadata(url)
-            .ok()
-            .and_then(|(_, gallery)| gallery);
         analysis_policy::append_post_window(
             &mut prepared.command,
             start,
             end,
             filter.is_some(),
-            root_metadata.as_ref().map(|metadata| metadata.key.as_str()),
+            if recognition.approximate { None } else { recognition.key.as_deref() },
         );
         if let Some(filter) = filter {
             prepared.command.arg("--post-filter").arg(filter);
@@ -310,10 +272,9 @@ impl GalleryDlBackend {
         if analysis.media.is_empty() && range.is_none() {
             return Err("gallery-dl did not emit browser media metadata.".into());
         }
-        analysis.root_extractor = super::extractor_index::matching_gallery_extractor(url)
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        if !recognition.approximate {
+            analysis.root_extractor.clone_from(&recognition.name);
+        }
         Ok(GalleryDlAnalyzeOutput {
             analysis,
             command_line,

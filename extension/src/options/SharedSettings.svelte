@@ -1,7 +1,8 @@
 <script>
   import { onMount } from 'svelte';
-  import { Block, Button, List, ListInput, ListItem } from 'framework7-svelte';
+  import { Block, Button, List, ListInput } from 'framework7-svelte';
   import { t } from '../shared/i18n.js';
+  import DependencyTools from './DependencyTools.svelte';
 
   let settings;
   let baseline = {};
@@ -103,11 +104,8 @@
       <input type="checkbox" bind:checked={draft.autoUpdateDependencies} disabled={busy} />
       <span>{t('sharedAutoUpdateDependencies')}</span>
     </label>
-    <List strong dividers outline>
-      {#each settings.dependencies as tool (tool.name)}
-        <ListItem title={tool.name} after={t(tool.available ? 'toolAvailable' : 'toolUnavailable')} />
-      {/each}
-    </List>
+    <DependencyTools tools={settings.dependencies} disabled={busy}
+      onRows={dependencies => settings = { ...settings, dependencies }} />
   </Block>
 
   <Block inset class="tool-settings">

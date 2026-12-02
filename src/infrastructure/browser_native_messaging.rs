@@ -529,17 +529,15 @@ fn stream_gallery_analysis(
     }
     let reading = request["action"] == "galleryRead";
     let backend = GalleryDlBackend::from_tool_paths(&tools);
-    let root_extractor = super::extractor_index::matching_gallery_extractor(url)
-        .ok()
-        .flatten()
-        .unwrap_or_default();
-    let source_scope = match crate::domain::gallery_source_scope(&root_extractor) {
+    let recognition = super::browser_extractor::gallery_hint(request, url)?;
+    let root_extractor = if recognition.approximate { "" } else { recognition.name.as_str() };
+    let source_scope = match crate::domain::gallery_source_scope(root_extractor) {
         crate::domain::GallerySourceScope::Timeline => "timeline",
         crate::domain::GallerySourceScope::SinglePost => "single-post",
         crate::domain::GallerySourceScope::Unknown => "unknown",
     };
     let range = if reading {
-        Some(super::browser_gallery_timeline::range(request, url)?)
+        Some(super::browser_gallery_timeline::range(request, root_extractor)?)
     } else {
         None
     };
@@ -549,14 +547,14 @@ fn stream_gallery_analysis(
     } else {
         (1, 2, 10)
     };
-    if reading && !backend.supports_bounded_timeline_feed(url, &tools, use_cookies)? {
+    if reading && !backend.supports_bounded_timeline_feed(url, &tools, use_cookies, recognition.delegated)? {
         return Err(
             "This source delegates multiple feeds; bounded timeline reading is unsupported.".into(),
         );
     }
     let mut streamed_delivered = 0;
     let gallery = backend.analyze_browser_window_stream(
-        url, &tools, use_cookies, range.as_ref(), start, end, |analysis, index| {
+        url, &tools, use_cookies, range.as_ref(), start, end, &recognition, |analysis, index| {
             if cancelled.load(Ordering::Acquire) { return Err("Gallery analysis was cancelled.".into()); }
             if reading {
                 if index >= page_size as usize { return Ok(()); } // No metadata lookahead in UI.
@@ -749,7 +747,8 @@ fn stream_analysis_inner(
         // Only this unstreamed, current-source attempt can recover inline.
         // No item frame has been emitted yet; do not replay the request, the
         // playlist worker, the other backend, or any downloaded artifact.
-        let analyze = || analyze_current_source(&tools, url, config.use_browser_cookies);
+        let source_scope = super::browser_extractor::yt_scope(request, url)?;
+        let analyze = || analyze_current_source(&tools, url, config.use_browser_cookies, source_scope);
         let output = match analyze() {
             Ok(output) => output,
             Err(original_error) => {
@@ -838,15 +837,17 @@ fn analyze_current_source(
     tools: &ToolPaths,
     url: &str,
     use_cookies: bool,
+    scope: super::yt_dlp_source_analysis::YtSourceScope,
 ) -> Result<super::yt_dlp_source_analysis::DesktopSourceAnalysis, String> {
     // Mixed YouTube URL: preserve explicit current-video intent, not feed routing.
     let single = super::youtube_url_has_video_and_playlist(url)
         .then(|| super::youtube_url_force_single_video(url))
         .flatten();
-    super::yt_dlp_source_analysis::analyze_desktop_source(
+    super::yt_dlp_source_analysis::analyze_source_with_scope(
         tools,
         single.as_deref().unwrap_or(url),
         use_cookies,
+        if single.is_some() { super::yt_dlp_source_analysis::YtSourceScope::Unknown } else { scope },
     )
     .map_err(|error| error.message)
 }
@@ -1399,6 +1400,7 @@ fn stream_gallery_post_download(
 ) -> Result<Value, String> {
     use super::gallery_dl::GalleryDlBackend;
     let url = validated_url(request.get("url").unwrap_or(&Value::Null))?;
+    let recognition = super::browser_extractor::gallery_hint(request, url)?;
     let (config, tools) = AppConfig::load_runtime_with_cache()?;
     let destination = configured_download_directory(&config)?;
     let archive_mode = request
@@ -1421,12 +1423,12 @@ fn stream_gallery_post_download(
     let gallery = GalleryDlBackend::from_tool_paths(&tools);
     let mut prepared =
         gallery.prepare_item_download(url, download_destination, &tools, use_cookies)?;
-    let root = super::extractor_index::matching_gallery_extractor(url)?.unwrap_or_default();
     let is_timeline =
-        crate::domain::gallery_source_scope(&root) == crate::domain::GallerySourceScope::Timeline;
+        crate::domain::gallery_source_scope(&recognition.name) == crate::domain::GallerySourceScope::Timeline;
     if is_timeline || request.get("timelineRange").is_some() {
-        let range = super::browser_gallery_timeline::range(request, url)?;
-        if !gallery.supports_bounded_timeline_feed(url, &tools, use_cookies)? {
+        let root = if recognition.approximate { "" } else { recognition.name.as_str() };
+        let range = super::browser_gallery_timeline::range(request, root)?;
+        if !gallery.supports_bounded_timeline_feed(url, &tools, use_cookies, recognition.delegated)? {
             return Err(
                 "This source delegates multiple feeds; bounded timeline download is unsupported."
                     .into(),
@@ -1863,6 +1865,10 @@ fn handle_request(request: &Value) -> Result<(&'static str, Value), String> {
             "Shared settings loaded",
             super::browser_shared_settings::read()?,
         )),
+        Some("selectDependencyToolPath") => Ok((
+            "Dependency tool selection complete",
+            super::browser_dependency_tools::select_path(request)?,
+        )),
         Some("updateSharedSettings") => Ok((
             "Shared settings saved",
             super::browser_shared_settings::update(request)?,
@@ -2117,6 +2123,21 @@ pub fn run_native_host_if_requested() -> bool {
             )?;
             owner.handoff(&cancelled);
             Ok(())
+        } else if matches!(action, Some("checkDependencyTools" | "installDependencyTool" | "updateDependencyTool")) {
+            let mut output_error = None;
+            let mut data = super::browser_dependency_tools::run(&request, |progress| {
+                if output_error.is_none() {
+                    output_error = write_response(&mut writer, &NativeResponse {
+                        ok: true, message: "Dependency tool progress",
+                        data: Some(json!({"event":"dependencyProgress", "progress":progress})),
+                    }).err();
+                }
+            })?;
+            if let Some(error) = output_error { return Err(error); }
+            data["event"] = json!("dependencyComplete");
+            write_response(&mut writer, &NativeResponse {
+                ok: true, message: "Dependency tool operation complete", data: Some(data),
+            })
         } else {
             let (message, data) = handle_request(&request)?;
             write_response(

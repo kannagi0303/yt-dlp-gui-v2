@@ -4,25 +4,6 @@ use std::process::Command;
 
 pub(super) const ANALYSIS_POST_LIMIT: u32 = 2;
 
-/// The registry proves the actual upstream Dispatch helper and target tuple.
-/// Names, URL shapes or a small analysis sample are not delegation evidence.
-pub(super) fn is_proven_root_dispatch(
-    metadata: Option<&super::super::extractor_index::ExtractorMetadata>,
-) -> bool {
-    metadata.is_some_and(|metadata| {
-        metadata
-            .details
-            .get("basis")
-            .and_then(serde_json::Value::as_str)
-            == Some("upstream-dispatch")
-            && metadata
-                .details
-                .get("postRange")
-                .and_then(serde_json::Value::as_str)
-                == Some("delegated")
-    })
-}
-
 pub(super) fn append_profile_feed_policy(command: &mut Command) {
     // TikTok's bare profile dispatches avatar + posts by default. A profile is
     // a post feed in v2, so analysis, continuation and download must agree on

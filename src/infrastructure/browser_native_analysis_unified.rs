@@ -8,9 +8,7 @@ use super::{
     AppConfig, Arc, AtomicBool, NativeResponse, NativeUseOwner, Ordering, Value, Write, host_protocol_info, json,
     stream_analysis, validated_url, write_response,
 };
-use crate::infrastructure::extractor_index::{
-    MatchedTools, gallery_replaces_broken_yt, match_embedded_url,
-};
+use crate::infrastructure::browser_extractor::BrowserRecognition;
 use crate::infrastructure::gallery_dl::GalleryDlBackend;
 use crate::infrastructure::operation_diagnostics;
 #[path = "browser_analysis_frames.rs"]
@@ -41,15 +39,24 @@ fn overall_status(y: &str, g: &str, cancelled: bool) -> &'static str {
     "notFound"
 }
 
-fn matching_tools(url: &str, force_analysis: bool) -> Result<MatchedTools, String> {
-    if force_analysis {
-        Ok(MatchedTools {
-            yt_dlp: true,
-            gallery_dl: true,
-        })
-    } else {
-        match_embedded_url(url)
+struct MatchedTools {
+    yt_dlp: bool,
+    gallery_dl: bool,
+}
+
+fn matching_tools(request: &Value, url: &str) -> Result<(MatchedTools, bool), String> {
+    if let Some(recognition) = BrowserRecognition::read(request, url)? {
+        let broken = recognition.yt.as_ref().is_some_and(|yt| !yt.approximate && yt.working == Some(false));
+        return Ok((MatchedTools { yt_dlp: recognition.yt.is_some(), gallery_dl: recognition.gallery.is_some() }, broken));
     }
+    #[cfg(feature = "desktop")]
+    {
+        let matched = crate::infrastructure::extractor_index::match_embedded_url(url)?;
+        let broken = crate::infrastructure::extractor_index::gallery_replaces_broken_yt(url, matched, true)?;
+        Ok((MatchedTools { yt_dlp: matched.yt_dlp, gallery_dl: matched.gallery_dl }, broken))
+    }
+    #[cfg(not(feature = "desktop"))]
+    Err("Update the browser extension to supply extractor recognition.".into())
 }
 
 // A new action prevents older hosts from silently ignoring a single-tool choice.
@@ -90,15 +97,15 @@ pub(super) fn stream_unified_analysis(
     // User intent only restricts V2's authoritative routing decision.
     let allowed = allowed_tools(request)?;
     let (config, tool_paths) = AppConfig::load_runtime_with_cache()?;
-    let mut matched = matching_tools(url, config.force_analysis)?;
+    let (mut matched, broken_yt) = if config.force_analysis {
+        (MatchedTools { yt_dlp: true, gallery_dl: true }, false)
+    } else {
+        matching_tools(request, url)?
+    };
     matched.yt_dlp &= allowed.yt_dlp;
     matched.gallery_dl &= allowed.gallery_dl;
-    let skip_broken_yt = !config.force_analysis
-        && gallery_replaces_broken_yt(
-            url,
-            matched,
-            GalleryDlBackend::from_tool_paths(&tool_paths).is_available(),
-        )?;
+    let skip_broken_yt = broken_yt && matched.yt_dlp && matched.gallery_dl
+        && GalleryDlBackend::from_tool_paths(&tool_paths).is_available();
     if skip_broken_yt {
         matched.yt_dlp = false;
     }

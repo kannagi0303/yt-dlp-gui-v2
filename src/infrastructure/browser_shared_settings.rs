@@ -7,7 +7,6 @@ use super::{
     browser_native_messaging::configured_output_directory_display,
     config::{AppConfig, SerializableCacheLocationMode, runtime_config_file_path, update_cache},
     runtime_paths::configured_cache_root,
-    tool_install::{DependencyTool, dependency_tool_is_available},
 };
 
 #[derive(Deserialize)]
@@ -40,13 +39,7 @@ fn editable_proxy_url(value: &str) -> bool {
 
 pub(super) fn read() -> Result<Value, String> {
     let (config, tools) = AppConfig::load_runtime()?;
-    let dependencies = [
-        (DependencyTool::YtDlp, &tools.yt_dlp),
-        (DependencyTool::GalleryDl, &tools.gallery_dl),
-        (DependencyTool::Ffmpeg, &tools.ffmpeg),
-        (DependencyTool::Aria2c, &tools.aria2c),
-        (DependencyTool::Deno, &tools.deno),
-    ].map(|(tool, path)| json!({ "name": tool.label(), "available": dependency_tool_is_available(tool, path) }));
+    let dependencies = super::browser_dependency_tools::rows(&tools);
     let proxy_editable = editable_proxy_url(&config.proxy_url);
     Ok(json!({
         "downloadDirectory": configured_output_directory_display(&config),

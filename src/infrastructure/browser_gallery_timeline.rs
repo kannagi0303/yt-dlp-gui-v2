@@ -2,9 +2,8 @@
 use crate::domain::{GalleryDownloadRange, GallerySourceScope, gallery_source_scope};
 use serde_json::Value;
 
-pub(super) fn range(request: &Value, url: &str) -> Result<GalleryDownloadRange, String> {
-    let root = super::extractor_index::matching_gallery_extractor(url)?.unwrap_or_default();
-    if gallery_source_scope(&root) != GallerySourceScope::Timeline {
+pub(super) fn range(request: &Value, root: &str) -> Result<GalleryDownloadRange, String> {
+    if gallery_source_scope(root) != GallerySourceScope::Timeline {
         return Err("This URL is not a recognized timeline.".into());
     }
     let mut range: GalleryDownloadRange = serde_json::from_value(request["timelineRange"].clone())

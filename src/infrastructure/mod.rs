@@ -5,6 +5,8 @@ pub(crate) mod app_instance_registry;
 pub(crate) mod aria2_progress;
 pub(crate) mod async_http;
 mod browser_cookie_persistence;
+mod browser_dependency_tools;
+mod browser_extractor;
 mod browser_gallery_media;
 mod browser_gallery_path;
 mod browser_gallery_timeline;
@@ -25,6 +27,7 @@ pub(crate) mod download_workspace;
 pub(crate) mod delivery_file_preview;
 pub(crate) mod download_progress_format;
 pub(crate) mod download_workspace_recovery;
+#[cfg(feature = "desktop")]
 pub(crate) mod extractor_index;
 mod gallery_browser_stream;
 pub(crate) mod gallery_canonical_metadata;

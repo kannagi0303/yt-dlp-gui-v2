@@ -1,16 +1,16 @@
-import { t as e } from "./chunks/i18n-DLGEYIfr.js";
-import { a as t, c as n, d as r, i, l as a, n as o, o as s, r as c, s as l, t as u } from "./chunks/gallery-timeline-session-B34jMBHJ.js";
-import { d, f, i as p, l as m, p as h, r as g, s as _, t as v } from "./chunks/native-protocol-C9qRRC1y.js";
-import { t as y } from "./chunks/url-matcher-BEFa3rKt.js";
+import { t as e } from "./chunks/i18n-l988ANnP.js";
+import { a as t, c as n, d as r, i, l as a, n as o, o as s, r as c, s as l, t as u } from "./chunks/gallery-timeline-session-Bnk6laf5.js";
+import { d, f, i as p, l as m, p as h, r as g, s as _, t as v } from "./chunks/native-protocol-D6BjS4u6.js";
+import { t as y } from "./chunks/url-matcher-nckrrPNY.js";
 import { t as ee } from "./chunks/xmp-wasm-runtime-Cu3Bde6S.js";
 // src/shared/native-host-errors.js
-var b = "https://github.com/kannagi0303/yt-dlp-gui-v2/releases/latest";
-function te(e) {
+var te = "https://github.com/kannagi0303/yt-dlp-gui-v2/releases/latest";
+function ne(e) {
 	let t = String(e || "").toLowerCase();
 	return t.includes("native messaging host not found") || t.includes("specified native messaging host not found") || t.includes("failed to start native messaging host");
 }
 // src/background/gallery-timeline-port.js
-function ne(e) {
+function re(e) {
 	chrome.runtime.onConnect.addListener((t) => {
 		if (t.name !== "yt-dlp-gui-timeline-browse") return;
 		let n = new AbortController(), r = !1, i = (e) => {
@@ -36,15 +36,78 @@ function ne(e) {
 		});
 	});
 }
+// src/background/native-extractor-recognition.js
+var ie = /* @__PURE__ */ new Set([
+	"analyze",
+	"analyzeSelected",
+	"analyzeSources",
+	"analyzeIndexedSources",
+	"galleryRead"
+]);
+async function ae(e, t) {
+	if (!ie.has(e.action) && (e.action !== "download" || e.backend !== "g")) return e;
+	let { url: n, y: r, g: i } = (await t).classify(e.url);
+	return {
+		...e,
+		extractorRecognition: {
+			url: n,
+			yt: r ? {
+				sourceScope: r.sourceScope,
+				working: r.working ?? null,
+				approximate: r.approximate
+			} : null,
+			gallery: i ? {
+				name: i.name,
+				key: i.extractorKey ?? null,
+				approximate: i.approximate,
+				delegated: i.metadata?.basis === "upstream-dispatch" && i.metadata?.postRange === "delegated"
+			} : null
+		}
+	};
+}
+// src/background/dependency-tool-port.js
+var oe = /* @__PURE__ */ new Set([
+	"checkDependencyTools",
+	"installDependencyTool",
+	"updateDependencyTool"
+]);
+function se(e) {
+	chrome.runtime.onConnect.addListener((t) => {
+		if (t.name !== "yt-dlp-gui-dependency-tools" || t.sender?.url !== chrome.runtime.getURL("options.html")) return;
+		let n = !1, r = !0, i = (e) => {
+			if (r) try {
+				t.postMessage(e);
+			} catch {
+				r = !1;
+			}
+		};
+		t.onDisconnect.addListener(() => {
+			r = !1;
+		}), t.onMessage.addListener((t) => {
+			if (n || !oe.has(t?.action)) return;
+			n = !0;
+			let r = chrome.runtime.connectNative(e), a = !1;
+			r.onMessage.addListener((e) => {
+				i(e), e.ok && e.data?.event !== "dependencyComplete" || (a = !0, r.disconnect());
+			}), r.onDisconnect.addListener(() => {
+				let e = chrome.runtime.lastError?.message;
+				a || i({
+					ok: !1,
+					message: e
+				});
+			}), r.postMessage(t);
+		});
+	});
+}
 // src/background/browser-download-save.js
-async function re(e, t) {
+async function ce(e, t) {
 	let n = new Uint8Array(await e.arrayBuffer()), r = [];
 	for (let e = 0; e < n.length; e += 24576) t?.throwIfAborted(), r.push(btoa(String.fromCharCode(...n.subarray(e, e + 24576))));
 	return `data:${/^[\w.+-]+\/[\w.+-]+$/.test(e.type) ? e.type : "application/octet-stream"};base64,${r.join("")}`;
 }
-async function ie(t, n, r, i) {
+async function le(t, n, r, i) {
 	r?.throwIfAborted();
-	let a = await re(t, r);
+	let a = await ce(t, r);
 	r?.throwIfAborted();
 	let o = await chrome.downloads.download({
 		url: a,
@@ -73,10 +136,10 @@ async function ie(t, n, r, i) {
 	}
 }
 // src/background/browser-download-jobs.js
-var x = "browserDownloadTask", ae = "YT_DLP_GUI_BROWSER_DOWNLOAD_EVENT", oe = (e) => ["running", "stopping"].includes(e?.state);
-function se({ readTimeline: s } = {}) {
-	let d = { state: "idle" }, f, p = !1, m, h = Promise.resolve(), g = chrome.storage.session.get(x).then(async (t) => {
-		d = t[x] || d, oe(d) && await _({
+var b = "browserDownloadTask", ue = "YT_DLP_GUI_BROWSER_DOWNLOAD_EVENT", de = (e) => ["running", "stopping"].includes(e?.state);
+function fe({ readTimeline: s } = {}) {
+	let d = { state: "idle" }, f, p = !1, m, h = Promise.resolve(), g = chrome.storage.session.get(b).then(async (t) => {
+		d = t[b] || d, de(d) && await _({
 			state: "failed",
 			message: e("browserJobInterrupted")
 		});
@@ -92,8 +155,8 @@ function se({ readTimeline: s } = {}) {
 			revision: (d.revision || 0) + 1
 		};
 		let t = { ...d }, r = h.catch(() => {}).then(async () => {
-			await chrome.storage.session.set({ [x]: t }), await chrome.runtime.sendMessage({
-				type: ae,
+			await chrome.storage.session.set({ [b]: t }), await chrome.runtime.sendMessage({
+				type: ue,
 				task: t
 			}).catch(() => {});
 		});
@@ -139,7 +202,7 @@ function se({ readTimeline: s } = {}) {
 							xmp: n.xmp
 						};
 					} },
-					save: (e, t, n) => ie(e, t, n, (e) => _({ downloadIds: [...d.downloadIds, e] })),
+					save: (e, t, n) => le(e, t, n, (e) => _({ downloadIds: [...d.downloadIds, e] })),
 					progress: (e) => _({ message: e })
 				}), l++, await _({
 					completedItems: l,
@@ -156,8 +219,8 @@ function se({ readTimeline: s } = {}) {
 			clearInterval(r), f = null;
 		}
 	}
-	async function b(i) {
-		if (await g, p || f || oe(d)) throw Error(e("downloadAlreadyRunning"));
+	async function te(i) {
+		if (await g, p || f || de(d)) throw Error(e("downloadAlreadyRunning"));
 		p = !0;
 		try {
 			let o = i.jobs;
@@ -203,15 +266,15 @@ function se({ readTimeline: s } = {}) {
 			p = !1;
 		}
 	}
-	async function te() {
+	async function ne() {
 		return await g, f && (await _({ state: "stopping" }), f.abort(new DOMException("Download stopped", "AbortError"))), {
 			ok: !0,
 			task: { ...d }
 		};
 	}
 	return {
-		start: b,
-		stop: te,
+		start: te,
+		stop: ne,
 		status: async () => (await g, {
 			ok: !0,
 			task: { ...d }
@@ -219,13 +282,13 @@ function se({ readTimeline: s } = {}) {
 	};
 }
 // src/background/gallery-timeline-reader.js
-function ce(e, t) {
+function pe(e, t) {
 	let n = f(e, t.url);
 	if (!n.length) return [];
 	let r = d(n, t.siteName, t.url);
 	return r.posts || [r];
 }
-function le(t) {
+function me(t) {
 	return async function(r, i, a = () => {}) {
 		i?.throwIfAborted();
 		let o = await t({
@@ -271,7 +334,7 @@ function le(t) {
 							itemCount: i.items.length
 						});
 						let e = {
-							posts: ce(i.items, r),
+							posts: pe(i.items, r),
 							timelineRange: _(i.timelineRange),
 							nextStart: m,
 							hasMore: !0
@@ -283,7 +346,7 @@ function le(t) {
 					if (i?.event === "complete") {
 						if (!Number.isInteger(i.nextStart) || i.nextStart < m || typeof i.hasMore != "boolean") throw Error("Incomplete timeline completion response.");
 						g(null, {
-							posts: ce(u, r),
+							posts: pe(u, r),
 							timelineRange: _(i.timelineRange),
 							nextStart: i.nextStart,
 							hasMore: i.hasMore
@@ -300,10 +363,10 @@ function le(t) {
 	};
 }
 // src/background/analysis-retry.js
-function S(e) {
+function x(e) {
 	return e.request.retryBackend === "y" ? ["yt-dlp"] : e.request.retryBackend === "g" ? ["gallery-dl"] : ["yt-dlp", "gallery-dl"];
 }
-function ue(e, t, n) {
+function he(e, t, n) {
 	if (e.retryBackend == null) return null;
 	let r = e.retryBackend, i = r === "y" ? "yt-dlp" : r === "g" ? "gallery-dl" : null;
 	if (!i || e.analysisTools?.length !== 1 || e.analysisTools[0] !== r || t?.data?.request?.schemaVersion !== 22 || !["failed", "interrupted"].includes(t.data[i]?.status)) throw Error("Only a failed analyzer in the current source document can be retried.");
@@ -322,13 +385,13 @@ function ue(e, t, n) {
 		items: []
 	}, a;
 }
-function C(e, t) {
+function S(e, t) {
 	if (!e.request.retryBackend || t === "stopped") return t;
 	let n = [e["yt-dlp"]?.status, e["gallery-dl"]?.status], r = n.some((e) => ["failed", "interrupted"].includes(e));
 	return n.some((e) => ["found", "collection"].includes(e)) ? r ? "partial" : "completed" : r ? "failed" : n.every((e) => ["disabled", "notMatched"].includes(e)) ? "notMatched" : "notFound";
 }
 // src/background/tab-document-reset.js
-function de() {
+function ge() {
 	let e = /* @__PURE__ */ new Map(), t = /* @__PURE__ */ new Map(), n = (t) => e.get(t) || 0;
 	return {
 		revision: n,
@@ -348,15 +411,17 @@ function de() {
 	};
 }
 // src/background/background.js
-var w = le(L);
-ne(w);
-var T = se({ readTimeline: w }), E = "kannagi0303.yt_dlp_gui", fe = "YT_DLP_GUI_TASK_EVENT", pe = "YT_DLP_GUI_ANALYSIS_EVENT", me = {
+var C = me(L);
+re(C);
+var w = fe({ readTimeline: C }), T = "kannagi0303.yt_dlp_gui";
+se(T);
+var _e = "YT_DLP_GUI_TASK_EVENT", ve = "YT_DLP_GUI_ANALYSIS_EVENT", ye = {
 	16: "/icons/app-enabled-16.png",
 	32: "/icons/app-enabled-32.png"
-}, he = {
+}, be = {
 	16: "/icons/app-disabled-16.png",
 	32: "/icons/app-disabled-32.png"
-}, ge = {
+}, xe = {
 	analyzing: {
 		badge: "",
 		color: "#1f5fbf",
@@ -383,36 +448,36 @@ var T = se({ readTimeline: w }), E = "kannagi0303.yt_dlp_gui", fe = "YT_DLP_GUI_
 		label: e("operationFailed")
 	}
 };
-function _e(e) {
+function Se(e) {
 	let t = Math.max(0, Math.floor(Number(e) || 0));
 	return t > 99 ? "99+" : t ? String(t) : "";
 }
-var D = fetch(chrome.runtime.getURL("resources/extractor-index.json")).then((t) => {
+var E = fetch(chrome.runtime.getURL("resources/extractor-index.json")).then((t) => {
 	if (!t.ok) throw Error(e("matcherIndexLoadFailed"));
 	return t.json();
 }).then(y);
-D.catch(() => {});
-function O(t, n) {
+E.catch(() => {});
+function D(t, n) {
 	let r = String(t || "");
-	return te(r) ? {
+	return ne(r) ? {
 		code: "nativeHostUnavailable",
 		message: e("nativeHostUnavailable"),
-		helpUrl: b
+		helpUrl: te
 	} : { message: r || e(n) };
 }
-function k(e) {
+function O(e) {
 	String(e?.message || e).includes("No tab with id") || console.error("[toolbar-state]", e);
 }
-async function A(t, n) {
+async function k(t, n) {
 	let r = !1, i = !1;
 	try {
 		let e = new URL(n);
-		["http:", "https:"].includes(e.protocol) && e.hostname && (r = !0, i = (await D).classify(n).kind === "known");
+		["http:", "https:"].includes(e.protocol) && e.hostname && (r = !0, i = (await E).classify(n).kind === "known");
 	} catch {}
-	let a = `actionState:tab:${t}`, o = (r ? await chrome.storage.session.get(a) : {})[a], s = typeof o == "string" ? o : o?.operation, c = ge[s], l = s === "analyzed" || s === "completed" ? _e(o?.count) : c?.badge || "";
+	let a = `actionState:tab:${t}`, o = (r ? await chrome.storage.session.get(a) : {})[a], s = typeof o == "string" ? o : o?.operation, c = xe[s], l = s === "analyzed" || s === "completed" ? Se(o?.count) : c?.badge || "";
 	await chrome.action.setIcon({
 		tabId: t,
-		path: i ? me : he
+		path: i ? ye : be
 	}), await chrome.action.setBadgeText({
 		tabId: t,
 		text: r ? l : ""
@@ -424,7 +489,7 @@ async function A(t, n) {
 		title: r ? c?.label || e(i ? "supportedTitle" : "genericTitle") : e("unsupportedTitle")
 	}), await (r ? chrome.action.enable(t) : chrome.action.disable(t));
 }
-async function j(e, t, n = 0) {
+async function A(e, t, n = 0) {
 	if (!Number.isInteger(e)) return;
 	let r = `actionState:tab:${e}`;
 	t ? await chrome.storage.session.set({ [r]: {
@@ -432,12 +497,12 @@ async function j(e, t, n = 0) {
 		count: n
 	} }) : await chrome.storage.session.remove(r);
 	try {
-		await A(e, (await chrome.tabs.get(e)).url);
+		await k(e, (await chrome.tabs.get(e)).url);
 	} catch (e) {
-		k(e);
+		O(e);
 	}
 }
-function ve(e) {
+function j(e) {
 	return [
 		"analysis",
 		"choices",
@@ -447,7 +512,7 @@ function ve(e) {
 		"popupRoute"
 	].map((t) => `${t}:tab:${e}:`);
 }
-async function ye() {
+async function Ce() {
 	let e = (e) => e === "analysisCacheIndex" || e.startsWith("analysisResult:v1:") || /^(analysis|choices|selection|galleryModes):(current|playlist):/.test(e);
 	for (let t of [chrome.storage.session, chrome.storage.local]) {
 		let n = await t.get(null), r = Object.keys(n).filter(e);
@@ -473,17 +538,17 @@ function P(e, t = null) {
 		} catch {}
 	}
 }
-async function be(e, t = null) {
+async function we(e, t = null) {
 	await Promise.all([...G].filter(([n]) => M(n, e) && (t === null || !N(n, t))).map(([, e]) => e.catch(() => {})));
 }
-async function xe(e) {
-	P(e), await be(e);
-	let t = ve(e), n = await chrome.storage.session.get(null), r = Object.keys(n).filter((n) => n === `actionState:tab:${e}` || t.some((e) => n.startsWith(e)));
+async function Te(e) {
+	P(e), await we(e);
+	let t = j(e), n = await chrome.storage.session.get(null), r = Object.keys(n).filter((n) => n === `actionState:tab:${e}` || t.some((e) => n.startsWith(e)));
 	r.length && await chrome.storage.session.remove(r);
 }
-async function Se(e, t) {
-	P(e, t), await be(e, t);
-	let n = ve(e), r = await chrome.storage.session.get(null), i = Object.keys(r).filter((e) => n.some((t) => e.startsWith(t)) && !N(e, t));
+async function Ee(e, t) {
+	P(e, t), await we(e, t);
+	let n = j(e), r = await chrome.storage.session.get(null), i = Object.keys(r).filter((e) => n.some((t) => e.startsWith(t)) && !N(e, t));
 	i.length && await chrome.storage.session.remove([...i, `actionState:tab:${e}`]);
 }
 async function F() {
@@ -491,33 +556,33 @@ async function F() {
 		active: !0,
 		currentWindow: !0
 	});
-	e?.id != null && await A(e.id, e.url);
+	e?.id != null && await k(e.id, e.url);
 }
-var I = de();
+var I = ge();
 chrome.tabs.onUpdated.addListener((e, t, r) => {
 	let i = !!t.url, a = t.status === "loading", o = null;
 	if (a || i) {
 		let r = a ? null : h(t.url);
-		P(e, r), o = I.reset(e, () => a ? xe(e) : Se(e, r)), a && n("analysis.page-reset", { phase: "reload" });
+		P(e, r), o = I.reset(e, () => a ? Te(e) : Ee(e, r)), a && n("analysis.page-reset", { phase: "reload" });
 	}
 	(async () => {
-		o && await o, (a || t.url || t.status === "complete") && await A(e, t.url || r.url);
-	})().catch(k);
+		o && await o, (a || t.url || t.status === "complete") && await k(e, t.url || r.url);
+	})().catch(O);
 }), chrome.tabs.onRemoved.addListener((e) => {
-	P(e), I.reset(e, () => xe(e)).catch(k);
+	P(e), I.reset(e, () => Te(e)).catch(O);
 }), chrome.tabs.onActivated.addListener(({ tabId: e }) => {
-	chrome.tabs.get(e).then((t) => A(e, t.url)).catch(k);
-}), chrome.windows?.onFocusChanged?.addListener(() => F().catch(k)), chrome.runtime.onInstalled.addListener(() => {
-	ye().catch(k), F().catch(k);
-}), chrome.runtime.onStartup.addListener(() => F().catch(k)), F().catch(k);
+	chrome.tabs.get(e).then((t) => k(e, t.url)).catch(O);
+}), chrome.windows?.onFocusChanged?.addListener(() => F().catch(O)), chrome.runtime.onInstalled.addListener(() => {
+	Ce().catch(O), F().catch(O);
+}), chrome.runtime.onStartup.addListener(() => F().catch(O)), F().catch(O);
 async function L(e) {
 	let t = e.traceId || l();
 	n("cookies.start", { traceId: t });
 	try {
-		let r = await Ce({
+		let r = await De(await ae({
 			...e,
 			traceId: t
-		});
+		}, E));
 		return n("cookies.resolved", {
 			traceId: t,
 			cookieCount: r.browserCookies?.length || 0
@@ -526,7 +591,7 @@ async function L(e) {
 		throw n("cookies.failed", { traceId: t }), e;
 	}
 }
-async function Ce(t) {
+async function De(t) {
 	if (t = g(t), ![
 		"analyze",
 		"analyzeSelected",
@@ -564,7 +629,7 @@ async function Ce(t) {
 		}))
 	};
 }
-var R = null, z = { state: "idle" }, we = Promise.resolve(), B = [], V = [], H = /* @__PURE__ */ new Map(), U = /* @__PURE__ */ new Map();
+var R = null, z = { state: "idle" }, Oe = Promise.resolve(), B = [], V = [], H = /* @__PURE__ */ new Map(), U = /* @__PURE__ */ new Map();
 function W(t) {
 	let n = m(t);
 	if (!n) throw Error(e("sourceTabMissing"));
@@ -574,7 +639,7 @@ var G = /* @__PURE__ */ new Map(), K = /* @__PURE__ */ new Set();
 async function q(e, t) {
 	let n = structuredClone(t), r = (G.get(e) || Promise.resolve()).catch(() => {}).then(async () => {
 		K.has(e) || (await chrome.storage.session.set({ [e]: n }), K.has(e) || chrome.runtime.sendMessage({
-			type: pe,
+			type: ve,
 			key: e,
 			response: n
 		}).catch(() => {}));
@@ -586,14 +651,14 @@ async function q(e, t) {
 		G.get(e) === r && G.delete(e);
 	}
 }
-function Te(e = "pending") {
+function ke(e = "pending") {
 	return {
 		status: e,
 		info: {},
 		items: []
 	};
 }
-function Ee(e, t) {
+function Ae(e, t) {
 	return {
 		request: {
 			url: e.url,
@@ -608,19 +673,19 @@ function Ee(e, t) {
 			].includes(e.action) ? e.analysisTools : ["y", "g"],
 			schemaVersion: 22
 		},
-		"yt-dlp": Te([
+		"yt-dlp": ke([
 			"analyzeSelected",
 			"analyzeSources",
 			"analyzeIndexedSources"
 		].includes(e.action) && !e.analysisTools?.includes("y") ? "disabled" : "pending"),
-		"gallery-dl": Te([
+		"gallery-dl": ke([
 			"analyzeSelected",
 			"analyzeSources",
 			"analyzeIndexedSources"
 		].includes(e.action) && !e.analysisTools?.includes("g") ? "disabled" : "pending")
 	};
 }
-function De(e) {
+function je(e) {
 	return e === "y" ? "yt-dlp" : e === "g" ? "gallery-dl" : null;
 }
 function J(e) {
@@ -629,7 +694,7 @@ function J(e) {
 function Y(e) {
 	return e.request.status === "analyzing" ? "analyzing" : J(e) ? "analyzed" : ["failed", "partial"].includes(e.request.status) ? "failed" : null;
 }
-async function Oe(e) {
+async function Me(e) {
 	await I.wait(e.sourceTabId);
 	let t = I.revision(e.sourceTabId), r = W(e), i = (await chrome.storage.session.get(r))[r];
 	if (!I.isCurrent(e.sourceTabId, t)) return {
@@ -661,20 +726,20 @@ async function Oe(e) {
 		data: o
 	};
 }
-function ke(e) {
+function Ne(e) {
 	if (["found", "notFound"].includes(e.status)) for (let t of e.items) t?.analysisProbeComplete === !1 && (t.analysisProbeComplete = !0);
 }
-function Ae(t, n) {
+function Pe(t, n) {
 	let r = n?.data || {};
 	if (n?.ok && !t.request.routed && r.event !== "plan") {
 		t.request.status = "failed", t.request.message = e("nativeAnalysisUpgradeRequired");
-		for (let e of S(t)) t[e].status !== "disabled" && (t[e].status = "failed", t[e].info.message = t.request.message);
-		return t.request.status = C(t, t.request.status), !0;
+		for (let e of x(t)) t[e].status !== "disabled" && (t[e].status = "failed", t[e].info.message = t.request.message);
+		return t.request.status = S(t, t.request.status), !0;
 	}
 	if (!n?.ok) {
 		t.request.status = "failed", t.request.message = !t.request.routed && /action is not supported/i.test(n?.message || "") ? e("nativeAnalysisUpgradeRequired") : n?.message || e("nativeAnalysisFailed");
-		for (let e of S(t)) ["pending", "analyzing"].includes(t[e].status) && (t[e].status = "failed", t[e].info.message = t.request.message);
-		return t.request.status = C(t, t.request.status), !0;
+		for (let e of x(t)) ["pending", "analyzing"].includes(t[e].status) && (t[e].status = "failed", t[e].info.message = t.request.message);
+		return t.request.status = S(t, t.request.status), !0;
 	}
 	if (r.event === "plan" && r.result) {
 		t.request = {
@@ -682,26 +747,26 @@ function Ae(t, n) {
 			...r.result.request,
 			routed: !0
 		};
-		for (let e of S(t)) t[e].status = r.result[e]?.status || "notMatched", t[e].info = { ...r.result[e]?.info || {} };
+		for (let e of x(t)) t[e].status = r.result[e]?.status || "notMatched", t[e].info = { ...r.result[e]?.info || {} };
 		return r.protocol && (t.request.host = v({ protocol: r.protocol })), !1;
 	}
-	let i = De(r.backend);
-	if (i && t[i] && S(t).includes(i)) {
+	let i = je(r.backend);
+	if (i && t[i] && x(t).includes(i)) {
 		let e = t[i];
 		r.event === "item" && r.item ? (e.items[r.index ?? e.items.length] = r.item, e.status = "analyzing") : r.event === "backendResult" && r.result ? (e.status = r.result.status || "failed", e.info = {
 			...e.info,
 			...r.result.info || {}
-		}, i === "gallery-dl" && ke(e)) : (r.event === "phase" || r.event === "started") && (e.status = "analyzing", e.info = {
+		}, i === "gallery-dl" && Ne(e)) : (r.event === "phase" || r.event === "started") && (e.status = "analyzing", e.info = {
 			...e.info,
 			...r
-		}, r.protocol && (t.request.host = v(r))), r.outputDirectory && chrome.storage.local.set({ v2DownloadDirectory: r.outputDirectory }).catch(k);
+		}, r.protocol && (t.request.host = v(r))), r.outputDirectory && chrome.storage.local.set({ v2DownloadDirectory: r.outputDirectory }).catch(O);
 	}
 	if (r.event === "result" && r.result) {
 		t.request = {
 			...t.request,
 			...r.result.request
 		};
-		for (let e of S(t)) {
+		for (let e of x(t)) {
 			let n = r.result[e] || {};
 			t[e] = {
 				...t[e],
@@ -711,13 +776,13 @@ function Ae(t, n) {
 					...n.info || {}
 				},
 				items: t[e].items
-			}, e === "gallery-dl" && ke(t[e]), t[e].info.outputDirectory && chrome.storage.local.set({ v2DownloadDirectory: t[e].info.outputDirectory }).catch(k);
+			}, e === "gallery-dl" && Ne(t[e]), t[e].info.outputDirectory && chrome.storage.local.set({ v2DownloadDirectory: t[e].info.outputDirectory }).catch(O);
 		}
-		return t.request.status = C(t, t.request.status), !0;
+		return t.request.status = S(t, t.request.status), !0;
 	}
 	return !1;
 }
-async function je(t) {
+async function Fe(t) {
 	await I.wait(t.sourceTabId);
 	let r = I.revision(t.sourceTabId), i = () => {
 		if (!I.isCurrent(t.sourceTabId, r)) throw Error(e("analysisStoppedStatus"));
@@ -729,7 +794,7 @@ async function je(t) {
 	};
 	let s = (await chrome.storage.session.get(a))[a];
 	if (i(), t.retryBackend && s?.ok && s.data?.request?.schemaVersion === 22) {
-		let e = De(t.retryBackend);
+		let e = je(t.retryBackend);
 		if (e && (!["failed", "interrupted"].includes(s.data[e]?.status) || t.retryStartedAt != null && t.retryStartedAt !== s.data.request.startedAt)) return {
 			ok: !0,
 			data: structuredClone(s)
@@ -738,7 +803,7 @@ async function je(t) {
 	let c = Math.max(Date.now(), Number(s?.data?.request?.startedAt || 0) + 1), l = {
 		ok: !0,
 		message: e("analysisStarted"),
-		data: ue(t, s, c) || Ee(t, c)
+		data: he(t, s, c) || Ae(t, c)
 	}, { backend: u, backends: d, retryBackend: f, retryStartedAt: p, ...m } = t, h = await L(m);
 	i();
 	let g = H.get(a);
@@ -760,11 +825,11 @@ async function je(t) {
 			if (H.delete(a), U.delete(a), v) try {
 				v.disconnect();
 			} catch {}
-			await q(a, l), !H.has(a) && I.isCurrent(t.sourceTabId, r) && await j(t.sourceTabId, Y(l.data), J(l.data));
+			await q(a, l), !H.has(a) && I.isCurrent(t.sourceTabId, r) && await A(t.sourceTabId, Y(l.data), J(l.data));
 		}
 	};
 	try {
-		await q(a, l), _(), await j(t.sourceTabId, "analyzing"), _(), v = chrome.runtime.connectNative(E), U.set(a, v);
+		await q(a, l), _(), await A(t.sourceTabId, "analyzing"), _(), v = chrome.runtime.connectNative(T), U.set(a, v);
 		let i = Promise.resolve();
 		return v.onMessage.addListener((e) => (i = i.then(async () => {
 			if (H.get(a) !== l) return;
@@ -783,33 +848,33 @@ async function je(t) {
 				status: e?.ok ? i?.event : "failed",
 				itemCount: i?.itemCount
 			});
-			let o = Ae(l.data, e);
+			let o = Pe(l.data, e);
 			l.data.request.updatedAt = Math.max(Date.now(), l.data.request.updatedAt + 1), o && (n("analysis.finish", {
 				traceId: h.traceId,
 				elapsedMs: Date.now() - c,
 				status: Y(l.data),
 				itemCount: J(l.data)
-			}), l.data.request.cachedAt = Date.now(), H.delete(a), U.delete(a)), await q(a, l), I.isCurrent(t.sourceTabId, r) && (H.get(a) === l || o && !H.has(a)) && await j(t.sourceTabId, Y(l.data), J(l.data)), o && !e?.ok && v.disconnect();
+			}), l.data.request.cachedAt = Date.now(), H.delete(a), U.delete(a)), await q(a, l), I.isCurrent(t.sourceTabId, r) && (H.get(a) === l || o && !H.has(a)) && await A(t.sourceTabId, Y(l.data), J(l.data)), o && !e?.ok && v.disconnect();
 		}).catch(async (e) => {
-			console.error("[analysis-frame]", e), await y(O(e.message, "analysisDisconnected")).catch(k);
+			console.error("[analysis-frame]", e), await y(D(e.message, "analysisDisconnected")).catch(O);
 		}), i)), v.onDisconnect.addListener(async () => {
 			let e = chrome.runtime.lastError?.message;
 			if (await i, H.get(a) !== l) return;
-			let t = O(e, "analysisDisconnected");
+			let t = D(e, "analysisDisconnected");
 			n("analysis.disconnect", {
 				traceId: h.traceId,
 				elapsedMs: Math.max(0, Date.now() - c)
-			}), await y(t).catch(k);
+			}), await y(t).catch(O);
 		}), v.postMessage(h), {
 			ok: !0,
 			message: e("analysisStarted"),
 			data: structuredClone(l)
 		};
 	} catch (e) {
-		throw await y(O(e.message, "analysisStartFailed")).catch(k), e;
+		throw await y(D(e.message, "analysisStartFailed")).catch(O), e;
 	}
 }
-async function Me(t) {
+async function Ie(t) {
 	let n = W(t), r = U.get(n), i = H.get(n);
 	if (!i) return {
 		ok: !1,
@@ -824,7 +889,7 @@ async function Me(t) {
 			r.disconnect();
 		} catch {}
 	}
-	return await q(n, i), H.has(n) || await j(t.sourceTabId, Y(i.data), J(i.data)), {
+	return await q(n, i), H.has(n) || await A(t.sourceTabId, Y(i.data), J(i.data)), {
 		ok: !0,
 		message: e("analysisStoppedStatus"),
 		data: structuredClone(i)
@@ -838,9 +903,9 @@ async function X(e) {
 	let t = z = {
 		...z,
 		...e
-	}, r = we.catch(() => {}).then(() => chrome.storage.session.set({ activeTask: t }));
-	we = r, await r, z === t && chrome.runtime.sendMessage({
-		type: fe,
+	}, r = Oe.catch(() => {}).then(() => chrome.storage.session.set({ activeTask: t }));
+	Oe = r, await r, z === t && chrome.runtime.sendMessage({
+		type: _e,
 		task: t
 	}).catch(() => {});
 }
@@ -857,7 +922,7 @@ async function Z(e) {
 			outputPath: a.at(-1)
 		} : {},
 		finishedAt: Date.now()
-	}), z.id === n && await j(r, "failed");
+	}), z.id === n && await A(r, "failed");
 }
 async function Q(t) {
 	if (z.id !== t || !["running", "stopping"].includes(z.state)) return;
@@ -869,9 +934,9 @@ async function Q(t) {
 		outputPaths: n,
 		message: e("downloadStopped"),
 		finishedAt: Date.now()
-	}), z.id === t && await j(z.sourceTabId, "analyzed", z.itemCount);
+	}), z.id === t && await A(z.sourceTabId, "analyzed", z.itemCount);
 }
-async function Ne() {
+async function Le() {
 	if (!["running", "stopping"].includes(z.state)) return {
 		ok: !1,
 		message: e("downloadNotRunning")
@@ -882,7 +947,7 @@ async function Ne() {
 		let n = X({
 			state: "stopping",
 			message: e("downloadStopping")
-		}).catch(k);
+		}).catch(O);
 		if (R) {
 			let t = R;
 			try {
@@ -899,7 +964,7 @@ async function Ne() {
 		data: { task: z }
 	};
 }
-async function Pe(t) {
+async function $(t) {
 	if (z.id !== t || z.state !== "running") return;
 	let n = B.shift();
 	if (!n) return;
@@ -918,11 +983,11 @@ async function Pe(t) {
 		itemPercent: 0,
 		message: e("downloadPreparing")
 	}), z.id !== t || z.state !== "running") return;
-	let i = chrome.runtime.connectNative(E);
+	let i = chrome.runtime.connectNative(T);
 	R = i;
 	let a = Promise.resolve(), o = (n) => {
 		a = a.then(n).catch(async (n) => {
-			z.id === t && (R === i || R === null) && ["running", "stopping"].includes(z.state) && await Z(String(n?.message || n || e("nativeDownloadFailed"))).catch(k);
+			z.id === t && (R === i || R === null) && ["running", "stopping"].includes(z.state) && await Z(String(n?.message || n || e("nativeDownloadFailed"))).catch(O);
 		});
 	};
 	i.onMessage.addListener((r) => o(async () => {
@@ -968,9 +1033,9 @@ async function Pe(t) {
 							completedSourceItemKeys: i
 						});
 						try {
-							await Pe(t);
+							await $(t);
 						} catch (e) {
-							z.id === t && ["running", "stopping"].includes(z.state) && await Z(O(e.message, "nativeConnectFailed"));
+							z.id === t && ["running", "stopping"].includes(z.state) && await Z(D(e.message, "nativeConnectFailed"));
 						}
 					} else {
 						let n = [...V];
@@ -984,7 +1049,7 @@ async function Pe(t) {
 							itemPercent: 100,
 							message: e("downloadCompleted"),
 							finishedAt: Date.now()
-						}), z.id === t && await j(z.sourceTabId, "completed", r);
+						}), z.id === t && await A(z.sourceTabId, "completed", r);
 					}
 				}
 			}
@@ -992,11 +1057,11 @@ async function Pe(t) {
 	})), i.onDisconnect.addListener(() => {
 		let e = chrome.runtime.lastError?.message;
 		o(async () => {
-			z.id === t && R === i && ["running", "stopping"].includes(z.state) && await Z(O(e, "nativeDisconnected"));
+			z.id === t && R === i && ["running", "stopping"].includes(z.state) && await Z(D(e, "nativeDisconnected"));
 		});
 	}), i.postMessage(n);
 }
-async function $(t) {
+async function Re(t) {
 	if (["running", "stopping"].includes(z.state)) return {
 		ok: !1,
 		message: e("downloadAlreadyRunning")
@@ -1036,24 +1101,24 @@ async function $(t) {
 		startedAt: Date.now()
 	}, B = n, V = [];
 	try {
-		return await X(z), z.id === r && z.state === "running" && (await j(z.sourceTabId, "downloading"), await Pe(r)), {
+		return await X(z), z.id === r && z.state === "running" && (await A(z.sourceTabId, "downloading"), await $(r)), {
 			ok: !0,
 			message: e("downloadStarted"),
 			data: { task: z }
 		};
 	} catch (e) {
-		let t = O(e.message, "nativeConnectFailed");
+		let t = D(e.message, "nativeConnectFailed");
 		return z.id === r && ["running", "stopping"].includes(z.state) && await Z(t), {
 			ok: !1,
 			...t
 		};
 	}
 }
-async function Fe(e) {
-	return $([e]);
+async function ze(e) {
+	return Re([e]);
 }
-function Ie(t, n) {
-	chrome.runtime.sendNativeMessage(E, t, async (t) => {
+function Be(t, n) {
+	chrome.runtime.sendNativeMessage(T, t, async (t) => {
 		if (chrome.runtime.lastError) n({
 			ok: !1,
 			message: chrome.runtime.lastError.message
@@ -1072,7 +1137,7 @@ function Ie(t, n) {
 		}
 	});
 }
-async function Le(e, t = null) {
+async function Ve(e, t = null) {
 	let n = a(e);
 	if (!r(n)) return {
 		ok: !1,
@@ -1096,7 +1161,7 @@ chrome.runtime.onMessage.addListener((t, n, r) => {
 		ok: !1,
 		message: "Diagnostic journal unavailable."
 	})), !0;
-	if (t?.type === "YT_DLP_GUI_TIMELINE_READ") return w(t.request).then((e) => r({
+	if (t?.type === "YT_DLP_GUI_TIMELINE_READ") return C(t.request).then((e) => r({
 		ok: !0,
 		data: e
 	})).catch((e) => r({
@@ -1104,17 +1169,17 @@ chrome.runtime.onMessage.addListener((t, n, r) => {
 		message: e.message
 	})), !0;
 	let i = {
-		YT_DLP_GUI_BROWSER_DOWNLOAD_START: () => T.start(t),
-		YT_DLP_GUI_BROWSER_DOWNLOAD_STATUS: () => T.status(),
-		YT_DLP_GUI_BROWSER_DOWNLOAD_STOP: () => T.stop()
+		YT_DLP_GUI_BROWSER_DOWNLOAD_START: () => w.start(t),
+		YT_DLP_GUI_BROWSER_DOWNLOAD_STATUS: () => w.status(),
+		YT_DLP_GUI_BROWSER_DOWNLOAD_STOP: () => w.stop()
 	}[t?.type];
 	return i ? (i().then(r).catch((e) => r({
 		ok: !1,
 		message: String(e?.message || e)
-	})), !0) : t?.type === "YT_DLP_GUI_OPEN_GALLERY" ? (Le(t.gallery, t.autoDownload).then(r).catch((e) => r({
+	})), !0) : t?.type === "YT_DLP_GUI_OPEN_GALLERY" ? (Ve(t.gallery, t.autoDownload).then(r).catch((e) => r({
 		ok: !1,
 		message: e.message
-	})), !0) : t?.type === "YT_DLP_GUI_ANALYSIS_SNAPSHOT" ? (Oe(t.request).then(r).catch((e) => r({
+	})), !0) : t?.type === "YT_DLP_GUI_ANALYSIS_SNAPSHOT" ? (Me(t.request).then(r).catch((e) => r({
 		ok: !1,
 		message: String(e?.message || e)
 	})), !0) : t?.type === "YT_DLP_GUI_TASK_STATUS" ? (chrome.storage.session.get("activeTask").then(async (t) => {
@@ -1129,10 +1194,10 @@ chrome.runtime.onMessage.addListener((t, n, r) => {
 	}).catch((e) => r({
 		ok: !1,
 		message: String(e?.message || e)
-	})), !0) : t?.type === "YT_DLP_GUI_NATIVE_REQUEST" ? t.request?.action === "cancelDownload" ? (Ne().then(r).catch((t) => r({
+	})), !0) : t?.type === "YT_DLP_GUI_NATIVE_REQUEST" ? t.request?.action === "cancelDownload" ? (Le().then(r).catch((t) => r({
 		ok: !1,
 		message: t.message || e("downloadStopFailed")
-	})), !0) : t.request?.action === "cancelAnalysis" ? (Me(t.request).then(r).catch((t) => r({
+	})), !0) : t.request?.action === "cancelAnalysis" ? (Ie(t.request).then(r).catch((t) => r({
 		ok: !1,
 		message: t.message || e("analysisStopFailed")
 	})), !0) : [
@@ -1140,20 +1205,20 @@ chrome.runtime.onMessage.addListener((t, n, r) => {
 		"analyzeSelected",
 		"analyzeSources",
 		"analyzeIndexedSources"
-	].includes(t.request?.action) ? (je(t.request).then(r).catch((t) => r({
+	].includes(t.request?.action) ? (Fe(t.request).then(r).catch((t) => r({
 		ok: !1,
 		message: t.message || e("analysisStartFailed")
-	})), !0) : t.request?.action === "download" ? (Fe(t.request).then(r).catch((e) => {
+	})), !0) : t.request?.action === "download" ? (ze(t.request).then(r).catch((e) => {
 		r({
 			ok: !1,
-			...O(e.message, "nativeConnectFailed")
+			...D(e.message, "nativeConnectFailed")
 		});
-	}), !0) : t.request?.action === "downloadBatch" ? ($(t.request.requests).then(r).catch((e) => {
+	}), !0) : t.request?.action === "downloadBatch" ? (Re(t.request.requests).then(r).catch((e) => {
 		r({
 			ok: !1,
-			...O(e.message, "nativeConnectFailed")
+			...D(e.message, "nativeConnectFailed")
 		});
-	}), !0) : (L(t.request).then((e) => Ie(e, r)).catch(() => r({
+	}), !0) : (L(t.request).then((e) => Be(e, r)).catch(() => r({
 		ok: !1,
 		message: e("cookieReadFailed")
 	})), !0) : !1;

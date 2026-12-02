@@ -165,6 +165,15 @@
 .extension-version { color: var(--egui-text-muted); font-size: 12px; }
 .options-content { max-width: 720px; margin-inline: auto; }
 .shared-setting-path { overflow-wrap: anywhere; }
+.dependency-toolbar, .dependency-actions { display: flex; align-items: center; gap: var(--ui-space); }
+.dependency-toolbar .button, .dependency-actions .button { width: auto; white-space: nowrap; }
+.dependency-table-scroll { overflow-x: auto; }
+.dependency-table { width: 100%; min-width: 560px; border-collapse: collapse; table-layout: fixed; }
+.dependency-table :is(th, td) { text-align: start; padding: 6px; border-bottom: 1px solid var(--egui-border); white-space: nowrap; height: 36px; }
+.dependency-table th:first-child { width: 90px; }
+.dependency-table th:nth-child(3) { width: 70px; }
+.dependency-table th:nth-child(4) { width: 270px; }
+.dependency-path { display: block; overflow: hidden; text-overflow: ellipsis; }
 .tool-settings { display: grid; gap: var(--ui-space); }
 .tool-settings-heading { font-weight: 600; }
 .tool-settings-row { display: grid; grid-template-columns: var(--ui-select-size) minmax(0, 1fr) auto; align-items: center; gap: var(--ui-space); cursor: pointer; }

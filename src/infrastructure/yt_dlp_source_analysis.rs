@@ -1,8 +1,29 @@
 //! Shared desktop/Native Host routing before full playlist format extraction.
 //! Static evidence is optional; unknown sources use a two-entry flat probe.
-use super::extractor_index::{YtSourceScope, matching_yt_source_scope};
+#[cfg(feature = "desktop")]
+use super::extractor_index::matching_yt_source_scope;
 use super::{AnalyzeError, AnalyzeOutput, ToolPaths, run_tracked_command_output};
 use serde_json::Value;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum YtSourceScope {
+    Single,
+    Playlist,
+    Any,
+    #[default]
+    Unknown,
+}
+
+pub(crate) fn local_source_scope(url: &str) -> Result<YtSourceScope, String> {
+    #[cfg(feature = "desktop")]
+    return matching_yt_source_scope(url);
+    #[cfg(not(feature = "desktop"))]
+    {
+        let _ = url;
+        Ok(YtSourceScope::Unknown)
+    }
+}
 
 pub(crate) enum DesktopSourceAnalysis {
     Playlist,
@@ -21,7 +42,7 @@ pub(crate) fn preflight_desktop_source(
     url: &str,
     use_cookies: bool,
 ) -> Result<DesktopSourcePreflight, AnalyzeError> {
-    match matching_yt_source_scope(url).map_err(|message| AnalyzeError {
+    match local_source_scope(url).map_err(|message| AnalyzeError {
         message,
         command_line: None,
     })? {
@@ -43,10 +64,20 @@ pub(crate) fn analyze_desktop_source(
     url: &str,
     use_cookies: bool,
 ) -> Result<DesktopSourceAnalysis, AnalyzeError> {
-    match matching_yt_source_scope(url).map_err(|message| AnalyzeError {
+    let scope = local_source_scope(url).map_err(|message| AnalyzeError {
         message,
         command_line: None,
-    })? {
+    })?;
+    analyze_source_with_scope(paths, url, use_cookies, scope)
+}
+
+pub(crate) fn analyze_source_with_scope(
+    paths: &ToolPaths,
+    url: &str,
+    use_cookies: bool,
+    scope: YtSourceScope,
+) -> Result<DesktopSourceAnalysis, AnalyzeError> {
+    match scope {
         YtSourceScope::Playlist => return Ok(DesktopSourceAnalysis::Playlist),
         YtSourceScope::Single => {
             return paths

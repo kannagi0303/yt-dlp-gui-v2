@@ -1145,6 +1145,16 @@ impl AppConfig {
         }
     }
 
+    pub(crate) fn set_dependency_path(&mut self, tool: DependencyTool, path: String) {
+        match tool {
+            DependencyTool::YtDlp => self.set_yt_dlp_path(path),
+            DependencyTool::GalleryDl => self.set_gallery_dl_path(path),
+            DependencyTool::Ffmpeg => self.set_ffmpeg_path(path),
+            DependencyTool::Aria2c => self.set_aria2c_path(path),
+            DependencyTool::Deno => self.set_deno_path(path),
+        }
+    }
+
     pub fn set_yt_dlp_path(&mut self, path: impl Into<String>) {
         self.yt_dlp_path = normalize_stored_path(&path.into());
     }

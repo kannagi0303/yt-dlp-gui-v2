@@ -49,15 +49,7 @@ struct IndexDocument {
     meta: registry_metadata::RegistryDocument,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum YtSourceScope {
-    Single,
-    Playlist,
-    Any,
-    #[default]
-    Unknown,
-}
+pub(crate) use super::yt_dlp_source_analysis::YtSourceScope;
 
 struct CompiledExtractor {
     name: String,
