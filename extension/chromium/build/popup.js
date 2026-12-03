@@ -1,7 +1,7 @@
 import { $ as e, A as t, C as n, Ct as r, D as i, Dt as a, E as o, Et as s, F as c, G as l, I as u, J as d, L as f, M as p, N as m, O as h, P as g, Q as _, R as v, S as y, St as b, T as x, Tt as S, U as C, V as w, W as T, X as E, Y as D, Z as O, _ as k, _t as A, a as j, at as M, b as ee, bt as N, c as P, ct as F, d as I, dt as L, et as R, f as te, ft as z, g as ne, gt as B, h as re, ht as V, it as ie, j as ae, k as oe, l as se, lt as ce, m as le, mt as H, n as ue, nt as U, o as de, ot as W, p as G, pt as K, q, r as fe, rt as pe, s as me, t as he, tt as ge, u as _e, ut as J, v as ve, vt as ye, wt as Y, x as be, xt as xe, y as X, yt as Z, z as Se } from "./chunks/framework7-interaction-policy-CT0xx2iE.js";
-import { c as Ce, d as we, f as Te, l as Ee, m as De, o as Oe, p as ke, r as Ae, s as je, t as Me } from "./chunks/native-host-DBSa_aXq.js";
-import { t as Ne } from "./chunks/url-validation-D7j9zbyV.js";
-import { n as Q, t as Pe } from "./chunks/i18n-KFKUPTu7.js";
+import { c as Ce, d as we, f as Te, l as Ee, m as De, o as Oe, p as ke, r as Ae, s as je, t as Me } from "./chunks/native-host-Dg-aOS3U.js";
+import { t as Ne } from "./chunks/url-validation-B8GQGj7t.js";
+import { n as Q, t as Pe } from "./chunks/i18n-DagM1LPZ.js";
 import { t as Fe } from "./chunks/site-permission-request-Bs_ZK7_e.js";
 // src/popup/popup-host.js
 var Ie = 480, Le = 25, Re = 600;
@@ -4985,8 +4985,8 @@ function Ii(e, t) {
 	}), E(e, o), b();
 }
 // src/options/AppUpdateSettings.svelte
-var Li = _("<p role=\"status\"> </p>"), Ri = _("<div class=\"tool-settings-heading\"> </div> <div> </div> <!> <!> <!>", 1);
-function zi(e, t) {
+var Li = _("<p role=\"status\"> </p> <!>", 1), Ri = _("<p role=\"status\"> </p>"), zi = _("<div class=\"tool-settings-heading\"> </div> <div> </div> <!> <!> <!>", 1);
+function Bi(e, t) {
 	r(t, !1);
 	let n = o(t, "version", 8), i = o(t, "pauseWatch", 8), a = o(t, "resumeWatch", 8), s = A(), c = A(), l, u = A(""), d = A(!1);
 	async function f(e) {
@@ -5032,9 +5032,19 @@ function zi(e, t) {
 	async function g() {
 		Z(c, "applyAppUpdate"), Z(u, ""), i()();
 		try {
-			await f("applyAppUpdate"), Z(d, !0);
+			await f("applyAppUpdate"), Z(d, !0), Z(s, void 0);
 		} catch (e) {
 			Z(u, e.message), a()();
+		} finally {
+			Z(c, void 0);
+		}
+	}
+	async function _() {
+		Z(c, "getAppUpdateStatus"), Z(u, "");
+		try {
+			Z(s, await f("getAppUpdateStatus")), Z(d, !1), W(s).status !== "Applying" && a()();
+		} catch (e) {
+			Z(u, e.message);
 		} finally {
 			Z(c, void 0);
 		}
@@ -5043,9 +5053,29 @@ function zi(e, t) {
 		inset: !0,
 		class: "tool-settings",
 		children: (e, t) => {
-			var r = Ri(), i = H(r), a = V(i, !0), o = B(i, 2), l = V(o, !0), f = B(o, 2), p = (e) => {
-				var t = Li(), n = V(t, !0);
-				z((e) => D(n, e), [() => (M(Q), F(() => Q("applicationUpdateScheduled")))]), E(e, t);
+			var r = zi(), i = H(r), a = V(i, !0), o = B(i, 2), l = V(o, !0), f = B(o, 2), p = (e) => {
+				var t = Li(), n = H(t), r = V(n, !0), i = B(n, 2), a = (e) => {
+					{
+						let t = N(() => !!W(c));
+						k(e, {
+							small: !0,
+							outline: !0,
+							get disabled() {
+								return W(t);
+							},
+							onClick: _,
+							children: (e, t) => {
+								Y();
+								var n = R();
+								z((e) => D(n, e), [() => (M(Q), F(() => Q("applicationRefreshUpdateStatus")))]), E(e, n);
+							},
+							$$slots: { default: !0 }
+						});
+					}
+				};
+				q(i, (e) => {
+					(W(d) || !W(c)) && e(a);
+				}), z((e) => D(r, e), [() => (M(Q), W(d), F(() => Q(W(d) ? "applicationUpdateScheduled" : "applicationUpdateInProgress")))]), E(e, t);
 			}, m = (e) => {
 				var t = O(), n = H(t), r = (e) => {
 					{
@@ -5107,28 +5137,28 @@ function zi(e, t) {
 				}), E(e, t);
 			};
 			q(f, (e) => {
-				W(d) ? e(p) : (W(s), F(() => W(s)?.enabled) && e(m, 1));
+				W(d), W(s), F(() => W(d) || W(s)?.status === "Applying") ? e(p) : (W(s), F(() => W(s)?.enabled) && e(m, 1));
 			});
-			var _ = B(f, 2), v = (e) => {
-				var t = Li(), n = V(t, !0);
+			var v = B(f, 2), y = (e) => {
+				var t = Ri(), n = V(t, !0);
 				z((e) => D(n, e), [() => (W(s), M(Q), F(() => W(s)?.status === "Downloading" && W(s).progress != null ? `${Q("sharedToolDownloading")} ${W(s).progress}%` : Q("sharedSettingsWorking")))]), E(e, t);
-			}, y = (e) => {
-				var t = Li(), n = V(t, !0);
+			}, b = (e) => {
+				var t = Ri(), n = V(t, !0);
 				z((e) => D(n, e), [() => (M(Q), F(() => Q("applicationUpToDate")))]), E(e, t);
 			};
-			q(_, (e) => {
-				W(c) ? e(v) : (W(d), W(s), F(() => !W(d) && W(s)?.status === "UpToDate") && e(y, 1));
+			q(v, (e) => {
+				W(c) ? e(y) : (W(d), W(s), F(() => !W(d) && W(s)?.status === "UpToDate") && e(b, 1));
 			});
-			var b = B(_, 2), x = (e) => {
-				var t = Li();
+			var x = B(v, 2), S = (e) => {
+				var t = Ri();
 				let n;
 				var r = V(t, !0);
-				z(() => {
-					n = w(t, 1, "", null, n, { "error-message": !!W(u) || W(s).status === "Failed" }), D(r, (W(u), W(s), F(() => W(u) || W(s).message)));
-				}), E(e, t);
+				z((e) => {
+					n = w(t, 1, "", null, n, { "error-message": e }), D(r, (W(u), W(s), F(() => W(u) || W(s).message)));
+				}, [() => !!W(u) || ["Failed", "PendingRestart"].includes(W(s)?.status)]), E(e, t);
 			};
-			q(b, (e) => {
-				W(u), W(s), F(() => W(u) || W(s)?.message) && e(x);
+			q(x, (e) => {
+				W(u), W(s), F(() => W(u) || W(s)?.message) && e(S);
 			}), z((e) => {
 				D(a, e), D(l, n());
 			}, [() => (M(Q), F(() => Q("applicationUpdate")))]), E(e, r);
@@ -5137,22 +5167,22 @@ function zi(e, t) {
 	}), b();
 }
 // src/options/AdvancedSettings.svelte
-var Bi = _("<label class=\"tool-settings-row svelte-mq9zdz\"><input type=\"checkbox\"/> <span class=\"svelte-mq9zdz\"> </span></label>"), Vi = _("<button type=\"button\"> </button>"), Hi = _("<span class=\"svelte-mq9zdz\"> </span> <div class=\"shared-post-process svelte-mq9zdz\" role=\"group\"></div>", 1), Ui = _("<input class=\"shared-text-field svelte-mq9zdz\" type=\"text\" spellcheck=\"false\"/>"), Wi = _("<option> </option>"), Gi = _("<h2 class=\"svelte-mq9zdz\"> </h2> <div class=\"shared-form svelte-mq9zdz\"><label for=\"yt-dlp-config\" class=\"svelte-mq9zdz\"> </label> <select id=\"yt-dlp-config\" class=\"shared-select-field svelte-mq9zdz\"><option> </option><!><!></select> <span class=\"svelte-mq9zdz\"> </span> <!></div>", 1), Ki = _("<p class=\"tool-settings-hint\"> </p>"), qi = _("<h2 class=\"svelte-mq9zdz\"> </h2> <div class=\"shared-form svelte-mq9zdz\"><span class=\"svelte-mq9zdz\"> </span> <div class=\"shared-field-stack svelte-mq9zdz\"><!> <!></div> <span class=\"svelte-mq9zdz\"> </span> <!> <label for=\"shared-impersonate\" class=\"svelte-mq9zdz\">--impersonate</label> <!></div>", 1), Ji = _("<h2 class=\"svelte-mq9zdz\"> </h2> <!> <div class=\"shared-form svelte-mq9zdz\"><!> <!> <!></div>", 1), Yi = _("<h2 class=\"svelte-mq9zdz\"> </h2> <div class=\"shared-form svelte-mq9zdz\"><label for=\"shared-concurrent-fragments\" class=\"svelte-mq9zdz\"> </label> <select id=\"shared-concurrent-fragments\" class=\"shared-select-field svelte-mq9zdz\"></select> <span class=\"svelte-mq9zdz\"> </span> <!> <label for=\"shared-limit-rate\" class=\"svelte-mq9zdz\"> </label> <!> <span class=\"svelte-mq9zdz\"> </span> <!> <label for=\"shared-file-time\" class=\"svelte-mq9zdz\"> </label> <select id=\"shared-file-time\" class=\"shared-select-field svelte-mq9zdz\"></select></div>", 1), Xi = _("<h2 class=\"svelte-mq9zdz\">Aria2</h2> <div class=\"shared-form svelte-mq9zdz\"><span class=\"svelte-mq9zdz\"> </span> <!></div>", 1), Zi = _("<!> <!> <!> <!> <!>", 1);
-function Qi(e, t) {
+var Vi = _("<label class=\"tool-settings-row svelte-mq9zdz\"><input type=\"checkbox\"/> <span class=\"svelte-mq9zdz\"> </span></label>"), Hi = _("<button type=\"button\"> </button>"), Ui = _("<span class=\"svelte-mq9zdz\"> </span> <div class=\"shared-post-process svelte-mq9zdz\" role=\"group\"></div>", 1), Wi = _("<input class=\"shared-text-field svelte-mq9zdz\" type=\"text\" spellcheck=\"false\"/>"), Gi = _("<option> </option>"), Ki = _("<h2 class=\"svelte-mq9zdz\"> </h2> <div class=\"shared-form svelte-mq9zdz\"><label for=\"yt-dlp-config\" class=\"svelte-mq9zdz\"> </label> <select id=\"yt-dlp-config\" class=\"shared-select-field svelte-mq9zdz\"><option> </option><!><!></select> <span class=\"svelte-mq9zdz\"> </span> <!></div>", 1), qi = _("<p class=\"tool-settings-hint\"> </p>"), Ji = _("<h2 class=\"svelte-mq9zdz\"> </h2> <div class=\"shared-form svelte-mq9zdz\"><span class=\"svelte-mq9zdz\"> </span> <div class=\"shared-field-stack svelte-mq9zdz\"><!> <!></div> <span class=\"svelte-mq9zdz\"> </span> <!> <label for=\"shared-impersonate\" class=\"svelte-mq9zdz\">--impersonate</label> <!></div>", 1), Yi = _("<h2 class=\"svelte-mq9zdz\"> </h2> <!> <div class=\"shared-form svelte-mq9zdz\"><!> <!> <!></div>", 1), Xi = _("<h2 class=\"svelte-mq9zdz\"> </h2> <div class=\"shared-form svelte-mq9zdz\"><label for=\"shared-concurrent-fragments\" class=\"svelte-mq9zdz\"> </label> <select id=\"shared-concurrent-fragments\" class=\"shared-select-field svelte-mq9zdz\"></select> <span class=\"svelte-mq9zdz\"> </span> <!> <label for=\"shared-limit-rate\" class=\"svelte-mq9zdz\"> </label> <!> <span class=\"svelte-mq9zdz\"> </span> <!> <label for=\"shared-file-time\" class=\"svelte-mq9zdz\"> </label> <select id=\"shared-file-time\" class=\"shared-select-field svelte-mq9zdz\"></select></div>", 1), Zi = _("<h2 class=\"svelte-mq9zdz\">Aria2</h2> <div class=\"shared-form svelte-mq9zdz\"><span class=\"svelte-mq9zdz\"> </span> <!></div>", 1), Qi = _("<!> <!> <!> <!> <!>", 1);
+function $i(e, t) {
 	r(t, !1);
 	let n = A(), i = (e, t = s, n = s) => {
-		var r = Bi(), i = K(r);
+		var r = Vi(), i = K(r);
 		g(i);
 		var a = B(i, 2), o = V(a, !0);
 		S(r), z((e) => {
 			u(i, (M(_()), t(), F(() => _()[t()]))), i.disabled = y(), D(o, e);
 		}, [() => (M(Q), n(), F(() => Q(n())))]), U("change", i, (e) => x()(t(), e.currentTarget.checked)), E(e, r);
 	}, d = (e, t = s, n = s) => {
-		var r = Hi(), i = H(r), o = V(i, !0), u = B(i, 2);
+		var r = Ui(), i = H(r), o = V(i, !0), u = B(i, 2);
 		T(u, 5, () => k, l, (e, n) => {
 			var r = xe(() => a(W(n), 2));
 			let i = () => W(r)[0], o = () => W(r)[1];
-			var s = Vi();
+			var s = Hi();
 			let l;
 			var u = V(s, !0);
 			z((e, n) => {
@@ -5162,7 +5192,7 @@ function Qi(e, t) {
 			c(i, "id", "shared-" + t()), D(o, e), c(u, "aria-labelledby", "shared-" + t());
 		}, [() => (M(Q), n(), F(() => Q(n())))]), E(e, r);
 	}, m = (e, t = s, n = s, r = s, i = s) => {
-		var a = Ui();
+		var a = Wi();
 		g(a), z(() => {
 			c(a, "id", t()), a.disabled = y(), f(a, (M(_()), n(), F(() => _()[n()]))), c(a, "aria-label", i()), c(a, "placeholder", r());
 		}), U("input", a, (e) => x()(n(), e.currentTarget.value, !1)), pe("blur", a, () => C()(n())), U("keydown", a, (e) => {
@@ -5184,15 +5214,15 @@ function Qi(e, t) {
 			"chapterMode"
 		].every((e) => Object.hasOwn(h(), e)));
 	}), L(), p();
-	var j = Zi(), ee = H(j);
+	var j = Qi(), ee = H(j);
 	X(ee, {
 		inset: !0,
 		class: "tool-settings shared-settings-group",
 		children: (e, t) => {
-			var n = Gi(), r = H(n), a = V(r, !0), o = B(r, 2), s = K(o), c = V(s, !0), l = B(s, 2), u = K(l), d = V(u, !0);
+			var n = Ki(), r = H(n), a = V(r, !0), o = B(r, 2), s = K(o), c = V(s, !0), l = B(s, 2), u = K(l), d = V(u, !0);
 			u.value = u.__value = "";
 			var f = B(u), p = (e) => {
-				var t = Wi(), n = V(t, !0), r = {};
+				var t = Gi(), n = V(t, !0), r = {};
 				z((e) => {
 					D(n, e), r !== (r = (M(_()), F(() => _().ytDlpConfigPath))) && (t.value = (t.__value = r) ?? "");
 				}, [() => (M(_()), F(() => _().ytDlpConfigPath.split(/[\\/]/).at(-1)))]), E(e, t);
@@ -5202,7 +5232,7 @@ function Qi(e, t) {
 			});
 			var g = B(f);
 			T(g, 1, () => (M(h()), F(() => h().configFiles ?? [])), (e) => e.path, (e, t) => {
-				var n = Wi(), r = V(n, !0), i = {};
+				var n = Gi(), r = V(n, !0), i = {};
 				z(() => {
 					D(r, (W(t), F(() => W(t).name))), i !== (i = (W(t), F(() => W(t).path))) && (n.value = (n.__value = i) ?? "");
 				}), E(e, n);
@@ -5226,7 +5256,7 @@ function Qi(e, t) {
 		inset: !0,
 		class: "tool-settings shared-settings-group",
 		children: (e, t) => {
-			var n = qi(), r = H(n), a = V(r, !0), o = B(r, 2), s = K(o), c = V(s, !0), l = B(s, 2), u = K(l);
+			var n = Ji(), r = H(n), a = V(r, !0), o = B(r, 2), s = K(o), c = V(s, !0), l = B(s, 2), u = K(l);
 			i(u, () => "proxyEnabled", () => "advancedEnableProxy");
 			var d = B(u, 2), f = (e) => {
 				{
@@ -5234,7 +5264,7 @@ function Qi(e, t) {
 					m(e, () => "shared-proxy-url", () => "proxyUrl", () => "protocol://ip:port", () => W(t));
 				}
 			}, p = (e) => {
-				var t = Ki(), n = V(t, !0);
+				var t = qi(), n = V(t, !0);
 				z((e) => D(n, e), [() => (M(Q), F(() => Q("sharedProxyDesktopOnly")))]), E(e, t);
 			};
 			q(d, (e) => {
@@ -5258,8 +5288,8 @@ function Qi(e, t) {
 		inset: !0,
 		class: "tool-settings shared-settings-group",
 		children: (e, t) => {
-			var r = Ji(), i = H(r), a = V(i, !0), o = B(i, 2), s = (e) => {
-				var t = Ki(), n = V(t, !0);
+			var r = Yi(), i = H(r), a = V(i, !0), o = B(i, 2), s = (e) => {
+				var t = qi(), n = V(t, !0);
 				z((e) => D(n, e), [() => (M(Q), F(() => Q("advancedPostProcessingHostUpdate")))]), E(e, t);
 			};
 			q(o, (e) => {
@@ -5279,14 +5309,14 @@ function Qi(e, t) {
 		inset: !0,
 		class: "tool-settings shared-settings-group",
 		children: (e, t) => {
-			var n = Yi(), r = H(n), o = V(r, !0), s = B(r, 2), c = K(s), u = V(c, !0), d = B(c, 2);
+			var n = Xi(), r = H(n), o = V(r, !0), s = B(r, 2), c = K(s), u = V(c, !0), d = B(c, 2);
 			T(d, 4, () => [
 				1,
 				2,
 				4,
 				8
 			], l, (e, t) => {
-				var n = Wi(), r = V(n, !0), i = {};
+				var n = Gi(), r = V(n, !0), i = {};
 				z(() => {
 					D(r, t), i !== (i = t) && (n.value = (n.__value = i) ?? "");
 				}), E(e, n);
@@ -5306,7 +5336,7 @@ function Qi(e, t) {
 			T(I, 5, () => O, l, (e, t) => {
 				var n = xe(() => a(W(t), 2));
 				let r = () => W(n)[0], i = () => W(n)[1];
-				var o = Wi(), s = V(o, !0), c = {};
+				var o = Gi(), s = V(o, !0), c = {};
 				z((e) => {
 					D(s, e), c !== (c = r()) && (o.value = (o.__value = c) ?? "");
 				}, [() => (M(Q), i(), F(() => Q(i())))]), E(e, o);
@@ -5330,7 +5360,7 @@ function Qi(e, t) {
 		inset: !0,
 		class: "tool-settings shared-settings-group",
 		children: (e, t) => {
-			var n = Xi(), r = B(H(n), 2), a = K(r), o = V(a, !0), s = B(a, 2);
+			var n = Zi(), r = B(H(n), 2), a = K(r), o = V(a, !0), s = B(a, 2);
 			i(s, () => "useAria2", () => "advancedUseAria2"), S(r), z((e) => D(o, e), [() => (M(Q), F(() => Q("advancedExternalDownloader")))]), E(e, n);
 		},
 		$$slots: { default: !0 }
@@ -5343,8 +5373,8 @@ ge([
 	"keydown"
 ]);
 // src/options/DependencyTools.svelte
-var $i = _("<span role=\"status\"> </span>"), ea = _("<span role=\"status\" class=\"error-message\"> </span>"), ta = _("<button type=\"button\" class=\"button button-small button-outline\"> </button> <button type=\"button\" class=\"button button-small button-fill\"> </button>", 1), na = _("<button type=\"button\" class=\"button button-small button-fill\"> </button>"), ra = _("<button type=\"button\" class=\"button button-small error-message\"> </button>"), ia = _("<tr><th scope=\"row\"> </th><td><span class=\"dependency-path\"> </span></td><td> </td><td><div class=\"dependency-actions\"><!> <!></div></td></tr>"), aa = _("<div class=\"dependency-toolbar\"><button type=\"button\" class=\"button button-small button-outline\"> </button> <!> <!></div> <div class=\"dependency-table-scroll\"><table class=\"dependency-table\"><thead><tr><th scope=\"col\"> </th><th scope=\"col\"> </th><th scope=\"col\"> </th><th scope=\"col\"> </th></tr></thead><tbody></tbody></table></div>", 1);
-function oa(e, t) {
+var ea = _("<span role=\"status\"> </span>"), ta = _("<span role=\"status\" class=\"error-message\"> </span>"), na = _("<button type=\"button\" class=\"button button-small button-outline\"> </button> <button type=\"button\" class=\"button button-small button-fill\"> </button>", 1), ra = _("<button type=\"button\" class=\"button button-small button-fill\"> </button>"), ia = _("<button type=\"button\" class=\"button button-small error-message\"> </button>"), aa = _("<tr><th scope=\"row\"> </th><td><span class=\"dependency-path\"> </span></td><td> </td><td><div class=\"dependency-actions\"><!> <!></div></td></tr>"), oa = _("<div class=\"dependency-toolbar\"><button type=\"button\" class=\"button button-small button-outline\"> </button> <!> <!></div> <div class=\"dependency-table-scroll\"><table class=\"dependency-table\"><thead><tr><th scope=\"col\"> </th><th scope=\"col\"> </th><th scope=\"col\"> </th><th scope=\"col\"> </th></tr></thead><tbody></tbody></table></div>", 1);
+function sa(e, t) {
 	r(t, !1);
 	let n = o(t, "tools", 24, () => []), i = o(t, "disabled", 8, !1), a = o(t, "onRows", 8), s = A(null), l = A({}), u = A({}), d = A({}), f;
 	x(() => (_(), () => f?.disconnect()));
@@ -5442,15 +5472,15 @@ function oa(e, t) {
 		return e?.phase === "Downloading" && e.percent != null ? `${Q("sharedToolDownloading")} ${e.percent}%` : e?.phase === "Applying" ? Q("sharedToolApplying") : Q("sharedSettingsWorking");
 	}
 	p();
-	var C = aa(), w = H(C), O = K(w), k = V(O, !0), j = B(O, 2), ee = (e) => {
-		var t = $i(), n = V(t, !0);
+	var C = oa(), w = H(C), O = K(w), k = V(O, !0), j = B(O, 2), ee = (e) => {
+		var t = ea(), n = V(t, !0);
 		z((e) => D(n, e), [() => (M(Q), F(() => Q("sharedSettingsWorking")))]), E(e, t);
 	};
 	q(j, (e) => {
 		W(s), F(() => W(s)?.action === "checkDependencyTools") && e(ee);
 	});
 	var N = B(j, 2), P = (e) => {
-		var t = ea(), n = V(t, !0);
+		var t = ta(), n = V(t, !0);
 		z(() => {
 			c(t, "title", (W(u), F(() => W(u).check))), D(n, (W(u), F(() => W(u).check)));
 		}), E(e, t);
@@ -5462,23 +5492,23 @@ function oa(e, t) {
 	S(te), S(R);
 	var ue = B(R);
 	T(ue, 5, n, (e) => e.id, (e, t) => {
-		var n = ia(), r = K(n), a = V(r, !0), o = B(r), f = K(o), p = V(f, !0);
+		var n = aa(), r = K(n), a = V(r, !0), o = B(r), f = K(o), p = V(f, !0);
 		S(o);
 		var m = B(o), h = V(m, !0), _ = B(m), b = K(_), x = K(b), C = (e) => {
-			var n = $i(), r = V(n, !0);
+			var n = ea(), r = V(n, !0);
 			z((e) => D(r, e), [() => (W(l), W(t), F(() => y(W(l)[W(t).id])))]), E(e, n);
 		}, w = (e) => {
-			var n = ta(), r = H(n), a = V(r, !0), o = B(r, 2), c = V(o, !0);
+			var n = na(), r = H(n), a = V(r, !0), o = B(r, 2), c = V(o, !0);
 			z((e, t) => {
 				r.disabled = i() || !!W(s), D(a, e), o.disabled = i() || !!W(s), D(c, t);
 			}, [() => (M(Q), F(() => Q("sharedChooseDependencyPath"))), () => (M(Q), F(() => Q("sharedInstallDependencyTool")))]), U("click", r, () => g(W(t).id)), U("click", o, () => v("installDependencyTool", W(t).id)), E(e, n);
 		}, T = (e) => {
-			var n = na(), r = V(n, !0);
+			var n = ra(), r = V(n, !0);
 			z((e) => {
 				n.disabled = i() || !!W(s), D(r, e);
 			}, [() => (M(Q), F(() => Q("sharedUpdateDependencyTool")))]), U("click", n, () => v("updateDependencyTool", W(t).id)), E(e, n);
 		}, O = (e) => {
-			var n = na(), r = V(n, !0);
+			var n = ra(), r = V(n, !0);
 			z((e) => {
 				n.disabled = i() || !!W(s), D(r, e);
 			}, [() => (M(Q), F(() => Q("sharedReloadSettings")))]), U("click", n, () => v(W(d)[W(t).id], W(t).id)), E(e, n);
@@ -5487,7 +5517,7 @@ function oa(e, t) {
 			W(s), W(t), F(() => W(s)?.tool === W(t).id) ? e(C) : (W(t), F(() => !W(t).available) ? e(w, 1) : (W(t), F(() => W(t).updateAvailable) ? e(T, 2) : (W(d), W(t), F(() => W(d)[W(t).id]) && e(O, 3))));
 		});
 		var k = B(x, 2), A = (e) => {
-			var n = ra(), r = V(n, !0);
+			var n = ia(), r = V(n, !0);
 			z((e) => {
 				c(n, "title", (W(u), W(t), F(() => W(u)[W(t).id]))), D(r, e);
 			}, [() => (M(Q), F(() => Q("sharedToolError")))]), U("click", n, () => window.alert(W(u)[W(t).id])), E(e, n);
@@ -5510,8 +5540,8 @@ function oa(e, t) {
 }
 ge(["click"]);
 // src/options/SharedSettings.svelte
-var sa = _("<!> <!>", 1), ca = _("<div class=\"tool-settings-heading\"> </div> <div class=\"shared-setting-path\"> </div> <!>", 1), la = _("<label class=\"tool-settings-row\"><input type=\"radio\" name=\"cache-mode\"/> <span> </span></label>"), ua = _("<div class=\"shared-setting-path\"> </div> <!>", 1), da = _("<div class=\"shared-setting-path\"> </div>"), fa = _("<div class=\"tool-settings-heading\"> </div> <!> <!> <p class=\"tool-settings-hint\"> </p>", 1), pa = _("<label class=\"tool-settings-row\"><input type=\"checkbox\"/> <span> </span></label>"), ma = _("<div class=\"tool-settings-heading\"> </div> <!>", 1), ha = _("<!> <div><!> <!> <!></div> <div><!></div> <!>", 1), ga = _("<!> <!> <!> <!> <!>", 1);
-function _a(e, t) {
+var ca = _("<!> <!>", 1), la = _("<div class=\"tool-settings-heading\"> </div> <div class=\"shared-setting-path\"> </div> <!>", 1), ua = _("<label class=\"tool-settings-row\"><input type=\"radio\" name=\"cache-mode\"/> <span> </span></label>"), da = _("<div class=\"shared-setting-path\"> </div> <!>", 1), fa = _("<div class=\"shared-setting-path\"> </div>"), pa = _("<div class=\"tool-settings-heading\"> </div> <!> <!> <p class=\"tool-settings-hint\"> </p>", 1), ma = _("<label class=\"tool-settings-row\"><input type=\"checkbox\"/> <span> </span></label>"), ha = _("<div class=\"tool-settings-heading\"> </div> <!>", 1), ga = _("<!> <div><!> <!> <!></div> <div><!></div> <!>", 1), _a = _("<!> <!> <!> <!> <!>", 1);
+function va(e, t) {
 	r(t, !1);
 	let n = A(), i = o(t, "section", 8), s = A(), d = A({}), m = A({}), h = A(!1), _ = A(""), v = A(!1), y, C, w = A(!1), O = A(0), j = !1, ee = Promise.resolve(), P = [
 		"ytDlpConfigPath",
@@ -5638,11 +5668,11 @@ function _a(e, t) {
 	J(() => (M(i()), W(m), W(d)), () => {
 		Z(n, (i() === "advanced" ? P : I).filter((e) => e in W(m) && W(m)[e] !== W(d)[e]));
 	}), L(), p();
-	var fe = ga(), pe = H(fe), me = (e) => {
-		var t = sa(), n = H(t);
+	var fe = _a(), pe = H(fe), me = (e) => {
+		var t = ca(), n = H(t);
 		Ii(n, {});
 		var r = B(n, 2), i = (e) => {
-			zi(e, {
+			Bi(e, {
 				get version() {
 					return W(s), F(() => W(s).applicationVersion);
 				},
@@ -5669,8 +5699,8 @@ function _a(e, t) {
 		i() === "about" && e(me);
 	});
 	var he = B(pe, 2), ge = (e) => {
-		var t = ha(), r = H(t), o = (e) => {
-			Qi(e, {
+		var t = ga(), r = H(t), o = (e) => {
+			$i(e, {
 				get settings() {
 					return W(s);
 				},
@@ -5692,7 +5722,7 @@ function _a(e, t) {
 			inset: !0,
 			class: "tool-settings",
 			children: (e, t) => {
-				var n = ca(), r = H(n), i = V(r, !0), a = B(r, 2), o = V(a, !0), c = B(a, 2);
+				var n = la(), r = H(n), i = V(r, !0), a = B(r, 2), o = V(a, !0), c = B(a, 2);
 				k(c, {
 					small: !0,
 					outline: !0,
@@ -5725,11 +5755,11 @@ function _a(e, t) {
 			inset: !0,
 			class: "tool-settings",
 			children: (e, t) => {
-				var n = fa(), r = H(n), i = V(r, !0), o = B(r, 2);
+				var n = pa(), r = H(n), i = V(r, !0), o = B(r, 2);
 				T(o, 1, () => ne, l, (e, t) => {
 					var n = xe(() => a(W(t), 2));
 					let r = () => W(n)[0], i = () => W(n)[1];
-					var o = la(), c = K(o);
+					var o = ua(), c = K(o);
 					g(c);
 					var l = B(c, 2), d = V(l, !0);
 					S(o), z((e) => {
@@ -5739,7 +5769,7 @@ function _a(e, t) {
 					}), U("change", c, () => ue("cacheMode", r())), E(e, o);
 				});
 				var c = B(o, 2), d = (e) => {
-					var t = ua(), n = H(t), r = V(n, !0), i = B(n, 2);
+					var t = da(), n = H(t), r = V(n, !0), i = B(n, 2);
 					k(i, {
 						small: !0,
 						outline: !0,
@@ -5755,10 +5785,10 @@ function _a(e, t) {
 						$$slots: { default: !0 }
 					}), z(() => D(r, (W(m), F(() => W(m).cacheDirectory)))), E(e, t);
 				}, p = (e) => {
-					var t = da(), n = V(t, !0);
+					var t = fa(), n = V(t, !0);
 					z(() => D(n, (W(s), F(() => W(s).cacheDefaultDirectory)))), E(e, t);
 				}, _ = (e) => {
-					var t = da(), n = V(t, !0);
+					var t = fa(), n = V(t, !0);
 					z(() => D(n, (W(s), F(() => W(s).cacheWindowsDirectory)))), E(e, t);
 				};
 				q(c, (e) => {
@@ -5776,7 +5806,7 @@ function _a(e, t) {
 			inset: !0,
 			class: "tool-settings",
 			children: (e, t) => {
-				var n = pa(), r = K(n);
+				var n = ma(), r = K(n);
 				g(r);
 				var i = B(r, 2), a = V(i, !0);
 				S(n), z((e) => {
@@ -5790,8 +5820,8 @@ function _a(e, t) {
 			inset: !0,
 			class: "tool-settings",
 			children: (e, t) => {
-				var n = ma(), r = H(n), i = V(r, !0);
-				oa(B(r, 2), {
+				var n = ha(), r = H(n), i = V(r, !0);
+				sa(B(r, 2), {
 					get tools() {
 						return W(s), F(() => W(s).dependencies);
 					},
@@ -5910,8 +5940,8 @@ function _a(e, t) {
 }
 ge(["click", "change"]);
 // src/options/SettingsPage.svelte
-var va = _("<button type=\"button\"> </button>"), ya = _("<div><!></div>"), ba = _("<!> <div class=\"options-content\"><!> <!> <div><!></div></div>", 1);
-function xa(e, t) {
+var ya = _("<button type=\"button\"> </button>"), ba = _("<div><!></div>"), xa = _("<!> <div class=\"options-content\"><!> <!> <div><!></div></div>", 1);
+function Sa(e, t) {
 	r(t, !1);
 	let n = A(location.hash === "#about" ? "about" : "extension"), i = A(W(n) !== "extension"), o = [
 		["extension", "extensionOptionsTab"],
@@ -5929,7 +5959,7 @@ function xa(e, t) {
 		name: "settings",
 		class: "options-page",
 		children: (e, t) => {
-			var r = ba(), u = H(r);
+			var r = xa(), u = H(r);
 			{
 				let e = N(() => Q("settings"));
 				se(u, { get title() {
@@ -5947,7 +5977,7 @@ function xa(e, t) {
 							T(i, 1, () => o, l, (e, t) => {
 								var r = xe(() => a(W(t), 2));
 								let i = () => W(r)[0], o = () => W(r)[1];
-								var l = va();
+								var l = ya();
 								let u;
 								var d = V(l, !0);
 								z((e) => {
@@ -5961,8 +5991,8 @@ function xa(e, t) {
 				$$slots: { default: !0 }
 			});
 			var p = B(f, 2), m = (e) => {
-				var t = ya();
-				_a(K(t), { get section() {
+				var t = ba();
+				va(K(t), { get section() {
 					return W(n);
 				} }), S(t), z(() => c(t, "hidden", W(n) === "extension")), E(e, t);
 			};
@@ -5977,7 +6007,7 @@ function xa(e, t) {
 }
 ge(["click"]);
 // src/popup/App.svelte
-function Sa(e, t) {
+function Ca(e, t) {
 	r(t, !1);
 	let n = o(t, "navigation", 28, () => ({
 		key: null,
@@ -5989,7 +6019,7 @@ function Sa(e, t) {
 		touch: he,
 		routes: a() ? [{
 			path: "/",
-			component: xa
+			component: Sa
 		}] : gi,
 		smartSelect: {
 			openIn: "page",
@@ -6033,13 +6063,13 @@ function Sa(e, t) {
 	})), b();
 }
 n.use(j), Pe();
-var Ca = document.getElementById("app");
-if (Ca.hasAttribute("data-options")) d(Sa, {
-	target: Ca,
+var wa = document.getElementById("app");
+if (wa.hasAttribute("data-options")) d(Ca, {
+	target: wa,
 	props: { options: !0 }
 });
 else {
-	let e = qe(Ca), t = await $e(chrome.tabs, chrome.storage.session, (e, t) => chrome.runtime.sendMessage({
+	let e = qe(wa), t = await $e(chrome.tabs, chrome.storage.session, (e, t) => chrome.runtime.sendMessage({
 		type: "YT_DLP_GUI_ANALYSIS_SNAPSHOT",
 		request: {
 			sourceTabId: e,
@@ -6050,8 +6080,8 @@ else {
 		key: null,
 		route: "/"
 	}));
-	d(Sa, {
-		target: Ca,
+	d(Ca, {
+		target: wa,
 		props: { navigation: t }
 	}), window.addEventListener("unload", e, { once: !0 });
 }

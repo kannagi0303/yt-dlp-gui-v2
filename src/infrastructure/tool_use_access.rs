@@ -10,13 +10,24 @@ fn open(tool: Tool) -> io::Result<CacheLock> {
 }
 
 pub(super) fn try_publication(tool: Tool) -> Result<CacheLock, String> {
+    let file = try_exclusive(tool)?;
+    if tool == Tool::Ffmpeg { super::tool_update_recovery::prepare_ffmpeg_publication()?; }
+    Ok(file)
+}
+
+pub(super) fn check_ffmpeg_recovery() -> Result<bool, String> {
+    if !super::tool_update_recovery::has_pending_ffmpeg()? { return Ok(false); }
+    let _file = try_exclusive(Tool::Ffmpeg)?;
+    super::tool_update_recovery::prepare_ffmpeg_publication()
+}
+
+fn try_exclusive(tool: Tool) -> Result<CacheLock, String> {
     super::process_guard::reap_uncertain_jobs();
     let file = open(tool).map_err(|e| e.to_string())?;
     file.try_lock().map_err(|e| match e {
         std::fs::TryLockError::WouldBlock => format!("{} is in use; update deferred", tool.label()),
         std::fs::TryLockError::Error(error) => format!("{} publication lock: {error}", tool.label()),
     })?;
-    if tool == Tool::Ffmpeg { super::tool_update_recovery::prepare_ffmpeg_publication()?; }
     Ok(file)
 }
 

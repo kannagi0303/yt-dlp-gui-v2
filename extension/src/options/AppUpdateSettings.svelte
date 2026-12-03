@@ -81,9 +81,24 @@
     try {
       await request('applyAppUpdate');
       scheduled = true;
+      status = undefined;
     } catch (cause) {
       error = cause.message;
       resumeWatch();
+    } finally {
+      active = undefined;
+    }
+  }
+
+  async function refreshApplyStatus() {
+    active = 'getAppUpdateStatus';
+    error = '';
+    try {
+      status = await request('getAppUpdateStatus');
+      scheduled = false;
+      if (status.status !== 'Applying') resumeWatch();
+    } catch (cause) {
+      error = cause.message;
     } finally {
       active = undefined;
     }
@@ -93,8 +108,11 @@
 <Block inset class="tool-settings">
   <div class="tool-settings-heading">{t('applicationUpdate')}</div>
   <div>{version}</div>
-  {#if scheduled}
-    <p role="status">{t('applicationUpdateScheduled')}</p>
+  {#if scheduled || status?.status === 'Applying'}
+    <p role="status">{t(scheduled ? 'applicationUpdateScheduled' : 'applicationUpdateInProgress')}</p>
+    {#if scheduled || !active}
+      <Button small outline disabled={!!active} onClick={refreshApplyStatus}>{t('applicationRefreshUpdateStatus')}</Button>
+    {/if}
   {:else if status?.enabled}
     {#if status.status === 'PendingRestart'}
       <Button small fill disabled={!!active} onClick={apply}>{t('applicationApplyUpdate')}</Button>
@@ -112,5 +130,5 @@
   {:else if !scheduled && status?.status === 'UpToDate'}
     <p role="status">{t('applicationUpToDate')}</p>
   {/if}
-  {#if error || status?.message}<p role="status" class:error-message={!!error || status.status === 'Failed'}>{error || status.message}</p>{/if}
+  {#if error || status?.message}<p role="status" class:error-message={!!error || ['Failed', 'PendingRestart'].includes(status?.status)}>{error || status.message}</p>{/if}
 </Block>

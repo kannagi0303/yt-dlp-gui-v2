@@ -2,7 +2,7 @@
 use serde_json::{Value, json};
 
 use super::component_update::{
-    ComponentUpdateAction, ComponentUpdateEntry, ComponentUpdateEvent, ComponentUpdateStatus,
+    APP_UPDATE_READY, ComponentUpdateAction, ComponentUpdateEntry, ComponentUpdateEvent, ComponentUpdateStatus,
     ManagedComponentId, app_self_update_disabled, cleanup_applied_update,
     component_update_startup_snapshot, reconcile_pending_app_update, run_component_update_action,
 };
@@ -17,7 +17,8 @@ fn status_from(entry: Option<&ComponentUpdateEntry>) -> Value {
         "status": entry.status,
         "latestVersion": entry.latest_version,
         "progress": entry.progress,
-        "message": matches!(entry.status, ComponentUpdateStatus::Failed | ComponentUpdateStatus::Skipped)
+        "message": (matches!(entry.status, ComponentUpdateStatus::Failed | ComponentUpdateStatus::Skipped)
+            || (entry.status == ComponentUpdateStatus::PendingRestart && entry.message != APP_UPDATE_READY))
             .then_some(&entry.message),
     })
 }
@@ -25,6 +26,7 @@ fn status_from(entry: Option<&ComponentUpdateEntry>) -> Value {
 pub(super) fn status() -> Value {
     if let Err(error) = reconcile_pending_app_update() {
         eprintln!("[self-update] {error}");
+        return json!({ "enabled": !app_self_update_disabled(), "status": ComponentUpdateStatus::Failed, "message": error });
     }
     cleanup_applied_update();
     status_from(component_update_startup_snapshot().entry(ManagedComponentId::App))

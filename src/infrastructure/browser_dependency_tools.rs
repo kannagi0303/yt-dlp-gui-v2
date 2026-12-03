@@ -38,14 +38,18 @@ fn path_for(tools: &ToolPaths, tool: DependencyTool) -> &str {
     }
 }
 
+fn managed_ffmpeg_needs_recovery(tool: DependencyTool, managed: bool) -> bool {
+    managed && tool == DependencyTool::Ffmpeg
+        && !matches!(super::tool_update_recovery::has_pending_ffmpeg(), Ok(false))
+}
+
 pub(super) fn rows(tools: &ToolPaths) -> Value {
     let history = read_component_update_history();
     json!(TOOLS.map(|tool| {
         let path = path_for(tools, tool);
         let id = ManagedComponentId::for_dependency_tool(tool);
         let managed = dependency_tool_path_is_managed(tool, path);
-        let recovery_pending = managed && tool == DependencyTool::Ffmpeg
-            && !matches!(super::tool_update_recovery::has_pending_ffmpeg(), Ok(false));
+        let recovery_pending = managed_ffmpeg_needs_recovery(tool, managed);
         let available = !recovery_pending && dependency_tool_is_available(tool, path);
         let update_available =
             available && managed && history.entry(id).is_some_and(|entry| entry.has_update());
@@ -124,12 +128,14 @@ pub(super) fn run(request: &Value, mut progress: impl FnMut(Value)) -> Result<Va
     };
     let ids: Vec<_> = if let Some(tool) = target {
         let path = path_for(&tools, tool);
-        let available = dependency_tool_is_available(tool, path);
+        let managed = dependency_tool_path_is_managed(tool, path);
+        let available = !managed_ffmpeg_needs_recovery(tool, managed)
+            && dependency_tool_is_available(tool, path);
         if request["action"] == "installDependencyTool" && available {
             return Err(format!("{} is already available.", tool.label()));
         }
         if request["action"] == "updateDependencyTool"
-            && (!available || !dependency_tool_path_is_managed(tool, path))
+            && (!available || !managed)
         {
             return Err("Only an installed application-managed dependency can be updated.".into());
         }
@@ -139,8 +145,9 @@ pub(super) fn run(request: &Value, mut progress: impl FnMut(Value)) -> Result<Va
             .into_iter()
             .filter(|tool| {
                 let path = path_for(&tools, *tool);
-                dependency_tool_is_available(*tool, path)
-                    && dependency_tool_path_is_managed(*tool, path)
+                let managed = dependency_tool_path_is_managed(*tool, path);
+                managed && (managed_ffmpeg_needs_recovery(*tool, managed)
+                    || dependency_tool_is_available(*tool, path))
             })
             .map(ManagedComponentId::for_dependency_tool)
             .collect()

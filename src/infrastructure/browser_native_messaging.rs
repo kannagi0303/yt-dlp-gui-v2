@@ -2039,8 +2039,8 @@ pub fn run_native_host_if_requested() -> bool {
         let action = action_name.as_deref();
         #[cfg(windows)]
         if action == Some("watchSharedSettings") {
-            // A read-only settings page holds no cache resources and must
-            // not prevent another instance from running manual cleanup.
+            let _instance = super::app_instance_registry::register_settings_watch()
+                .map_err(|error| format!("Could not register settings watcher: {error}"))?;
             return super::browser_shared_settings::watch(|settings| {
                 write_response(&mut writer, &NativeResponse {
                     ok: true,

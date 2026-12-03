@@ -42,6 +42,13 @@ fn main() {
     }
     #[cfg(windows)]
     if std::env::args_os().nth(1).is_none() {
+        let _instance = match infrastructure::register_app_instance() {
+            Ok(instance) => instance,
+            Err(error) => {
+                eprintln!("[instance-registration] {error}");
+                std::process::exit(1);
+            }
+        };
         if !infrastructure::native_host_registration::show_registration_result() {
             std::process::exit(1);
         }

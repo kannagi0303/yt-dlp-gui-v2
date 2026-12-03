@@ -18,6 +18,7 @@ mod browser_shared_settings;
 pub(crate) mod cache_lock;
 mod app_update_target;
 mod app_update_files;
+mod app_update_runner_lifetime;
 mod component_update;
 mod component_update_workspace;
 mod config;

@@ -6,7 +6,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +24,8 @@ struct AppInstanceRecord {
     // conservatively as busy, even if its identity cannot be verified.
     #[serde(default)]
     creation_time: Option<u64>,
+    #[serde(default)]
+    settings_watch: bool,
 }
 
 pub(crate) struct AppInstanceGuard {
@@ -108,13 +110,34 @@ pub(crate) fn try_child_cache_access() -> io::Result<CacheLock> {
 }
 
 pub(crate) fn register_app_instance() -> io::Result<AppInstanceGuard> {
+    register_instance(false)
+}
+
+pub(super) fn register_settings_watch() -> io::Result<AppInstanceGuard> {
+    register_instance(true)
+}
+
+fn register_instance(settings_watch: bool) -> io::Result<AppInstanceGuard> {
     let gate = open_registry_gate(&application_root())?;
-    // Unique instance records can be created concurrently. A shared gate
-    // still excludes cleanup and app replacement, without waiting for an
-    // unrelated updater's shared cache access.
-    gate.lock_shared()?;
+    // A process waiting on admission already has its EXE mapped. Do not
+    // keep it waiting for an updater that needs to replace that same file.
+    let deadline = Instant::now() + Duration::from_millis(400);
+    loop {
+        match gate.try_lock_shared() {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(io::Error::new(ErrorKind::WouldBlock, "Application maintenance is in progress; try again shortly"));
+            }
+            Err(std::fs::TryLockError::Error(error)) => return Err(error),
+        }
+    }
     let dir = registry_directory(&application_root(), &["data", "instances"], true)?.ok_or_else(|| io::Error::other("Instance registry is unavailable"))?;
-    super::cache_lock::reap_idle_at(&application_root());
+    if !settings_watch {
+        super::cache_lock::reap_idle_at(&application_root());
+    }
     let pid = std::process::id();
     let creation_time = match process_lifetime(pid) {
         ProcessLifetime::Running(time) => time,
@@ -126,6 +149,7 @@ pub(crate) fn register_app_instance() -> io::Result<AppInstanceGuard> {
         exe_path: std::env::current_exe()?,
         started_at_unix: now.as_secs(),
         creation_time,
+        settings_watch,
     };
     let text = serde_yaml::to_string(&record).map_err(io::Error::other)?;
     let path = dir.join(format!("{}-{}.yaml", pid, now.as_nanos()));
@@ -187,7 +211,11 @@ fn scan_other_instances(root: &Path, require_self: bool, target: Option<&Path>) 
     for (directory, is_current_registry) in directories {
         for entry in fs::read_dir(directory)? {
             let path = entry?.path();
-            let metadata = fs::symlink_metadata(&path)?;
+            let metadata = match fs::symlink_metadata(&path) {
+                Ok(metadata) => metadata,
+                Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                Err(error) => return Err(error),
+            };
             if !metadata.is_file() || cache_metadata_is_link(&metadata) {
                 count += 1;
                 continue;
@@ -218,16 +246,18 @@ fn scan_other_instances(root: &Path, require_self: bool, target: Option<&Path>) 
                     if matches!((record.creation_time, actual), (Some(expected), Some(actual)) if expected != actual) {
                         let _ = fs::remove_file(&path);
                     } else if record.pid != std::process::id() {
-                        if target.as_ref().is_none_or(|target| {
-                            !is_current_registry || record.creation_time.is_none()
-                                || record.exe_path.canonicalize().map_or(true, |exe| {
+                        let verified = is_current_registry && actual.is_some() && record.creation_time == actual;
+                        let blocks = match target.as_ref() {
+                            None => !(verified && record.settings_watch),
+                            Some(target) => !verified || record.exe_path.canonicalize().map_or(true, |exe| {
                                     if cfg!(windows) {
                                         exe.as_os_str().eq_ignore_ascii_case(target.as_os_str())
                                     } else {
                                         exe == *target
                                     }
-                                })
-                        }) {
+                                }),
+                        };
+                        if blocks {
                             count += 1;
                         }
                     } else if is_current_registry && record.creation_time == actual {

@@ -727,6 +727,8 @@
   "applicationUpdate": { "message": "程序更新" },
   "applicationApplyUpdate": { "message": "应用更新" },
   "applicationUpdateScheduled": { "message": "已安排应用更新，完成后请重新打开扩展设置。" },
+  "applicationUpdateInProgress": { "message": "正在应用程序更新。" },
+  "applicationRefreshUpdateStatus": { "message": "重新读取状态" },
   "applicationUpToDate": { "message": "程序已是最新版本。" },
   "applicationDependencyMissing": { "message": "找不到 {tool}。请在扩展设置中安装或选择本地可执行文件。" },
   "applicationUpdateUnavailable": { "message": "更新 Native Messaging 程序后，即可在此检查程序更新。" },

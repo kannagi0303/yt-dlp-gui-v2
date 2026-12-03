@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock, mpsc};
 
 #[cfg(windows)]
@@ -370,8 +370,12 @@ pub struct PendingAppUpdateManifest {
     pub release_url: Option<String>,
     pub downloaded_at_unix: u64,
     pub attempt_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    runner_name: Option<String>,
     pub last_error: Option<String>,
 }
+
+pub(super) const APP_UPDATE_READY: &str = "downloaded; restart required";
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum PendingAppUpdateState {
@@ -549,14 +553,25 @@ fn apply_pending_app_entry(entry: &mut ComponentUpdateEntry) {
         return;
     }
     let Some(stage) = manifest.staged_exe.parent() else { return; };
-    if !is_known_app_stage(stage, &portable_root_dir())
-        || validate_update_directory(stage, false).is_err()
-        || !plain_file_exists(&manifest.staged_exe).unwrap_or(false) { return; }
-    if manifest.state == PendingAppUpdateState::Failed
+    let stage_valid = is_known_app_stage(stage, &portable_root_dir())
+        && validate_update_directory(stage, false).is_ok()
+        && plain_file_exists(&manifest.staged_exe).unwrap_or(false);
+    if matches!(manifest.state, PendingAppUpdateState::Applying | PendingAppUpdateState::ApplyRequested)
+        && stage_valid {
+        entry.latest_version = Some(manifest.version);
+        entry.status = ComponentUpdateStatus::Applying;
+        entry.message = "Application update is awaiting completion".to_owned();
+        return;
+    }
+    let invalid_stage = !stage_valid || (manifest.state == PendingAppUpdateState::Failed
         && manifest.staged_sha256.as_ref().is_some_and(|hash| {
             sha256_hex_file(&manifest.staged_exe).ok().as_ref() != Some(hash)
-        }) {
-        // Invalid staged bytes must not prevent an ordinary new download.
+        }));
+    if invalid_stage {
+        if manifest.state == PendingAppUpdateState::Failed && entry.status == ComponentUpdateStatus::Unknown {
+            entry.status = ComponentUpdateStatus::Failed;
+            entry.message = manifest.last_error.unwrap_or_else(|| "Check for updates again to download the staged update.".to_owned());
+        }
         return;
     }
     if matches!(manifest.state, PendingAppUpdateState::DownloadedStaged
@@ -569,7 +584,7 @@ fn apply_pending_app_entry(entry: &mut ComponentUpdateEntry) {
         entry.status = ComponentUpdateStatus::PendingRestart;
         entry.progress = None;
         entry.total_size_bytes = None;
-        entry.message = manifest.last_error.unwrap_or_else(|| "downloaded; restart required".to_owned());
+        entry.message = manifest.last_error.unwrap_or_else(|| APP_UPDATE_READY.to_owned());
     }
 }
 
@@ -1152,7 +1167,7 @@ fn update_component_to_entry_with_progress(
                     return Err(error);
                 }
                 entry.status = ComponentUpdateStatus::PendingRestart;
-                entry.message = "downloaded; restart required".to_owned();
+                entry.message = APP_UPDATE_READY.to_owned();
             }
             _ => {
                 entry.status = ComponentUpdateStatus::Applying;
@@ -1253,8 +1268,20 @@ fn check_component_with_release(id: ManagedComponentId, proxy_url: Option<&str>,
     let mut checked_release = None;
     let mut entry = ComponentUpdateEntry::new(id);
     entry.status = ComponentUpdateStatus::Checking;
+    let ffmpeg_repair = if id == ManagedComponentId::Ffmpeg {
+        match super::tool_use_access::check_ffmpeg_recovery() {
+            Ok(repair) => repair,
+            Err(error) => {
+                entry.status = ComponentUpdateStatus::Failed;
+                entry.message = error;
+                return (entry, None);
+            }
+        }
+    } else { false };
     entry.ownership = component_ownership(id);
-    entry.local_version = local_component_version(id, cache_root);
+    if !ffmpeg_repair {
+        entry.local_version = local_component_version(id, cache_root);
+    }
 
     if entry.ownership == ComponentOwnership::Missing {
         entry.status = ComponentUpdateStatus::Missing;
@@ -2503,6 +2530,8 @@ fn command_first_line_with_admission<T>(path: PathBuf, args: &[&str], cache_root
 
 fn spawn_hidden(mut command: Command) -> Result<std::process::Child, std::io::Error> {
     configure_hidden_command(&mut command);
+    // An updater outlives the Native Messaging request that scheduled it.
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     command.spawn()
 }
 
@@ -2930,6 +2959,7 @@ fn write_pending_app_manifest(remote: &RemoteRelease, staged_exe: PathBuf) -> Re
         release_url: remote.url.clone(),
         downloaded_at_unix: now_unix(),
         attempt_count: 0,
+        runner_name: None,
         last_error: None,
     };
     write_manifest_to(&manifest_path, &manifest)
@@ -3081,8 +3111,17 @@ pub fn launch_pending_app_update(restart: bool) -> Result<(), String> {
     let _update_access = try_component_update_access()?;
     let mut manifest = pending_app_update_manifest()
         .ok_or_else(|| "No pending app update was found.".to_owned())?;
-    let _registration_gate = try_app_update_access(&portable_root_dir(), &manifest.target_exe)
-        .map_err(|e| format!("Cannot apply app update: {e}"))?;
+    let app_root = portable_root_dir();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
+    let _registration_gate = loop {
+        match try_app_update_access(&app_root, &manifest.target_exe) {
+            Ok(gate) => break gate,
+            // Closing a browser port delivers EOF to its watcher asynchronously.
+            Err(error) if !restart && error.kind() == std::io::ErrorKind::WouldBlock
+                && std::time::Instant::now() < deadline => thread::sleep(std::time::Duration::from_millis(25)),
+            Err(error) => return Err(format!("Cannot apply app update: {error}. Close other windows using this application and retry.")),
+        }
+    };
     if !app_update_release_is_newer(current_app_build_version().as_deref(), &manifest.version) {
         return Err("Staged App update is not newer than the running build; refusing to replace the EXE.".to_owned());
     }
@@ -3101,6 +3140,10 @@ fn launch_update_runner(manifest: &mut PendingAppUpdateManifest, restart: bool) 
         return Err("Unexpected staged executable directory".into());
     }
     validate_update_directory(stage, false)?;
+    if matches!(manifest.state, PendingAppUpdateState::ApplyRequested | PendingAppUpdateState::Applying)
+        && update_runner_may_be_active(manifest, stage) {
+        return Err("An application update is already in progress.".into());
+    }
     if !plain_file_exists(&manifest.staged_exe)? { return Err("Staged executable is missing".into()); }
     let backup_parent = manifest.backup_exe.parent().ok_or("Backup executable has no parent")?;
     if !is_known_app_backup(backup_parent, stage, &app_root) {
@@ -3118,6 +3161,7 @@ fn launch_update_runner(manifest: &mut PendingAppUpdateManifest, restart: bool) 
     }
     manifest.staged_sha256 = Some(staged_hash);
     let runner_exe = prepare_update_runner(stage)?;
+    manifest.runner_name = runner_exe.file_name().and_then(|name| name.to_str()).map(str::to_owned);
     manifest.state = PendingAppUpdateState::ApplyRequested;
     manifest.attempt_count = manifest.attempt_count.saturating_add(1);
     manifest.last_error = None;
@@ -3143,6 +3187,12 @@ fn launch_update_runner(manifest: &mut PendingAppUpdateManifest, restart: bool) 
         return Err(format!("Could not launch staged updater: {error}"));
     }
     Ok(())
+}
+
+fn update_runner_may_be_active(manifest: &PendingAppUpdateManifest, stage: &Path) -> bool {
+    let name = manifest.runner_name.as_deref();
+    if name.is_some_and(|name| !super::app_update_runner_lifetime::runner_name(name)) { return true; }
+    super::app_update_runner_lifetime::may_be_running(stage, name)
 }
 
 #[derive(Clone, Debug)]
@@ -3225,39 +3275,29 @@ fn recover_pending_app_update(resume: bool) -> Result<bool, String> {
     }
     let Ok(_update_access) = try_component_update_access() else { return Ok(false); };
     let Some(mut manifest) = pending_app_update_manifest() else { return Ok(false); };
-    let Ok(_registration_gate) = try_app_update_access(&portable_root_dir(), &manifest.target_exe) else { return Ok(false); };
+    let app_root = portable_root_dir();
     let stage = manifest.staged_exe.parent().ok_or("Staged executable has no parent")?;
-    if super::component_update_workspace::stage_is_missing(stage, AppUpdateTarget::CURRENT.workspace(), &portable_root_dir())
-        && std::env::current_exe().ok().as_ref() == Some(&manifest.target_exe)
-        && plain_file_exists(&manifest.target_exe)? {
-        if manifest.staged_sha256.as_ref().is_some_and(|hash| is_sha256_hex(hash)
-            && sha256_hex_file(&manifest.target_exe).ok().as_ref() == Some(hash)) && !manifest.version.trim().is_empty() {
-            write_installed_app_version_at(&update_state_dir(), &manifest.version)?;
-        }
-        clear_pending_app_update_manifest();
-        return Ok(false);
-    }
-    if !matches!(manifest.state, PendingAppUpdateState::ApplyRequested | PendingAppUpdateState::Applying) {
-        return Ok(false);
-    }
-    if !is_known_app_stage(stage, &portable_root_dir()) {
+    let missing_stage = super::component_update_workspace::stage_is_missing(stage, AppUpdateTarget::CURRENT.workspace(), &app_root);
+    if !missing_stage && !is_known_app_stage(stage, &app_root) {
         return Err("Unexpected staged executable directory".into());
     }
     validate_update_directory(stage, true)?;
-    if !plain_file_exists(&manifest.staged_exe)? { return Ok(false); }
     let current_exe = std::env::current_exe().map_err(|e| format!("Could not resolve current exe: {e}"))?;
     if current_exe != manifest.target_exe { return Ok(false); }
+    if manifest.state == PendingAppUpdateState::Applied { return Ok(false); }
+    let interrupted = matches!(manifest.state, PendingAppUpdateState::ApplyRequested | PendingAppUpdateState::Applying);
+    if interrupted && update_runner_may_be_active(&manifest, stage) { return Ok(false); }
+    let staged_exists = plain_file_exists(&manifest.staged_exe)?;
     // A crash after promotion but before the manifest commit can leave
     // Applying on disk. The running binary is already the exact staged
     // update, so finish the state commit here without another restart.
-    let staged_hash = match manifest.staged_sha256.clone() {
-        Some(hash) => Some(hash),
-        None => sha256_hex_file(&manifest.staged_exe).ok(),
-    };
-    if let Some(hash) = staged_hash.filter(|hash| {
-        sha256_hex_file(&current_exe).ok().as_ref() == Some(hash)
-    }) {
-        manifest.staged_sha256 = Some(hash);
+    let staged_hash = manifest.staged_sha256.clone().or_else(|| {
+        staged_exists.then(|| sha256_hex_file(&manifest.staged_exe).ok()).flatten()
+    });
+    if (interrupted || manifest.state == PendingAppUpdateState::Failed || missing_stage)
+        && staged_hash.as_ref().is_some_and(|hash| is_sha256_hex(hash)
+            && sha256_hex_file(&current_exe).ok().as_ref() == Some(hash)) {
+        manifest.staged_sha256 = staged_hash;
         if !manifest.version.trim().is_empty() {
             write_installed_app_version_at(&update_state_dir(), &manifest.version)?;
         }
@@ -3266,23 +3306,43 @@ fn recover_pending_app_update(resume: bool) -> Result<bool, String> {
         write_pending_manifest(&manifest)?;
         return Ok(false);
     }
-    if !resume {
+    let invalid_stage = !staged_exists || (manifest.state != PendingAppUpdateState::Failed && staged_hash.as_ref().is_none_or(|hash|
+        !is_sha256_hex(hash) || sha256_hex_file(&manifest.staged_exe).ok().as_ref() != Some(hash)));
+    if invalid_stage {
+        let error = "Staged application update is missing or its checksum has changed; check for updates to download it again.";
+        if manifest.last_error.as_deref() != Some(error) {
+            manifest.state = PendingAppUpdateState::Failed;
+            manifest.last_error = Some(error.to_owned());
+            write_pending_manifest(&manifest)?;
+        }
         return Ok(false);
     }
-    if !app_update_release_is_newer(current_app_build_version().as_deref(), &manifest.version) {
-        return Ok(false);
+    if !interrupted { return Ok(false); }
+    if resume && manifest.attempt_count < MAX_AUTOMATIC_APPLY_ATTEMPTS
+        && app_update_release_is_newer(current_app_build_version().as_deref(), &manifest.version)
+        && let Ok(_registration_gate) = try_app_update_access(&app_root, &manifest.target_exe) {
+        launch_update_runner(&mut manifest, AppUpdateTarget::CURRENT == AppUpdateTarget::Gui)?;
+        return Ok(true);
     }
-    if manifest.attempt_count >= MAX_AUTOMATIC_APPLY_ATTEMPTS {
-        manifest.state = PendingAppUpdateState::Failed;
-        manifest.last_error = Some("Automatic update retry limit reached; use About to retry.".to_owned());
-        write_pending_manifest(&manifest)?;
-        return Ok(false);
-    }
-    launch_update_runner(&mut manifest, AppUpdateTarget::CURRENT == AppUpdateTarget::Gui)?;
-    Ok(true)
+    manifest.state = PendingAppUpdateState::Failed;
+    manifest.last_error = Some(if manifest.attempt_count >= MAX_AUTOMATIC_APPLY_ATTEMPTS {
+        "Automatic update retry limit reached; use About to retry."
+    } else {
+        "Application update was interrupted before completion; use About to retry."
+    }.to_owned());
+    write_pending_manifest(&manifest)?;
+    Ok(false)
 }
 
 pub fn run_apply_update(args: ApplyUpdateArgs) -> Result<(), String> {
+    let result = apply_update(&args);
+    if let Err(error) = &result {
+        let _ = record_update_runner_failure(&args, error);
+    }
+    result
+}
+
+fn apply_update(args: &ApplyUpdateArgs) -> Result<(), String> {
     // Wait for actual process termination, then acquire the *original*
     // installation's registration gate and component update lock. A GUI or
     // Native Host that wins the startup race makes this apply fail safely.
@@ -3291,18 +3351,9 @@ pub fn run_apply_update(args: ApplyUpdateArgs) -> Result<(), String> {
         .map_err(|e| format!("Cannot acquire app update access: {e}"))?;
     let _update_access = try_component_update_access_at(&args.app_root)?;
     let state_root = args.app_root.join("data").join("manifest");
-    if args.manifest != pending_app_update_manifest_path_at(&args.app_root, AppUpdateTarget::CURRENT)? {
-        return Err("Unexpected pending app update manifest path".to_owned());
-    }
-    let mut manifest = read_manifest_from(&args.manifest)
-        .ok_or_else(|| "Pending app update manifest is missing or invalid".to_owned())?;
-    if manifest.target_kind != AppUpdateTarget::CURRENT
-        || manifest.state != PendingAppUpdateState::ApplyRequested
-        || manifest.attempt_count != args.attempt
-        || manifest.target_exe != args.target_exe
-        || manifest.staged_exe != args.staged_exe
-        || manifest.backup_exe != args.backup_exe {
-        return Err("Pending app update changed before apply".to_owned());
+    let mut manifest = update_runner_manifest(args)?;
+    if manifest.state != PendingAppUpdateState::ApplyRequested {
+        return Err("Pending app update changed before apply".into());
     }
     let expected_hash = manifest.staged_sha256.clone()
         .ok_or_else(|| "Pending app update checksum is missing".to_owned())?;
@@ -3320,22 +3371,13 @@ pub fn run_apply_update(args: ApplyUpdateArgs) -> Result<(), String> {
     }
     validate_update_directory(stage_parent, true)?;
     let runner = std::env::current_exe().map_err(|error| error.to_string())?;
-    if runner.parent() != Some(stage_parent.join("runner").as_path())
-        || args.target_exe.file_name() != args.staged_exe.file_name()
-    {
-        return Err("Unexpected application update runner or target identity".into());
-    }
     let runner_hash = sha256_hex_file(&runner)?;
     let installed = if plain_file_exists(&args.target_exe)? { &args.target_exe } else { &args.backup_exe };
     if !plain_file_exists(installed)? || sha256_hex_file(installed)? != runner_hash {
         return Err("Application update target does not match the executable that launched the updater".into());
     }
     if !plain_file_exists(&args.staged_exe)? || sha256_hex_file(&args.staged_exe)? != expected_hash {
-        let error = "Staged executable is missing or its checksum has changed".to_owned();
-        manifest.state = PendingAppUpdateState::Failed;
-        manifest.last_error = Some(error.clone());
-        write_manifest_to(&args.manifest, &manifest)?;
-        return Err(error);
+        return Err("Staged executable is missing or its checksum has changed; check for updates to download it again.".into());
     }
     manifest.state = PendingAppUpdateState::Applying;
     write_manifest_to(&args.manifest, &manifest)?;
@@ -3346,9 +3388,6 @@ pub fn run_apply_update(args: ApplyUpdateArgs) -> Result<(), String> {
             Ok(()) => break,
             Err(error) => {
                 if replace_started.elapsed() >= APPLY_WAIT_TIMEOUT {
-                    manifest.state = PendingAppUpdateState::Failed;
-                    manifest.last_error = Some(error.clone());
-                    let _ = write_manifest_to(&args.manifest, &manifest);
                     return Err(error);
                 }
                 thread::sleep(APPLY_POLL_INTERVAL);
@@ -3364,10 +3403,47 @@ pub fn run_apply_update(args: ApplyUpdateArgs) -> Result<(), String> {
     manifest.state = PendingAppUpdateState::Applied;
     manifest.last_error = None;
     write_manifest_to(&args.manifest, &manifest)?;
+    drop(_update_access);
+    drop(_registration_gate);
     if args.restart && AppUpdateTarget::CURRENT == AppUpdateTarget::Gui {
         let mut command = Command::new(&args.target_exe);
         if let Some(parent) = args.target_exe.parent() { command.current_dir(parent); }
         spawn_hidden(command).map_err(|e| format!("Could not restart updated app: {e}"))?;
+    }
+    Ok(())
+}
+
+fn update_runner_manifest(args: &ApplyUpdateArgs) -> Result<PendingAppUpdateManifest, String> {
+    if args.manifest != pending_app_update_manifest_path_at(&args.app_root, AppUpdateTarget::CURRENT)? {
+        return Err("Unexpected pending app update manifest path".into());
+    }
+    let manifest = read_manifest_from(&args.manifest).ok_or("Pending app update manifest is missing or invalid")?;
+    if manifest.target_kind != AppUpdateTarget::CURRENT || manifest.attempt_count != args.attempt
+        || manifest.target_exe != args.target_exe || manifest.staged_exe != args.staged_exe
+        || manifest.backup_exe != args.backup_exe {
+        return Err("Pending app update changed before apply".into());
+    }
+    let stage = args.staged_exe.parent().ok_or("Staged executable has no parent")?;
+    let runner = std::env::current_exe().map_err(|error| error.to_string())?;
+    let name = runner.file_name().and_then(|name| name.to_str()).ok_or("Missing updater runner filename")?;
+    if !is_known_app_stage(stage, &args.app_root) || runner.parent() != Some(stage.join("runner").as_path())
+        || !super::app_update_runner_lifetime::runner_name(name)
+        || manifest.runner_name.as_deref().is_some_and(|expected| expected != name)
+        || args.target_exe.file_name() != args.staged_exe.file_name() {
+        return Err("Unexpected application update runner or target identity".into());
+    }
+    Ok(manifest)
+}
+
+fn record_update_runner_failure(args: &ApplyUpdateArgs, error: &str) -> Result<(), String> {
+    // This lock protects the manifest. Target admission is needed for
+    // replacement, so a busy same-target process can still get a diagnosis.
+    let _update_access = try_component_update_access_at(&args.app_root)?;
+    let mut manifest = update_runner_manifest(args)?;
+    if matches!(manifest.state, PendingAppUpdateState::Applying | PendingAppUpdateState::ApplyRequested) {
+        manifest.state = PendingAppUpdateState::Failed;
+        manifest.last_error = Some(error.to_owned());
+        write_manifest_to(&args.manifest, &manifest)?;
     }
     Ok(())
 }
@@ -3406,7 +3482,8 @@ pub fn cleanup_applied_update() {
     // Only remove the stage named by the committed manifest, not any other
     // staged version. Legacy directories are recognized for existing installs.
     let Some(stage) = manifest.staged_exe.parent() else { return; };
-    if is_known_app_stage(stage, &portable_root_dir()) {
+    if is_known_app_stage(stage, &portable_root_dir())
+        || super::component_update_workspace::stage_is_missing(stage, AppUpdateTarget::CURRENT.workspace(), &portable_root_dir()) {
         // Do not discard the only staged recovery file if the installed EXE
         // does not match the committed update (for example a manual rollback).
         let Some(hash) = manifest.staged_sha256.as_ref().filter(|hash| is_sha256_hex(hash)) else { return; };

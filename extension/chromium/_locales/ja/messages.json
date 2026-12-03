@@ -727,6 +727,8 @@
   "applicationUpdate": { "message": "アプリの更新" },
   "applicationApplyUpdate": { "message": "更新を適用" },
   "applicationUpdateScheduled": { "message": "更新を予約しました。完了後に拡張機能の設定を開き直してください。" },
+  "applicationUpdateInProgress": { "message": "アプリの更新を適用しています。" },
+  "applicationRefreshUpdateStatus": { "message": "状態を再確認" },
   "applicationUpToDate": { "message": "アプリは最新です。" },
   "applicationDependencyMissing": { "message": "{tool} が見つかりません。拡張機能の設定でインストールするか実行ファイルを選択してください。" },
   "applicationUpdateUnavailable": { "message": "ここで更新を確認するには Native Messaging プログラムを更新してください。" },

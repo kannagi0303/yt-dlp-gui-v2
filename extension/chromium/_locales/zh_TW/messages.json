@@ -727,6 +727,8 @@
   "applicationUpdate": { "message": "程式更新" },
   "applicationApplyUpdate": { "message": "套用更新" },
   "applicationUpdateScheduled": { "message": "已安排套用更新，完成後請重新開啟外掛設定。" },
+  "applicationUpdateInProgress": { "message": "正在套用程式更新。" },
+  "applicationRefreshUpdateStatus": { "message": "重新讀取狀態" },
   "applicationUpToDate": { "message": "程式已是最新版本。" },
   "applicationDependencyMissing": { "message": "找不到 {tool}。請在外掛設定中安裝或選擇本機執行檔。" },
   "applicationUpdateUnavailable": { "message": "更新 Native Messaging 程式後，就能在這裡檢查程式更新。" },

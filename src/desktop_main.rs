@@ -41,6 +41,9 @@ pub(super) fn run() -> eframe::Result<()> {
         Err(error) => {
             infrastructure::record_startup_error("instance-registration", &error);
             eprintln!("[instance-registration] {error}");
+            if error.kind() == std::io::ErrorKind::WouldBlock {
+                return Ok(());
+            }
             rfd::MessageDialog::new()
                 .set_title("yt-dlp-gui")
                 .set_description(format!("Could not register this application instance: {error}"))

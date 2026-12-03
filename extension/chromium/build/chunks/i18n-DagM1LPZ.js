@@ -346,6 +346,8 @@ var e = Object.fromEntries(Object.entries({
 	applicationUpdate: { message: "Application update" },
 	applicationApplyUpdate: { message: "Apply update" },
 	applicationUpdateScheduled: { message: "Update scheduled. Reopen the extension settings after it finishes." },
+	applicationUpdateInProgress: { message: "Applying the application update." },
+	applicationRefreshUpdateStatus: { message: "Refresh status" },
 	applicationUpToDate: { message: "The application is up to date." },
 	applicationDependencyMissing: { message: "{tool} is unavailable. Install it or select its path in the extension settings." },
 	applicationUpdateUnavailable: { message: "Update the Native Messaging program to check for application updates here." },

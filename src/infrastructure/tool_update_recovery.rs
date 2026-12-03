@@ -140,15 +140,15 @@ pub(super) fn has_pending_ffmpeg() -> Result<bool, String> {
     Ok(pending_journal()?.is_some())
 }
 
-/// Only an explicit validated update can repair a mixed pair whose rollback
-/// is gone. Ordinary tool admission always calls recover_pending_ffmpeg.
-pub(super) fn prepare_ffmpeg_publication() -> Result<(), String> {
+/// Called under exclusive tool access. A mixed pair can require a verified
+/// replacement when a normal rollback no longer has all its source files.
+pub(super) fn prepare_ffmpeg_publication() -> Result<bool, String> {
     match recover_pending_ffmpeg() {
-        Ok(()) => Ok(()),
+        Ok(()) => Ok(false),
         Err(error) => {
             let Some(path) = pending_journal()? else { return Err(error); };
             let tx = read_update_yaml::<Transaction>(&path)?.ok_or("Missing FFmpeg journal")?;
-            if tx.can_repair()? { Ok(()) } else { Err(error) }
+            if tx.can_repair()? { Ok(true) } else { Err(error) }
         }
     }
 }
