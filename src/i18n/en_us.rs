@@ -447,6 +447,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache" => "Cache",
         "options.cache_location" => "Cache location",
         "options.cache_location.default" => "Default",
+        "options.cache_location.custom" => "Custom",
         "options.cache_location.restart_required" => "Restart required",
         "options.cache_location.active_path" => "Active temporary directory: {path}",
         "options.cache_usage" => "Usage",

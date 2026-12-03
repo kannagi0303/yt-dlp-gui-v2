@@ -4,16 +4,22 @@ impl AppState {
     pub fn available_cache_location_modes(&self) -> [CacheLocationMode; 3] {
         [
             CacheLocationMode::YtDlpDefault,
-            CacheLocationMode::V2Cache,
             CacheLocationMode::WindowsTemp,
+            CacheLocationMode::V2Cache,
         ]
     }
 
     pub fn configured_cache_location_mode(&self) -> CacheLocationMode {
-        self.config.cache_location_mode.into_runtime()
+        self.config.configured_cache_location().into_runtime()
     }
 
     pub fn set_cache_location_mode(&mut self, mode: CacheLocationMode) {
+        if mode == CacheLocationMode::V2Cache
+            && crate::infrastructure::runtime_paths::is_application_cache_root(&self.config.configured_cache_directory())
+        {
+            self.choose_custom_cache_directory();
+            return;
+        }
         // Cache consumers hold paths and open objects across frames/workers.
         // Keep the active ToolPaths immutable with respect to cache location
         // until the next launch; changing only some consumers is unsafe.
@@ -27,6 +33,28 @@ impl AppState {
             self.config.cache_location_mode = previous;
             self.last_action = format!("Could not save cache location: {error}");
         }
+    }
+
+    pub fn choose_custom_cache_directory(&mut self) {
+        let title = self.ui_i18n_text_for_key("options.cache_location.custom");
+        let Some(directory) = self.config.pick_cache_directory(title) else { return; };
+        let previous = self.config.clone();
+        let result = self.config.set_configured_cache_directory(&directory).and_then(|()| {
+            self.config.cache_location_mode = SerializableCacheLocationMode::V2Cache;
+            self.config.cache_location_mode = self.config.configured_cache_location();
+            self.config.save()
+        });
+        if let Err(error) = result {
+            self.config = previous;
+            self.last_action = format!("Could not save cache location: {error}");
+        }
+    }
+
+    pub fn cache_location_restart_required(&self) -> bool {
+        let configured = crate::infrastructure::runtime_paths::effective_cache_root(
+            self.configured_cache_location_mode(), &self.config.cache_dir,
+        );
+        self.tool_paths.effective_cache_root() != configured
     }
 
     pub fn should_show_prepare_tab(&self) -> bool {
@@ -781,7 +809,7 @@ impl AppState {
         Ok(())
     }
 
-    fn set_runtime_dependency_tool_path(&mut self, tool: DependencyTool, path: String) {
+    pub(super) fn set_runtime_dependency_tool_path(&mut self, tool: DependencyTool, path: String) {
         match tool {
             DependencyTool::YtDlp => self.tool_paths.yt_dlp = path,
             DependencyTool::GalleryDl => self.tool_paths.gallery_dl = path,

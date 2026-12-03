@@ -11,6 +11,16 @@
   --ui-select-size: 18px;
   --ui-icon-size: 16px;
   --ui-option-label-width: 6em;
+  /* egui 0.37 default widget metrics, separate from page layout metrics. */
+  --egui-control-height: 20px;
+  --egui-control-inset: 8px;
+  --egui-control-padding: 2px var(--egui-control-inset);
+  --egui-control-radius: 6px;
+  --egui-mark-size: 14px;
+  --egui-mark-inner: 8px;
+  --egui-checkbox-radius: 4px;
+  --egui-combo-arrow-width: 10px;
+  --egui-combo-arrow-height: 6px;
   --egui-window: #f8f8f8;
   --egui-extreme: #ffffff;
   --egui-border: #b7b7b7;
@@ -22,9 +32,19 @@
   --egui-button-text: #484848;
   --egui-link: #007da9;
   --egui-link-rgb: 0, 125, 169;
-  --egui-selection: #005c80;
-  --egui-selection-hover: #006f94;
-  --egui-selection-text: #c0deff;
+  --egui-selection: #90d1ff;
+  --egui-selection-text: #00537d;
+  --egui-button-bg: #e6e6e6;
+  --egui-button-hover-bg: #dcdcdc;
+  --egui-button-active-bg: #a5a5a5;
+  --egui-button-open-bg: #dcdcdc;
+  --egui-control-fg: #3c3c3c;
+  --egui-control-hot-fg: #000;
+  --egui-control-hover-stroke: #696969;
+  --egui-control-active-stroke: #000;
+  --egui-mark-bg: #e6e6e6;
+  --egui-mark-hover-bg: #dcdcdc;
+  --egui-mark-active-bg: #a5a5a5;
   --backend-video-bg: #ffe2e2;
   --capability-video: #ff4040;
   --capability-gallery: #58a6ff;
@@ -46,6 +66,19 @@
   --egui-button-text: #b4b4b4;
   --egui-link: #00b5ff;
   --egui-link-rgb: 0, 181, 255;
+  --egui-selection: #005c80;
+  --egui-selection-text: #c0deff;
+  --egui-button-bg: #323232;
+  --egui-button-hover-bg: #404040;
+  --egui-button-active-bg: #282828;
+  --egui-button-open-bg: #2d2d2d;
+  --egui-control-fg: #d7d7d7;
+  --egui-control-hot-fg: #f5f5f5;
+  --egui-control-hover-stroke: #969696;
+  --egui-control-active-stroke: #fff;
+  --egui-mark-bg: #3c3c3c;
+  --egui-mark-hover-bg: #464646;
+  --egui-mark-active-bg: #373737;
   --backend-video-bg: #541b1b;
   --backend-video-text: var(--capability-video);
   --backend-gallery-bg: #182e49;
@@ -74,12 +107,6 @@
   --f7-list-divider-border-color: var(--egui-border);
   --f7-navbar-border-color: var(--egui-border);
   --f7-toolbar-border-color: var(--egui-border);
-  --f7-button-fill-bg-color: var(--egui-selection);
-  --f7-button-fill-text-color: var(--egui-selection-text);
-  --f7-button-border-radius: var(--ui-radius);
-  --f7-button-text-transform: none;
-  --f7-button-font-size: var(--ui-font-size);
-  --f7-button-small-height: var(--ui-control-height);
   --f7-navbar-height: 42px;
   --f7-navbar-title-font-size: 16px;
   --f7-toolbar-height: 44px;
@@ -93,12 +120,6 @@
 body, button, input, select { font-family: var(--f7-font-family); }
 body, .page, .page-content, .navbar, .toolbar { background-color: var(--egui-window); }
 .button, button, .item-link, .format-row, .gallery-format-row { cursor: pointer; }
-.button { text-transform: none; }
-.button.button-fill:not(.color-red) { color: var(--egui-selection-text); background: var(--egui-selection); }
-.button.button-fill:not(.color-red):hover:not(.disabled):not(:disabled) { background: var(--egui-selection-hover); }
-.button.button-fill:not(.color-red):active:not(.disabled):not(:disabled) { background: var(--egui-selection); }
-.button.button-fill:not(.color-red).disabled, .button.button-fill:not(.color-red):disabled { background: var(--egui-widget); color: var(--egui-text-muted); }
-.button:disabled, button:disabled, .disabled { cursor: default; opacity: .5; }
 .item-link:active, .format-row:active { background: var(--egui-widget-active); }
 .site-identity { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .site-icon { width: 16px; height: 16px; object-fit: contain; flex: none; }
@@ -123,6 +144,7 @@ body, .page, .page-content, .navbar, .toolbar { background-color: var(--egui-win
 .result-select-toggle { --action-icon-size: 14px; grid-area: 1 / 1; align-self: start; justify-self: start; margin: 4px; z-index: 1; display: grid; place-items: center; color: #fff; }
 .result-select-toggle input { grid-area: 1 / 1; appearance: none; box-sizing: border-box; width: var(--ui-select-size); height: var(--ui-select-size); margin: 0; border: 1px solid var(--egui-text-muted); border-radius: 50%; background: rgb(15 18 26 / 80%); box-shadow: 0 1px 4px rgb(0 0 0 / 50%); cursor: pointer; }
 .result-select-toggle input:checked { background: var(--egui-selection); border-color: var(--egui-link); }
+.result-select-toggle:has(input:checked) { color: var(--egui-selection-text); }
 .result-select-toggle input:focus-visible { outline: 2px solid var(--egui-link); outline-offset: 2px; }
 .result-select-toggle .action-icon { grid-area: 1 / 1; }
 .result-select-toggle:has(input:disabled) { opacity: .5; }

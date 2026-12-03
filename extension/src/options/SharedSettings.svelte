@@ -1,8 +1,13 @@
 <script>
   import { onMount } from 'svelte';
-  import { Block, Button, List, ListInput } from 'framework7-svelte';
+  import { Block, Button } from 'framework7-svelte';
   import { t } from '../shared/i18n.js';
+  import { NATIVE_HOST } from '../shared/native-host.js';
+  import AboutSettings from './AboutSettings.svelte';
+  import AdvancedSettings from './AdvancedSettings.svelte';
   import DependencyTools from './DependencyTools.svelte';
+
+  export let section;
 
   let settings;
   let baseline = {};
@@ -10,22 +15,86 @@
   let busy = false;
   let notice = '';
   let failed = false;
+  let subscription;
+  let reconnect;
+  let received = 0;
+  let closed = false;
+  let queuedSave = Promise.resolve();
+
+  const advancedFields = [
+    'ytDlpConfigPath', 'forceAnalysis', 'proxyEnabled', 'proxyUrl', 'noCheckCertificates',
+    'impersonate', 'concurrentFragments', 'liveFromStart', 'limitRate', 'chapterCompatibilityMode',
+    'fileTimeMode', 'useAria2', 'thumbnailMode', 'subtitleMode', 'chapterMode',
+  ];
+  const optionFields = ['cacheMode', 'cacheDirectory', 'autoUpdateDependencies'];
+  const editableFields = [...advancedFields, ...optionFields];
 
   const cacheModes = [
-    ['v2_cache', 'sharedCacheCustom'],
     ['yt_dlp_default', 'sharedCacheDefault'],
     ['windows_temp', 'sharedCacheWindows'],
+    ['v2_cache', 'sharedCacheCustom'],
   ];
 
-  $: changes = Object.fromEntries(Object.entries(draft).filter(([key, value]) => baseline[key] !== value));
+  $: visibleChanges = (section === 'advanced' ? advancedFields : optionFields)
+    .filter(key => key in draft && draft[key] !== baseline[key]);
 
-  onMount(() => { loadSettings(); });
+  onMount(() => {
+    loadSettings();
+    return () => {
+      closed = true;
+      clearTimeout(reconnect);
+      subscription?.disconnect();
+    };
+  });
 
-  function acceptSettings(value) {
+  function acceptSettings(value, submitted = {}) {
+    if (value.downloadDirectory && value.downloadDirectory !== settings?.downloadDirectory) {
+      chrome.storage.local.set({ v2DownloadDirectory: value.downloadDirectory }).catch(console.warn);
+    }
     settings = value;
-    const { cacheMode, cacheDirectory, proxyEnabled, proxyUrl, autoUpdateDependencies } = value;
-    baseline = { cacheMode, cacheDirectory, proxyEnabled, proxyUrl, autoUpdateDependencies };
-    draft = { ...baseline };
+    const next = Object.fromEntries(editableFields.filter(key => key in value).map(key => [key, value[key]]));
+    draft = Object.fromEntries(Object.entries(next).map(([key, incoming]) => [
+      key, !(key in draft) || incoming === null || draft[key] === baseline[key] || draft[key] === submitted[key]
+        ? incoming : draft[key],
+    ]));
+    baseline = next;
+  }
+
+  async function request(action, fields = {}) {
+    const response = await chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_NATIVE_REQUEST', request: { action, ...fields } });
+    if (!response?.ok) throw new Error(response?.message || t('hostRejected'));
+    return response.data;
+  }
+
+  function showError(error) {
+    notice = t('sharedSettingsFailed', { message: error.message });
+    failed = true;
+  }
+
+  function subscribe() {
+    if (closed || subscription) return;
+    const port = chrome.runtime.connectNative(NATIVE_HOST);
+    subscription = port;
+    port.onMessage.addListener(response => {
+      if (closed) return;
+      if (!response.ok) {
+        showError(new Error(response.message || t('hostRejected')));
+        subscription = undefined;
+        port.disconnect();
+        if (received) reconnect = setTimeout(subscribe, 1500);
+        return;
+      }
+      received += 1;
+      acceptSettings(response.data);
+    });
+    port.onDisconnect.addListener(() => {
+      const error = chrome.runtime.lastError;
+      if (closed || subscription !== port) return;
+      subscription = undefined;
+      if (received) reconnect = setTimeout(subscribe, 1500);
+      else if (error) showError(error);
+    });
+    port.postMessage({ action: 'watchSharedSettings' });
   }
 
   async function run(action, fields, apply) {
@@ -34,83 +103,118 @@
     notice = '';
     failed = false;
     try {
-      const response = await chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_NATIVE_REQUEST', request: { action, ...fields } });
-      if (!response?.ok) throw new Error(response?.message || t('hostRejected'));
-      apply(response.data);
+      apply(await request(action, fields));
     } catch (error) {
-      notice = t('sharedSettingsFailed', { message: error.message });
-      failed = true;
+      showError(error);
     } finally {
       busy = false;
     }
   }
 
   function loadSettings() {
-    return run('getSharedSettings', {}, acceptSettings);
+    return run('getSharedSettings', {}, value => {
+      acceptSettings(value);
+      subscribe();
+    });
   }
 
-  function saveSettings() {
-    return run('updateSharedSettings', { settings: changes }, value => {
-      acceptSettings(value);
-      notice = t('sharedSettingsSaved');
+  function edit(key, value, commit = true) {
+    if (!Object.hasOwn(baseline, key)) return;
+    draft = { ...draft, [key]: value };
+    if (commit) saveSettings([key]);
+  }
+
+  function chooseCacheDirectory() {
+    return run('chooseSharedCacheDirectory', {}, ({ cacheDirectory }) => {
+      if (!cacheDirectory) return;
+      draft = { ...draft, cacheMode: 'v2_cache', cacheDirectory };
+      saveSettings(['cacheMode', 'cacheDirectory']);
+    });
+  }
+
+  function saveSettings(keys) {
+    const fields = Object.fromEntries(keys.map(key => [key, draft[key]]));
+    queuedSave = queuedSave.then(async () => {
+      if (closed) return;
+      const changes = Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== baseline[key]));
+      if (!Object.keys(changes).length) return;
+      const observed = received;
+      try {
+        const value = await request('updateSharedSettings', { settings: changes });
+        acceptSettings(observed === received ? value : settings, changes);
+        notice = t('sharedSettingsSaved');
+        failed = false;
+      } catch (error) {
+        showError(error);
+      }
     });
   }
 </script>
 
+{#if section === 'about'}<AboutSettings />{/if}
+
 {#if settings}
-  <Block inset class="tool-settings">
-    <div class="tool-settings-heading">{t('sharedDownloadDirectory')}</div>
-    <div class="shared-setting-path">{settings.downloadDirectory}</div>
-    <Button small outline disabled={busy} onClick={() => run('chooseDirectory', {}, ({ directory }) => {
-      if (directory) settings = { ...settings, downloadDirectory: directory };
-    })}>{t('sharedChooseFolder')}</Button>
-  </Block>
+  {#if section === 'advanced'}
+    <AdvancedSettings {settings} {draft} {busy} onEdit={edit} onCommit={key => saveSettings([key])} />
+  {/if}
+  <div hidden={section !== 'options'}>
+    <Block inset class="tool-settings">
+      <div class="tool-settings-heading">{t('sharedDownloadDirectory')}</div>
+      <div class="shared-setting-path">{settings.downloadDirectory}</div>
+      <Button small outline disabled={busy} onClick={() => {
+        const observed = received;
+        return run('chooseDirectory', {}, ({ directory }) => {
+          if (directory && observed === received) settings = { ...settings, downloadDirectory: directory };
+        });
+      }}>{t('sharedChooseFolder')}</Button>
+    </Block>
 
-  <Block inset class="tool-settings">
-    <div class="tool-settings-heading">{t('sharedCache')}</div>
-    {#each cacheModes as [mode, label]}
+    <Block inset class="tool-settings">
+      <div class="tool-settings-heading">{t('sharedCache')}</div>
+      {#each cacheModes as [mode, label]}
+        <label class="tool-settings-row">
+          <input type="radio" name="cache-mode" value={mode} checked={draft.cacheMode === mode}
+            disabled={busy} onclick={event => {
+              if (mode !== 'v2_cache' || draft.cacheDirectory !== settings.cacheDefaultDirectory) return;
+              event.preventDefault();
+              chooseCacheDirectory();
+            }} onchange={() => edit('cacheMode', mode)} />
+          <span>{t(label)}</span>
+        </label>
+      {/each}
+      {#if draft.cacheMode === 'v2_cache'}
+        <div class="shared-setting-path">{draft.cacheDirectory}</div>
+        <Button small outline disabled={busy} onClick={chooseCacheDirectory}>{t('sharedChooseFolder')}</Button>
+      {:else if draft.cacheMode === 'yt_dlp_default' && settings.cacheDefaultDirectory}
+        <div class="shared-setting-path">{settings.cacheDefaultDirectory}</div>
+      {:else if draft.cacheMode === 'windows_temp' && settings.cacheWindowsDirectory}
+        <div class="shared-setting-path">{settings.cacheWindowsDirectory}</div>
+      {/if}
+      <p class="tool-settings-hint">{t('sharedCacheRestartHint')}</p>
+    </Block>
+
+    <Block inset class="tool-settings">
       <label class="tool-settings-row">
-        <input type="radio" name="cache-mode" value={mode} bind:group={draft.cacheMode} disabled={busy} />
-        <span>{t(label)}</span>
+        <input type="checkbox" checked={draft.autoUpdateDependencies} disabled={busy}
+          onchange={event => edit('autoUpdateDependencies', event.currentTarget.checked)} />
+        <span>{t('sharedAutoUpdateDependencies')}</span>
       </label>
-    {/each}
-    {#if draft.cacheMode === 'v2_cache'}
-      <div class="shared-setting-path">{draft.cacheDirectory}</div>
-      <Button small outline disabled={busy} onClick={() => run('chooseSharedCacheDirectory', {}, ({ cacheDirectory }) => {
-        if (cacheDirectory) draft.cacheDirectory = cacheDirectory;
-      })}>{t('sharedChooseFolder')}</Button>
-    {/if}
-    <p class="tool-settings-hint">{t('sharedCacheRestartHint')}</p>
-  </Block>
+    </Block>
+  </div>
 
-  <Block inset class="tool-settings">
-    <label class="tool-settings-row">
-      <input type="checkbox" bind:checked={draft.proxyEnabled} disabled={busy} />
-      <span>{t('sharedProxyEnabled')}</span>
-    </label>
-    {#if draft.proxyUrl !== null}
-      <List strong dividers outline class="option-list">
-        <ListInput label={t('sharedProxyUrl')} type="text" disabled={busy} value={draft.proxyUrl}
-          onInput={event => draft.proxyUrl = event.currentTarget.value} />
-      </List>
-    {:else}
-      <p class="tool-settings-hint">{t('sharedProxyDesktopOnly')}</p>
-    {/if}
-  </Block>
+  <div hidden={section !== 'about'}>
+    <Block inset class="tool-settings">
+      <div class="tool-settings-heading">{t('sharedDependencyTools')}</div>
+      <DependencyTools tools={settings.dependencies} disabled={busy}
+        onRows={dependencies => settings = { ...settings, dependencies }} />
+    </Block>
+  </div>
 
-  <Block inset class="tool-settings">
-    <div class="tool-settings-heading">{t('sharedDependencyTools')}</div>
-    <label class="tool-settings-row">
-      <input type="checkbox" bind:checked={draft.autoUpdateDependencies} disabled={busy} />
-      <span>{t('sharedAutoUpdateDependencies')}</span>
-    </label>
-    <DependencyTools tools={settings.dependencies} disabled={busy}
-      onRows={dependencies => settings = { ...settings, dependencies }} />
-  </Block>
-
-  <Block inset class="tool-settings">
-    <Button small fill disabled={busy || !Object.keys(changes).length} onClick={saveSettings}>{t('save')}</Button>
-  </Block>
+  {#if failed && visibleChanges.length && (section === 'advanced' || section === 'options')}
+    <Block inset class="tool-settings">
+      <Button small fill disabled={busy} onClick={() => saveSettings(visibleChanges)}>{t('save')}</Button>
+    </Block>
+  {/if}
 {:else if !busy}
   <Block inset><Button small outline onClick={loadSettings}>{t('sharedReloadSettings')}</Button></Block>
 {/if}

@@ -6,7 +6,7 @@
   --f7-list-item-min-height: 36px;
   --f7-list-item-title-font-size: var(--ui-font-size);
   --f7-list-item-after-font-size: var(--ui-font-size);
-  --f7-input-height: var(--ui-control-height);
+  --f7-input-height: var(--egui-control-height);
   --f7-input-font-size: var(--ui-font-size);
   --f7-input-text-color: var(--egui-text);
   --f7-input-bg-color: var(--egui-extreme);
@@ -23,29 +23,6 @@
   gap: var(--ui-space);
   margin-bottom: var(--ui-space);
 }
-.popup-view .segmented .button-active {
-  background: var(--egui-selection);
-  color: var(--egui-selection-text);
-}
-.popup-view .segmented .button-active:hover {
-  background: var(--egui-selection-hover);
-}
-.popup-view a[disabled] { pointer-events: none; cursor: default; opacity: .5; }
-.popup-view .segmented {
-  background: var(--egui-extreme);
-  border: 1px solid var(--egui-border);
-  border-radius: var(--ui-radius);
-  box-shadow: none;
-  padding: 2px;
-}
-.popup-view .segmented .button {
-  height: var(--ui-control-height);
-  border-radius: var(--ui-radius);
-  font-size: var(--ui-font-size);
-  color: var(--egui-text);
-}
-.popup-view .segmented .button-active { color: var(--egui-selection-text); }
-.popup-view .segmented .segmented-highlight { display: none; }
 .popup-view .list > ul { background: var(--egui-window); }
 
 /* Detail options have explicit label/value/chevron slots, not absolute alignment fixes. */
@@ -94,18 +71,11 @@
 .popup-view .option-list .item-input .item-inner { grid-template-columns: var(--ui-option-label-width) minmax(0, 1fr) var(--ui-icon-size); }
 .popup-view .option-list .item-input .item-label { width: auto; max-width: none; margin: 0; }
 .popup-view .option-list .item-input-wrap { grid-column: 2; min-width: 0; margin: 0; }
-.popup-view .option-list .item-input-wrap input {
-  box-sizing: border-box;
-  border: 1px solid var(--egui-border);
-  border-radius: var(--ui-radius);
-  padding-inline: 6px;
-}
 .popup-view .option-list .item-input-wrap::after { display: none; }
 .popup-view .option-list .item-input-info { position: static; margin-top: 4px; white-space: normal; }
 .popup-view .file-name-option .item-after { padding: 0; border: 0; background: transparent; }
 .file-name-value { display: grid; gap: 4px; min-width: 0; }
-.file-name-editor { display: grid; grid-template-columns: minmax(0, 1fr) var(--ui-control-height); gap: var(--ui-space); align-items: start; padding: 4px 6px; border: 1px solid var(--egui-border); border-radius: var(--ui-radius); background: var(--egui-extreme); }
-.file-name-editor:focus-within { border-color: var(--egui-link); }
+.file-name-editor { display: grid; grid-template-columns: minmax(0, 1fr) var(--ui-control-height); gap: var(--ui-space); align-items: start; padding: 4px 6px; }
 .popup-view .file-name-editor textarea { box-sizing: border-box; width: 100%; height: auto; min-width: 0; min-height: 2.8em; margin: 0; padding: 0; border: 0; background: transparent; color: var(--egui-text); font: inherit; line-height: 1.4; overflow-wrap: anywhere; resize: vertical; }
 @supports (field-sizing: content) {
   .popup-view .file-name-editor textarea { field-sizing: content; resize: none; }
@@ -152,7 +122,7 @@
 }
 .gallery-format-choices { --format-columns: 30px minmax(0, 1fr); width: 100%; min-width: 0; }
 .radio-cell { display: grid; place-items: center; }
-.radio-cell input { width: var(--ui-select-size); height: var(--ui-select-size); margin: 0; accent-color: var(--egui-link); pointer-events: none; }
+.radio-cell input { pointer-events: none; }
 .format-header > span:not(:first-child), .format-cell { min-width: 0; padding-inline: 5px; }
 .format-cell { overflow: hidden; font-size: var(--ui-font-size); text-overflow: ellipsis; white-space: nowrap; }
 
@@ -176,8 +146,8 @@
 .dependency-path { display: block; overflow: hidden; text-overflow: ellipsis; }
 .tool-settings { display: grid; gap: var(--ui-space); }
 .tool-settings-heading { font-weight: 600; }
-.tool-settings-row { display: grid; grid-template-columns: var(--ui-select-size) minmax(0, 1fr) auto; align-items: center; gap: var(--ui-space); cursor: pointer; }
-.tool-settings-row input { width: var(--ui-select-size); height: var(--ui-select-size); margin: 0; accent-color: var(--egui-selection); cursor: inherit; }
+.tool-number-setting { display: flex; align-items: center; gap: var(--ui-space); }
+.tool-settings-row { display: grid; grid-template-columns: var(--egui-mark-size) minmax(0, 1fr) auto; align-items: center; gap: var(--ui-space); cursor: pointer; }
 .tool-settings-row:has(input:disabled) { cursor: default; }
 .tool-availability, .tool-settings-hint { color: var(--egui-text-muted); font-size: 12px; }
 .tool-settings-hint { margin: 0; }

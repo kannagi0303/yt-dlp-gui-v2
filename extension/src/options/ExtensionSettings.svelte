@@ -3,17 +3,15 @@
     Block,
     Button,
     List,
-    ListInput,
     ListItem,
     Preloader,
   } from 'framework7-svelte';
   import { onMount } from 'svelte';
   import { popupController as controller } from '../popup/popup-runtime.js';
   import { t } from '../shared/i18n.js';
-  import { exportOperationDiagnostics } from '../popup/export-operation-diagnostics.js';
   import { takeOptionsSource } from './options-source.js';
+  import NumberControl from './NumberControl.svelte';
 
-  let diagnosticMessage = '';
   let source = null;
   onMount(() => {
     const loadSource = async () => {
@@ -24,12 +22,6 @@
     window.addEventListener('focus', loadSource);
     return () => window.removeEventListener('focus', loadSource);
   });
-  async function exportDiagnostics() {
-    try { await exportOperationDiagnostics(); diagnosticMessage = 'Diagnostic export requested.'; }
-    catch { diagnosticMessage = 'Could not export diagnostics.'; }
-  }
-
-  const extensionVersion = chrome.runtime.getManifest().version;
   $: state = $controller;
   $: toolsLocked = !state.preferencesLoaded || state.busy || state.analysisRunning || state.downloadRunning || state.toolDetectionRunning || state.toolPreferenceSaving;
 </script>
@@ -54,12 +46,12 @@
 
 <Block inset class="tool-settings">
   <div class="tool-settings-heading">yt-dlp</div>
-  <List strong dividers outline class="option-list">
-    <ListInput label={t('ytDlpFetchLimit')} type="number" min="1" max="100" step="1"
-      disabled={toolsLocked} value={String(state.playlistItemLimit)}
-      info={t('ytDlpFetchLimitHint')}
-      onChange={event => controller.setPlaylistItemLimit(event.currentTarget.value)} />
-  </List>
+  <div class="tool-number-setting">
+    <label for="yt-dlp-fetch-limit">{t('ytDlpFetchLimit')}</label>
+    <NumberControl id="yt-dlp-fetch-limit" descriptionId="yt-dlp-fetch-limit-hint" min={1} max={100}
+      disabled={toolsLocked} value={state.playlistItemLimit} onCommit={controller.setPlaylistItemLimit} />
+  </div>
+  <p id="yt-dlp-fetch-limit-hint" class="tool-settings-hint">{t('ytDlpFetchLimitHint')}</p>
 </Block>
 
 <Block inset class="tool-settings">
@@ -97,14 +89,6 @@
   </ListItem>
   <ListItem title={source ? new URL(source.origin).hostname : t('cookieSaveNoPage')} />
 </List>
-
-<Block inset class="extension-version">yt-dlp-gui v{extensionVersion}</Block>
-
-<Block inset class="tool-settings">
-  <div class="tool-settings-heading">Diagnostics</div>
-  <Button small fill onClick={exportDiagnostics}>Export diagnostics</Button>
-  {#if diagnosticMessage}<p role="status">{diagnosticMessage}</p>{/if}
-</Block>
 
 {#if state.cookieSaveMessage}
   <Block strong inset>

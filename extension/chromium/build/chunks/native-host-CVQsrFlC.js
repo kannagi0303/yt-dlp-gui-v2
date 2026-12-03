@@ -1,4 +1,4 @@
-import { t as e } from "./i18n-l988ANnP.js";
+import { n as e } from "./i18n-CPKiUbhi.js";
 // src/shared/page-cache-key.js
 function t(e) {
 	try {
@@ -242,4 +242,6 @@ function y(e) {
 function b(e, t) {
 	return Array.isArray(e?.capabilities) && e.capabilities.includes(t);
 }
-export { g as a, c, i as d, n as f, h as i, a as l, b as n, l as o, t as p, v as r, s, y as t, o as u };
+// src/shared/native-host.js
+var x = "kannagi0303.yt_dlp_gui";
+export { h as a, s as c, o as d, i as f, v as i, c as l, t as m, y as n, g as o, n as p, b as r, l as s, x as t, a as u };

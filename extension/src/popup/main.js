@@ -4,11 +4,14 @@ import Framework7Svelte from 'framework7-svelte';
 import 'framework7/css/bundle';
 import './egui-shadow-theme.css';
 import './popup-controls.css';
+import './egui-controls.css';
 import { installPopupHostSizing } from './popup-host.js';
 import App from './App.svelte';
 import { restorePopupNavigation } from './popup-navigation.js';
+import { localizeDocument } from '../shared/i18n.js';
 
 Framework7.use(Framework7Svelte);
+localizeDocument();
 
 const target = document.getElementById('app');
 if (target.hasAttribute('data-options')) {

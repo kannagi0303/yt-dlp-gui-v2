@@ -240,7 +240,6 @@ export function createPopupController() {
       subtitleMode,
       chapterMode,
       splitChapters: ['download', 'embed'].includes(chapterMode),
-      useAria2: false,
       thumbnailMode,
       outputFormat: thumbnailMode === 'embed' && requestedOutputFormat === 'webm'
         ? 'mkv'
@@ -309,7 +308,6 @@ export function createPopupController() {
       subtitleMode,
       chapterMode,
       chapters: ['download', 'embed'].includes(chapterMode) ? 'split' : 'full',
-      useAria2: false,
       thumbnailMode,
       outputFormat,
     };
@@ -1162,7 +1160,6 @@ export function createPopupController() {
   }
 
   function initOptions() {
-    document.documentElement.lang = chrome.i18n.getUILanguage?.() || 'en';
     chrome.storage.onChanged.addListener(storageListener);
     return loadPreferences().catch(error => patch({ toolSettingsMessage: t('toolSettingsFailed', { message: error.message }), toolSettingsError: true }));
   }

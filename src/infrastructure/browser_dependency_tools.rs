@@ -1,5 +1,5 @@
 //! Browser dependency operations reuse the desktop's managed update engine.
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, path::{Path, PathBuf}};
 
 use serde_json::{Value, json};
 
@@ -47,9 +47,13 @@ pub(super) fn rows(tools: &ToolPaths) -> Value {
         let managed = dependency_tool_path_is_managed(tool, path);
         let update_available =
             available && managed && history.entry(id).is_some_and(|entry| entry.has_update());
+        let display_path = (available || !managed).then(|| {
+            let resolved = resolve_tool_path(path);
+            resolved.components().collect::<PathBuf>().display().to_string()
+        });
         json!({
             "id": tool.install_dir_name(), "name": tool.label(), "required": !id.is_optional(),
-            "path": (available || !managed).then(|| resolve_tool_path(path).display().to_string()),
+            "path": display_path,
             "available": available, "updateAvailable": update_available,
         })
     }))

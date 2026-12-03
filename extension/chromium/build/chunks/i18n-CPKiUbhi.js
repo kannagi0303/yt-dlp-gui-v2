@@ -253,16 +253,14 @@ var e = Object.fromEntries(Object.entries({
 	supportGenericBadge: { message: "Generic" },
 	settings: { message: "Settings" },
 	optionsOpenFailed: { message: "Could not open the extension options page." },
-	extensionOptionsTab: { message: "Extension settings" },
-	sharedOptionsTab: { message: "Shared settings" },
-	sharedDownloadDirectory: { message: "Download folder" },
+	extensionOptionsTab: { message: "Extension" },
+	sharedDownloadDirectory: { message: "Output folder" },
 	sharedChooseFolder: { message: "Choose folder" },
-	sharedCache: { message: "Cache" },
-	sharedCacheCustom: { message: "Configured cache" },
-	sharedCacheDefault: { message: "Default cache" },
-	sharedCacheWindows: { message: "Windows temporary folder" },
+	sharedCache: { message: "Cache location" },
+	sharedCacheCustom: { message: "Custom" },
+	sharedCacheDefault: { message: "Default" },
+	sharedCacheWindows: { message: "Windows" },
 	sharedCacheRestartHint: { message: "Cache changes apply when the desktop app restarts." },
-	sharedProxyEnabled: { message: "Use proxy" },
 	sharedProxyUrl: { message: "Proxy URL" },
 	sharedProxyDesktopOnly: { message: "Edit the existing advanced proxy URL in the desktop app." },
 	sharedDependencyTools: { message: "Dependency tools" },
@@ -271,7 +269,7 @@ var e = Object.fromEntries(Object.entries({
 	sharedSettingsWorking: { message: "Working…" },
 	sharedSettingsSaved: { message: "Shared settings saved." },
 	sharedSettingsFailed: { message: "Could not load or change shared settings: {message}" },
-	sharedCheckDependencyTools: { message: "Check for updates" },
+	sharedCheckDependencyTools: { message: "Check updates" },
 	sharedDependencyName: { message: "Name" },
 	sharedDependencyPath: { message: "Local path" },
 	sharedDependencyStatus: { message: "Status" },
@@ -306,10 +304,58 @@ var e = Object.fromEntries(Object.entries({
 	galleryModeBrowserFiles: { message: "Browser download" },
 	galleryDownloadChoiceSaveFailed: { message: "Could not save the download method: {message}" },
 	noMatchingExtractor: { message: "V2 found no matching yt-dlp or gallery-dl rule for this URL." },
-	nativeAnalysisUpgradeRequired: { message: "Update and rebuild the V2 executable to use unified URL analysis." }
+	nativeAnalysisUpgradeRequired: { message: "Update and rebuild the V2 executable to use unified URL analysis." },
+	advancedOptionsTab: { message: "Advanced" },
+	generalOptionsTab: { message: "Options" },
+	aboutOptionsTab: { message: "About" },
+	optionsDiagnostics: { message: "Diagnostics" },
+	optionsExportDiagnostics: { message: "Export diagnostics" },
+	optionsDiagnosticsRequested: { message: "Diagnostic export requested." },
+	optionsDiagnosticsFailed: { message: "Could not export diagnostics." },
+	advancedSource: { message: "Source" },
+	advancedConfig: { message: "Config" },
+	advancedNone: { message: "None" },
+	advancedAnalysis: { message: "Analysis" },
+	advancedForceAnalysis: { message: "Force analysis" },
+	advancedNetwork: { message: "Network & Access" },
+	advancedProxy: { message: "Proxy" },
+	advancedEnableProxy: { message: "Enable proxy" },
+	advancedCertificate: { message: "Certificate" },
+	advancedSkipCertificate: { message: "Skip certificate verification" },
+	advancedDownloadControl: { message: "Download control" },
+	advancedConcurrentFragments: { message: "Concurrent fragments" },
+	advancedLiveStreams: { message: "Live streams" },
+	advancedLiveFromStart: { message: "Download live streams from the start (experimental)" },
+	advancedRateLimit: { message: "Rate limit" },
+	advancedRateLimitHint: { message: "e.g. 2M, 800K; leave empty for unlimited" },
+	advancedChapters: { message: "Chapters" },
+	advancedChapterCompatibility: { message: "Chapter download compatibility mode" },
+	advancedFileTime: { message: "File time" },
+	advancedFileTimeNone: { message: "Do not change" },
+	advancedFileTimeUpload: { message: "Use video upload date" },
+	advancedFileTimeDownload: { message: "Use download time" },
+	advancedExternalDownloader: { message: "External downloader" },
+	advancedUseAria2: { message: "Use aria2 as the external downloader" },
+	advancedPostProcessing: { message: "Post-processing" },
+	advancedPostProcessingHostUpdate: { message: "Update the Native Host to change post-processing settings." },
+	advancedThumbnail: { message: "Thumbnail" },
+	advancedSubtitles: { message: "Subtitles" },
+	advancedDownload: { message: "Download" },
+	advancedEmbed: { message: "Embed" },
+	interfaceLanguageTag: { message: "en" }
 }).map(([e, t]) => [e, t.message]));
 function t(t, n = {}) {
 	let r = globalThis.chrome?.i18n?.getMessage(t) || e[t] || t;
 	return Object.entries(n).reduce((e, [t, n]) => e.replaceAll(`{${t}}`, String(n)), r);
 }
-export { t };
+function n(e = document) {
+	e.documentElement.lang = t("interfaceLanguageTag"), e.querySelectorAll("[data-i18n]").forEach((e) => {
+		e.textContent = t(e.dataset.i18n);
+	});
+	for (let [n, r] of [
+		["aria-label", "i18nAriaLabel"],
+		["placeholder", "i18nPlaceholder"],
+		["title", "i18nTitle"]
+	]) e.querySelectorAll(`[data-${r.replace(/[A-Z]/g, (e) => `-${e.toLowerCase()}`)}]`).forEach((e) => e.setAttribute(n, t(e.dataset[r])));
+}
+export { t as n, n as t };

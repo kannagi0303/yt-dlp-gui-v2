@@ -1,4 +1,4 @@
-import { t as e } from "./i18n-l988ANnP.js";
+import { n as e } from "./i18n-CPKiUbhi.js";
 // src/shared/url-validation.js
 function t(t) {
 	if (typeof t != "string") throw Error(e("invalidUrlType"));

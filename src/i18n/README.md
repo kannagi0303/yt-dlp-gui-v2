@@ -273,7 +273,7 @@ Rules:
 - Options page section titles, setting labels, checkboxes, buttons, combo-box values, and the language detail page are UI-owned and use `ui_i18n_text_for_key(...)`.
 - File action, cache location, theme mode, and theme color combo values must use explicit UI label keys/helpers instead of passing English enum labels into translation lookup.
 - Tool names such as `yt-dlp`, `Deno`, `FFmpeg`, and `Aria2`, tool paths, cache paths, executable names, product names, platform names, percentages, and language native names stay fixed/raw data and do not get locale keys from this zone.
-- `yt-dlp-gui` and `Windows` remain fixed labels when used as product/platform names in cache location choices.
+- `Windows` is the fixed platform label for the cache location choice.
 - Music download prompts and YouTube playlist prompts are separate prompt-dialog zones even if they live in `options_tab.rs`; do not mix them into the Options page review.
 - Cache usage display remains a state-owned summary path for now and is not rewritten by this zone review.
 - Obsolete tool-install status keys from the old Options page flow are removed from locale tables when no UI path uses them.

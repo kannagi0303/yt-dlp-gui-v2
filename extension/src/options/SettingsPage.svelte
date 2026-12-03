@@ -7,14 +7,20 @@
 
   let section = 'extension';
   let sharedOpened = false;
+  const tabs = [
+    ['extension', 'extensionOptionsTab'],
+    ['advanced', 'advancedOptionsTab'],
+    ['options', 'generalOptionsTab'],
+    ['about', 'aboutOptionsTab'],
+  ];
 
   onMount(() => {
     document.title = `${t('settings')} · yt-dlp-gui`;
   });
 
-  function openSharedSettings() {
-    section = 'shared';
-    sharedOpened = true;
+  function openSection(next) {
+    section = next;
+    if (next !== 'extension') sharedOpened = true;
   }
 </script>
 
@@ -24,14 +30,14 @@
   <div class="options-content">
     <Block inset>
       <Segmented strong>
-        <button type="button" class="button" class:button-active={section === 'extension'} aria-pressed={section === 'extension'}
-          onclick={() => section = 'extension'}>{t('extensionOptionsTab')}</button>
-        <button type="button" class="button" class:button-active={section === 'shared'} aria-pressed={section === 'shared'}
-          onclick={openSharedSettings}>{t('sharedOptionsTab')}</button>
+        {#each tabs as [id, label]}
+          <button type="button" class="button" class:button-active={section === id} aria-pressed={section === id}
+            onclick={() => openSection(id)}>{t(label)}</button>
+        {/each}
       </Segmented>
     </Block>
     {#if sharedOpened}
-      <div hidden={section !== 'shared'}><SharedSettings /></div>
+      <div hidden={section === 'extension'}><SharedSettings {section} /></div>
     {/if}
     <div hidden={section !== 'extension'}><ExtensionSettings /></div>
   </div>

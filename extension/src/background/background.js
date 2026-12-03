@@ -15,11 +15,11 @@ import { createBrowserDownloadJobs } from './browser-download-jobs.js';
 import { createTimelineReader } from './gallery-timeline-reader.js';
 import { analysisFrameToolNames, retryAnalysisDocument, mergedAnalysisStatus } from './analysis-retry.js';
 import { createTabDocumentResetState } from './tab-document-reset.js';
+import { NATIVE_HOST as HOST } from '../shared/native-host.js';
 const readTimeline = createTimelineReader(withBrowserCookies);
 installTimelineBrowsePort(readTimeline);
 const browserDownloads = createBrowserDownloadJobs({ readTimeline });
 
-const HOST = 'kannagi0303.yt_dlp_gui';
 installDependencyToolPort(HOST);
 const TASK_EVENT = 'YT_DLP_GUI_TASK_EVENT';
 const ANALYSIS_EVENT = 'YT_DLP_GUI_ANALYSIS_EVENT';

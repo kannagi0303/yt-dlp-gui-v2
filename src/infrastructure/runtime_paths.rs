@@ -28,7 +28,17 @@ pub(crate) fn configured_cache_root(configured: &str) -> PathBuf {
     let path = PathBuf::from(configured);
     // Keep invalid syntax intact so initialization rejects it rather than
     // silently attaching a drive or switching to the default cache.
-    resolve_application_path(&path).unwrap_or(path)
+    resolve_application_path(&path)
+        .map(|resolved| resolved.components().collect())
+        .unwrap_or(path)
+}
+
+pub(crate) fn is_application_cache_root(path: &Path) -> bool {
+    let default = application_root().join("cache");
+    #[cfg(windows)]
+    { path.as_os_str().eq_ignore_ascii_case(default.as_os_str()) }
+    #[cfg(not(windows))]
+    { path == default }
 }
 
 /// Ordinary relative paths are installation-relative. A Windows drive-relative
@@ -57,7 +67,7 @@ pub(crate) fn effective_cache_root(
         CacheLocationMode::YtDlpDefault => application_root().join("cache"),
         CacheLocationMode::V2Cache => {
             let base = configured_cache_root(configured);
-            if base == application_root().join("cache") {
+            if is_application_cache_root(&base) {
                 base
             } else {
                 base.join(private_cache_name())

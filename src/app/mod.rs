@@ -180,7 +180,7 @@ impl NgDlpApp {
             use crate::infrastructure::yaml_store::{watch, YamlChange};
             let pending = config_yaml_changed.clone();
             let ctx = cc.egui_ctx.clone();
-            match watch(&crate::infrastructure::runtime_config_file_path(), &["updates", "auto_update_dependencies"], move |event| {
+            match watch(&crate::infrastructure::runtime_config_file_path(), &[], move |event| {
                 match event {
                     YamlChange::Snapshot(_) | YamlChange::Changed { .. } => {
                         pending.store(true, std::sync::atomic::Ordering::Release);
@@ -451,9 +451,9 @@ impl eframe::App for NgDlpApp {
         }
         #[cfg(windows)]
         if self.config_yaml_changed.swap(false, std::sync::atomic::Ordering::AcqRel) {
-            // Read the current committed preference; a notification is only
+            // Read the current committed preferences; a notification is only
             // a wake-up, never authorization to publish an update.
-            self.state.refresh_auto_update_dependencies();
+            self.state.refresh_browser_shared_settings();
         }
         self.apply_window_options(ctx);
         self.apply_theme_mode(ctx);

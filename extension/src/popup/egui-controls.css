@@ -1,0 +1,281 @@
+/* Control appearance. Framework7 remains responsible for behavior and page layout. */
+:is(.md, .ios) {
+  --f7-button-height: var(--egui-control-height);
+  --f7-button-small-height: var(--egui-control-height);
+  --f7-button-font-size: var(--ui-font-size);
+  --f7-button-small-font-size: var(--ui-font-size);
+  --f7-button-border-radius: var(--egui-control-radius);
+  --f7-button-small-border-radius: var(--egui-control-radius);
+  --f7-button-text-transform: none;
+}
+
+.button:not(.color-red),
+.popup-view .shared-select-field,
+.popup-view .option-list .smart-select .item-after,
+.popup-view .option-list .item-input-wrap select {
+  --control-bg: var(--egui-button-bg);
+  --control-stroke: transparent;
+  --control-fg: var(--egui-control-fg);
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: var(--egui-control-height);
+  padding: var(--egui-control-padding);
+  border: 0;
+  border-radius: var(--egui-control-radius);
+  background-color: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--control-stroke);
+  color: var(--control-fg);
+  font-size: var(--ui-font-size);
+  line-height: 16px;
+  transition: none;
+  white-space: nowrap;
+}
+
+.button:not(.color-red) { font-weight: 400; }
+
+.button.button-outline:not(.color-red) {
+  --control-stroke: var(--egui-border);
+}
+
+.button:not(.color-red, .disabled, :disabled, [disabled], [aria-disabled='true']):hover,
+.popup-view .option-list .smart-select:hover .item-after,
+.popup-view .option-list .item-input-wrap select:not(:disabled):hover {
+  --control-bg: var(--egui-button-hover-bg);
+  --control-stroke: var(--egui-control-hover-stroke);
+  --control-fg: var(--egui-control-hot-fg);
+}
+
+.button:not(.color-red, .disabled, :disabled, [disabled], [aria-disabled='true']):active,
+.popup-view .option-list .smart-select:active .item-after {
+  --control-bg: var(--egui-button-active-bg);
+  --control-stroke: var(--egui-control-active-stroke);
+  --control-fg: var(--egui-control-hot-fg);
+}
+
+.button:is(:disabled, .disabled, [disabled], [aria-disabled='true']),
+.popup-view :is(input, select):disabled { cursor: default; opacity: .5; }
+.button:is(.disabled, [disabled], [aria-disabled='true']) { pointer-events: none; }
+
+.button:focus-visible,
+.popup-view .option-list .item-input-wrap select:focus-visible,
+.popup-view .option-list .smart-select:focus-visible .item-after,
+.popup-view :is(.tool-settings-row, .radio-cell) input:focus-visible {
+  outline: 1px solid var(--egui-control-active-stroke);
+  outline-offset: 1px;
+}
+
+/* Selection uses egui's selection color. Pressing does not change control size. */
+.popup-view .segmented {
+  background: transparent;
+  border: 1px solid var(--egui-border);
+  border-radius: var(--egui-control-radius);
+  box-shadow: none;
+}
+.popup-view .segmented .button { height: var(--egui-control-height); }
+.popup-view .button.button-active:not(.color-red) {
+  --control-bg: var(--egui-selection);
+  --control-fg: var(--egui-selection-text);
+}
+.popup-view .segmented .segmented-highlight { display: none; }
+
+.popup-view .option-list .item-input-wrap input,
+.popup-view .shared-text-field,
+.popup-view .file-name-editor,
+.popup-view .download-location {
+  box-sizing: border-box;
+  min-block-size: var(--egui-control-height);
+  border: 1px solid var(--egui-border);
+  border-radius: var(--egui-control-radius);
+  background-color: var(--egui-extreme);
+  color: var(--egui-control-fg);
+}
+.popup-view .option-list .item-input-wrap :is(input, select),
+.popup-view :is(.download-location, .shared-text-field, .shared-select-field) { height: var(--egui-control-height); }
+.popup-view .option-list .item-input-wrap input,
+.popup-view :is(.download-location, .shared-text-field) { padding: 1px 6px; line-height: 16px; }
+.popup-view .option-list .item-input-wrap input:not(:disabled):hover,
+.popup-view .shared-text-field:not(:disabled):hover,
+.popup-view .file-name-editor:hover { border-color: var(--egui-control-hover-stroke); }
+.popup-view .option-list .item-input-wrap input:focus,
+.popup-view .shared-text-field:focus,
+.popup-view .file-name-editor:focus-within {
+  border-color: var(--egui-selection);
+  outline: 0;
+  box-shadow: 0 0 0 1px var(--egui-selection);
+}
+.popup-view :is(input, textarea)::selection {
+  color: var(--egui-selection-text);
+  background-color: var(--egui-selection);
+}
+
+.popup-view .shared-select-field {
+  appearance: auto;
+}
+.popup-view .shared-select-field:not(:disabled):hover {
+  --control-bg: var(--egui-control-hover-bg);
+  --control-stroke: var(--egui-control-hover-stroke);
+}
+.popup-view .shared-select-field:focus-visible {
+  outline: 1px solid var(--egui-selection);
+}
+.popup-view .shared-select-field option {
+  background: var(--egui-extreme);
+  color: var(--egui-control-fg);
+}
+
+/* Smart Select keeps its existing route. Its visible value is the combo box face. */
+.popup-view .option-list .smart-select .item-inner { grid-template-columns: var(--ui-option-label-width) minmax(0, 1fr); }
+.popup-view .option-list .smart-select .item-inner::before { display: none; }
+.popup-view .option-list .smart-select .item-after {
+  position: relative;
+  padding-inline-end: calc(var(--egui-control-inset) * 2 + var(--egui-combo-arrow-width));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.popup-view .option-list .smart-select .item-after::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: var(--egui-control-inset);
+  inset-block: 0;
+  margin-block: auto;
+  inline-size: var(--egui-combo-arrow-width);
+  block-size: var(--egui-combo-arrow-height);
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .popup-view :is(.option-list .item-input-wrap select, .shared-select-field),
+  .popup-view :is(.option-list .item-input-wrap select, .shared-select-field)::picker(select) { appearance: base-select; }
+  .popup-view :is(.option-list .item-input-wrap select, .shared-select-field) { background-image: none; }
+  .popup-view :is(.option-list .item-input-wrap select, .shared-select-field)::picker-icon {
+    content: '';
+    align-self: center;
+    inline-size: var(--egui-combo-arrow-width);
+    block-size: var(--egui-combo-arrow-height);
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  .popup-view :is(.option-list .item-input-wrap select, .shared-select-field):open {
+    --control-bg: var(--egui-button-open-bg);
+    --control-stroke: var(--egui-border);
+  }
+  .popup-view :is(.option-list .item-input-wrap select, .shared-select-field)::picker(select) {
+    color: var(--egui-control-fg);
+    background: var(--egui-window);
+    border: 1px solid var(--egui-border);
+    border-radius: var(--egui-control-radius);
+    padding: 4px;
+  }
+  .popup-view :is(.option-list .item-input-wrap select, .shared-select-field) option:checked {
+    color: var(--egui-selection-text);
+    background: var(--egui-selection);
+  }
+
+  .popup-view .shared-select-field {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--egui-control-inset);
+  }
+  .popup-view .shared-select-field::picker-icon {
+    flex: none;
+    margin-inline-start: auto;
+  }
+  .popup-view .shared-select-field::picker(select) {
+    box-sizing: border-box;
+    min-inline-size: anchor-size(width);
+  }
+  .popup-view .shared-select-field option {
+    padding: var(--egui-control-padding);
+    border-radius: var(--egui-control-radius);
+    background-color: transparent;
+  }
+  .popup-view .shared-select-field option::checkmark { display: none; }
+}
+
+.popup-view :is(.tool-settings-row, .radio-cell) input:is([type='checkbox'], [type='radio']) {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: var(--egui-mark-size);
+  block-size: var(--egui-mark-size);
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: var(--egui-checkbox-radius);
+  background: var(--egui-mark-bg);
+  color: var(--egui-control-fg);
+  cursor: inherit;
+}
+.popup-view :is(.tool-settings-row, .radio-cell) input[type='radio'] { border-radius: 50%; }
+.popup-view :is(.tool-settings-row:hover, .radio-cell:hover) input:not(:disabled) {
+  border-color: var(--egui-control-hover-stroke);
+  background: var(--egui-mark-hover-bg);
+  color: var(--egui-control-hot-fg);
+}
+.popup-view :is(.tool-settings-row:active, .radio-cell:active) input:not(:disabled) {
+  border-color: var(--egui-control-active-stroke);
+  background: var(--egui-mark-active-bg);
+}
+.popup-view :is(.tool-settings-row, .radio-cell) input:checked::after {
+  content: '';
+  inline-size: var(--egui-mark-inner);
+  block-size: var(--egui-mark-inner);
+  background: currentColor;
+}
+.popup-view :is(.tool-settings-row, .radio-cell) input[type='checkbox']:checked::after {
+  clip-path: polygon(0 52%, 15% 37%, 40% 64%, 83% 10%, 100% 23%, 40% 92%);
+}
+.popup-view :is(.tool-settings-row, .radio-cell) input[type='radio']:checked::after {
+  border-radius: 50%;
+}
+
+.popup-view .smart-select-page {
+  --f7-radio-size: var(--egui-mark-size);
+  --f7-radio-border-width: 1px;
+  --f7-radio-inactive-color: transparent;
+  --f7-radio-active-color: var(--egui-control-fg);
+}
+.popup-view .smart-select-page .icon-radio { background: var(--egui-mark-bg); }
+.popup-view .smart-select-page .icon-radio::after {
+  inset: 0;
+  margin: auto;
+  inline-size: var(--egui-mark-inner);
+  block-size: var(--egui-mark-inner);
+}
+
+.popup-view .egui-number-control {
+  appearance: textfield;
+  box-sizing: border-box;
+  inline-size: calc(3ch + 2 * var(--egui-control-inset));
+  min-inline-size: 40px;
+  block-size: var(--egui-control-height);
+  padding: var(--egui-control-padding);
+  border: 0;
+  border-radius: var(--egui-control-radius);
+  background: var(--egui-button-bg);
+  color: var(--egui-control-fg);
+  font-size: var(--ui-font-size);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  cursor: ew-resize;
+}
+.egui-number-control::-webkit-inner-spin-button,
+.egui-number-control::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.popup-view .egui-number-control:not(:disabled, :focus):hover {
+  background: var(--egui-button-hover-bg);
+  box-shadow: inset 0 0 0 1px var(--egui-control-hover-stroke);
+  color: var(--egui-control-hot-fg);
+}
+.popup-view .egui-number-control:focus {
+  background: var(--egui-extreme);
+  box-shadow: inset 0 0 0 1px var(--egui-selection);
+  cursor: text;
+  outline: 0;
+}
+.popup-view .egui-number-control.dragging {
+  background: var(--egui-button-active-bg);
+  box-shadow: inset 0 0 0 1px var(--egui-control-active-stroke);
+  cursor: ew-resize;
+}
+.popup-view .egui-number-control:disabled { cursor: default; }

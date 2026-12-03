@@ -319,6 +319,72 @@ impl AppState {
             self.set_last_action_message(format!("Could not read dependency update preference: {error}"));
         }
     }
+    #[cfg(windows)]
+    pub(crate) fn refresh_browser_shared_settings(&mut self) {
+        let old_config_path = self.tool_paths.yt_dlp_config.clone();
+        let previous_directory = self.item_defaults.output_dir.clone();
+        let previous_aria2 = self.item_defaults.use_aria2;
+        let previous_auto_update = self.config.auto_update_dependencies;
+        let previous_thumbnail = self.config.thumbnail_mode;
+        let previous_subtitle = self.config.subtitle_mode;
+        let previous_chapter = self.config.chapter_mode;
+        let previous_tools = [
+            DependencyTool::YtDlp, DependencyTool::GalleryDl, DependencyTool::Ffmpeg,
+            DependencyTool::Aria2c, DependencyTool::Deno,
+        ].map(|tool| (tool, self.config.selected_dependency_path(tool).to_owned()));
+        if let Err(error) = self.config.refresh_browser_shared_settings() {
+            eprintln!("[shared-yaml] {error}");
+            return;
+        }
+
+        self.tool_paths.yt_dlp_config.clone_from(&self.config.yt_dlp_config_path);
+        self.tool_paths.proxy_enabled = self.config.proxy_enabled;
+        self.tool_paths.proxy_url.clone_from(&self.config.proxy_url);
+        self.tool_paths.no_check_certificates = self.config.no_check_certificates;
+        self.tool_paths.impersonate.clone_from(&self.config.impersonate);
+        self.tool_paths.concurrent_fragments = self.config.concurrent_fragments;
+        self.tool_paths.live_from_start = self.config.live_from_start;
+        self.tool_paths.limit_rate.clone_from(&self.config.limit_rate);
+        self.tool_paths.chapter_compatibility_mode = self.config.chapter_compatibility_mode;
+        self.tool_paths.file_time_mode = self.config.file_time_mode;
+        self.item_defaults.output_dir.clone_from(&self.config.download_dir);
+        self.item_defaults.use_aria2 = self.config.use_aria2;
+        if previous_thumbnail != self.config.thumbnail_mode {
+            self.apply_thumbnail_post_process_mode(self.config.thumbnail_mode);
+        }
+        if previous_subtitle != self.config.subtitle_mode {
+            self.apply_subtitle_post_process_mode(self.config.subtitle_mode);
+        }
+        if previous_chapter != self.config.chapter_mode {
+            self.apply_chapter_post_process_mode(self.config.chapter_mode);
+        }
+
+        let directory_changed = previous_directory != self.item_defaults.output_dir;
+        let aria2_changed = previous_aria2 != self.item_defaults.use_aria2;
+        if directory_changed || aria2_changed {
+            for item in &mut self.queue_items {
+                if directory_changed && item.selection.output_dir == previous_directory {
+                    item.selection.output_dir.clone_from(&self.item_defaults.output_dir);
+                }
+                if aria2_changed && item.selection.use_aria2 == previous_aria2 {
+                    item.selection.use_aria2 = self.item_defaults.use_aria2;
+                }
+            }
+        }
+        let mut tool_paths_changed = false;
+        for (tool, previous) in previous_tools {
+            if self.config.selected_dependency_path(tool) != previous {
+                self.set_runtime_dependency_tool_path(tool, self.config.resolved_dependency_path(tool));
+                tool_paths_changed = true;
+            }
+        }
+        if directory_changed || tool_paths_changed || old_config_path != self.tool_paths.yt_dlp_config {
+            self.refresh_prepare_report();
+        }
+        if previous_auto_update && !self.config.auto_update_dependencies {
+            crate::infrastructure::passive_use_events::discard_pending_desktop_checks();
+        }
+    }
     pub fn set_auto_analyze(&mut self, enabled: bool) {
         self.config.auto_analyze = enabled;
         let _ = self.config.save();
@@ -506,6 +572,11 @@ impl AppState {
         let _ = self.config.save();
     }
     pub fn set_thumbnail_post_process_mode(&mut self, mode: PostProcessMode) {
+        self.apply_thumbnail_post_process_mode(mode);
+        self.config.thumbnail_mode = mode;
+        let _ = self.config.save();
+    }
+    fn apply_thumbnail_post_process_mode(&mut self, mode: PostProcessMode) {
         self.item_defaults.write_thumbnail = mode.writes();
         self.item_defaults.embed_thumbnail = mode.embeds();
         for item in &mut self.queue_items {
@@ -517,28 +588,32 @@ impl AppState {
                 item.selection.container_preference = DownloadContainerPreference::Mkv;
             }
         }
-        self.config.thumbnail_mode = mode;
-        let _ = self.config.save();
     }
     pub fn set_subtitle_post_process_mode(&mut self, mode: PostProcessMode) {
+        self.apply_subtitle_post_process_mode(mode);
+        self.config.subtitle_mode = mode;
+        let _ = self.config.save();
+    }
+    fn apply_subtitle_post_process_mode(&mut self, mode: PostProcessMode) {
         self.item_defaults.write_subtitles = mode.writes();
         self.item_defaults.embed_subtitles = mode.embeds();
         for item in &mut self.queue_items {
             item.selection.write_subtitles = mode.writes();
             item.selection.embed_subtitles = mode.embeds();
         }
-        self.config.subtitle_mode = mode;
-        let _ = self.config.save();
     }
     pub fn set_chapter_post_process_mode(&mut self, mode: PostProcessMode) {
+        self.apply_chapter_post_process_mode(mode);
+        self.config.chapter_mode = mode;
+        let _ = self.config.save();
+    }
+    fn apply_chapter_post_process_mode(&mut self, mode: PostProcessMode) {
         self.item_defaults.write_chapters = mode.writes();
         self.item_defaults.embed_chapters = mode.embeds();
         for item in &mut self.queue_items {
             item.selection.write_chapters = mode.writes();
             item.selection.embed_chapters = mode.embeds();
         }
-        self.config.chapter_mode = mode;
-        let _ = self.config.save();
     }
     pub fn set_write_thumbnail(&mut self, enabled: bool) {
         let mode = if enabled {

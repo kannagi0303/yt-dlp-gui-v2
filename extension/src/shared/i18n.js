@@ -15,7 +15,7 @@ export function t(key, values = {}) {
 }
 
 export function localizeDocument(root = document) {
-  root.documentElement.lang = globalThis.chrome?.i18n?.getUILanguage?.() || 'en';
+  root.documentElement.lang = t('interfaceLanguageTag');
   root.querySelectorAll('[data-i18n]').forEach(element => {
     element.textContent = t(element.dataset.i18n);
   });

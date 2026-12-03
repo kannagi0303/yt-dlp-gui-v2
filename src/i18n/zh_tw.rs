@@ -405,6 +405,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache" => "快取",
         "options.cache_location" => "快取位置",
         "options.cache_location.default" => "預設",
+        "options.cache_location.custom" => "自訂",
         "options.cache_location.restart_required" => "需重新啟動",
         "options.cache_location.active_path" => "目前暫存目錄：{path}",
         "options.cache_usage" => "使用量",

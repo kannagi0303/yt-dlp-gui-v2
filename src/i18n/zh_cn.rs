@@ -404,6 +404,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache" => "缓存",
         "options.cache_location" => "缓存位置",
         "options.cache_location.default" => "默认",
+        "options.cache_location.custom" => "自定义",
         "options.cache_location.restart_required" => "需要重启",
         "options.cache_location.active_path" => "当前临时目录：{path}",
         "options.cache_usage" => "使用量",

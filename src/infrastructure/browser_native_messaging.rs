@@ -2012,8 +2012,6 @@ pub fn run_native_host_if_requested() -> bool {
             return Err("This extension is not allowed to connect.".to_owned());
         }
         super::runtime_paths::set_application_current_dir()?;
-        let _instance_guard = super::register_app_instance()
-            .map_err(|error| format!("Could not register Native Messaging instance: {error}"))?;
         let raw = read_message(std::io::stdin().lock())?;
         let mut request: Value = serde_json::from_str(&raw)
             .map_err(|error| format!("The Native Messaging request is not valid JSON: {error}"))?;
@@ -2022,6 +2020,20 @@ pub fn run_native_host_if_requested() -> bool {
             .and_then(Value::as_str)
             .map(str::to_owned);
         let action = action_name.as_deref();
+        #[cfg(windows)]
+        if action == Some("watchSharedSettings") {
+            // A read-only settings page holds no cache resources and must
+            // not prevent another instance from running manual cleanup.
+            return super::browser_shared_settings::watch(|settings| {
+                write_response(&mut writer, &NativeResponse {
+                    ok: true,
+                    message: "Shared settings",
+                    data: Some(settings),
+                })
+            });
+        }
+        let _instance_guard = super::register_app_instance()
+            .map_err(|error| format!("Could not register Native Messaging instance: {error}"))?;
         let _maintenance = (action == Some("download")).then(|| DownloadMaintenanceOnExit);
         let trace = request
             .get("traceId")

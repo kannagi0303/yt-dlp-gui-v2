@@ -1,4 +1,4 @@
-import { t as e } from "./i18n-l988ANnP.js";
+import { n as e } from "./i18n-CPKiUbhi.js";
 import { t } from "./site-permission-request-Bs_ZK7_e.js";
 // src/album/album-data.js
 function n(e) {

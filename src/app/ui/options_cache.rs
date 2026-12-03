@@ -11,7 +11,7 @@ fn cache_location_mode_label(state: &AppState, mode: CacheLocationMode) -> &'sta
         CacheLocationMode::YtDlpDefault => {
             state.ui_i18n_text_for_key("options.cache_location.default")
         }
-        CacheLocationMode::V2Cache => "yt-dlp-gui",
+        CacheLocationMode::V2Cache => state.ui_i18n_text_for_key("options.cache_location.custom"),
         CacheLocationMode::WindowsTemp => "Windows",
     }
 }
@@ -25,9 +25,11 @@ pub(super) fn render_cache_group(tui: &mut Tui, state: &mut AppState, label_widt
             |ui| {
                 let configured = state.configured_cache_location_mode();
                 let mut selected = cache_location_mode_label(state, configured).to_owned();
-                if configured != state.tool_paths.cache_mode {
+                if state.cache_location_restart_required() {
                     selected.push_str(" — ");
-                    selected.push_str(state.ui_i18n_text_for_key("options.cache_location.restart_required"));
+                    selected.push_str(
+                        state.ui_i18n_text_for_key("options.cache_location.restart_required"),
+                    );
                 }
                 egui::ComboBox::from_id_salt("cache-location-mode")
                     .selected_text(selected)
@@ -47,6 +49,29 @@ pub(super) fn render_cache_group(tui: &mut Tui, state: &mut AppState, label_widt
                     ));
             },
         );
+
+        if state.configured_cache_location_mode() == CacheLocationMode::V2Cache {
+            settings_taffy_form_row(
+                tui,
+                label_width,
+                state.ui_i18n_text_for_key("options.cache_location.custom"),
+                |ui| {
+                    if ui
+                        .button(state.ui_i18n_text_for_key("options.choose"))
+                        .on_hover_text(
+                            state
+                                .config
+                                .configured_cache_directory()
+                                .display()
+                                .to_string(),
+                        )
+                        .clicked()
+                    {
+                        state.choose_custom_cache_directory();
+                    }
+                },
+            );
+        }
 
         state.refresh_cache_management_summary_if_stale();
 

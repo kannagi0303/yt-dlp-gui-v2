@@ -1117,6 +1117,32 @@ impl AppConfig {
         Ok(())
     }
 
+    #[cfg(windows)]
+    pub(crate) fn refresh_browser_shared_settings(&mut self) -> Result<(), String> {
+        let path = self.config_path.as_ref().ok_or("Settings path is unavailable")?;
+        let mut latest = update_cache::read_config_from_path(path)?.unwrap_or_default();
+        latest.normalize();
+        let snapshot = serde_yaml::to_value(&latest).map_err(|error| error.to_string())?;
+        let baseline = self.saved_settings.get_mut().as_mut().ok_or("Settings edit baseline is unavailable")?;
+
+        // Rebase the same fields that the settings page exposes. Other GUI
+        // state and its edit baseline can still be saved independently.
+        macro_rules! adopt_fields {
+            ($($field:ident),+ $(,)?) => {$(
+                self.$field = latest.$field;
+                baseline[stringify!($field)] = snapshot[stringify!($field)].clone();
+            )+};
+        }
+        adopt_fields!(
+            download_dir, cache_location_mode, cache_dir, yt_dlp_config_path, force_analysis,
+            proxy_enabled, proxy_url, no_check_certificates, impersonate, concurrent_fragments,
+            live_from_start, limit_rate, chapter_compatibility_mode, file_time_mode, use_aria2,
+            auto_update_dependencies, thumbnail_mode, subtitle_mode, chapter_mode,
+            yt_dlp_path, gallery_dl_path, ffmpeg_path, aria2c_path, deno_path,
+        );
+        Ok(())
+    }
+
     /// A folder selection commits only the directory. Other settings writers
     /// preserve this value even when holding a snapshot from before the change.
     pub(crate) fn save_selected_download_dir(&mut self, directory: &str) -> Result<(), String> {
@@ -1145,6 +1171,13 @@ impl AppConfig {
         }
     }
 
+    #[cfg(windows)]
+    pub(crate) fn resolved_dependency_path(&self, tool: DependencyTool) -> String {
+        let mut path = self.selected_dependency_path(tool).to_owned();
+        normalize_tool_path(&mut path, tool);
+        path
+    }
+
     pub(crate) fn set_dependency_path(&mut self, tool: DependencyTool, path: String) {
         match tool {
             DependencyTool::YtDlp => self.set_yt_dlp_path(path),
@@ -1153,6 +1186,38 @@ impl AppConfig {
             DependencyTool::Aria2c => self.set_aria2c_path(path),
             DependencyTool::Deno => self.set_deno_path(path),
         }
+    }
+
+    pub(crate) fn configured_cache_location(&self) -> SerializableCacheLocationMode {
+        let mode = self.cache_location_mode;
+        // Older sparse YAML defaults to v2_cache. Treat its built-in folder
+        // as Default without losing an explicitly configured custom folder.
+        if mode == SerializableCacheLocationMode::V2Cache
+            && super::runtime_paths::is_application_cache_root(&self.configured_cache_directory())
+        {
+            SerializableCacheLocationMode::YtDlpDefault
+        } else {
+            mode
+        }
+    }
+
+    pub(crate) fn configured_cache_directory(&self) -> PathBuf {
+        super::runtime_paths::configured_cache_root(&self.cache_dir)
+    }
+
+    pub(crate) fn set_configured_cache_directory(&mut self, path: &Path) -> Result<(), String> {
+        if !path.is_absolute() || !path.is_dir() {
+            return Err("Choose an existing cache directory.".into());
+        }
+        self.cache_dir = portable_path_string(path);
+        Ok(())
+    }
+
+    pub(crate) fn pick_cache_directory(&self, title: &str) -> Option<PathBuf> {
+        let directory = self.configured_cache_directory();
+        let dialog = rfd::FileDialog::new().set_title(title);
+        let dialog = if directory.is_dir() { dialog.set_directory(directory) } else { dialog };
+        dialog.pick_folder()
     }
 
     pub fn set_yt_dlp_path(&mut self, path: impl Into<String>) {
@@ -1208,7 +1273,7 @@ impl AppConfig {
             ffmpeg: self.ffmpeg_path.clone(),
             aria2c: self.aria2c_path.clone(),
             deno: self.deno_path.clone(),
-            cache_mode: self.cache_location_mode.into_runtime(),
+            cache_mode: self.configured_cache_location().into_runtime(),
             cache_dir: self.cache_dir.clone(),
             browser_cookie_source: self.browser_cookie_source.clone(),
             browser_cookie_profile: self.browser_cookie_profile.clone(),

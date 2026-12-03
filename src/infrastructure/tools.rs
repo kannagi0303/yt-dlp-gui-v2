@@ -95,7 +95,7 @@ impl CacheLocationMode {
     pub fn label(self) -> &'static str {
         match self {
             Self::YtDlpDefault => "Default",
-            Self::V2Cache => "yt-dlp-gui",
+            Self::V2Cache => "Custom",
             Self::WindowsTemp => "Windows",
         }
     }
@@ -225,7 +225,7 @@ impl Default for ToolPaths {
             ffmpeg: ".\\tools\\ffmpeg\\ffmpeg.exe".to_owned(),
             aria2c: ".\\tools\\aria2c\\aria2c.exe".to_owned(),
             deno: ".\\tools\\deno\\deno.exe".to_owned(),
-            cache_mode: CacheLocationMode::V2Cache,
+            cache_mode: CacheLocationMode::YtDlpDefault,
             cache_dir: ".\\cache".to_owned(),
             browser_cookie_source: "chrome".to_owned(),
             browser_cookie_profile: String::new(),

@@ -68,6 +68,7 @@ fn options_label_width(ui: &Ui, state: &AppState) -> f32 {
             theme_color_text,
             ui_scale_text,
             cache_location_text,
+            state.ui_i18n_text_for_key("options.cache_location.custom"),
             always_on_top_text,
             window_position_text,
             window_size_text,

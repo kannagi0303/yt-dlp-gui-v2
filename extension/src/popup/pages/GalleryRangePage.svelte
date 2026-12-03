@@ -30,9 +30,9 @@
       {/if}
     </List>
     {#if kind === 'posts'}
-      <Block inset class="range-actions range-presets">{#each [10,50,100] as n}<Link class={Number(count) === n ? 'button button-fill' : 'button button-outline'} onClick={() => count = n}>{t('rangeLatest', { count: n })}</Link>{/each}</Block>
+      <Block inset class="range-actions range-presets">{#each [10,50,100] as n}<Link class={Number(count) === n ? 'button button-active' : 'button button-outline'} onClick={() => count = n}>{t('rangeLatest', { count: n })}</Link>{/each}</Block>
     {:else if kind === 'recent'}
-      <Block inset class="range-actions range-presets">{#each [1,7,30] as n}<Link class={Number(days) === n ? 'button button-fill' : 'button button-outline'} onClick={() => days = n}>{t('rangeRecentDays', { days: n })}</Link>{/each}</Block>
+      <Block inset class="range-actions range-presets">{#each [1,7,30] as n}<Link class={Number(days) === n ? 'button button-active' : 'button button-outline'} onClick={() => days = n}>{t('rangeRecentDays', { days: n })}</Link>{/each}</Block>
     {/if}
     {#if !valid}<Block class="range-error">{t('rangeInvalid')}</Block>{/if}
     <Toolbar bottom class="range-toolbar"><div class="range-actions"><Link back href="#" class="button button-fill" disabled={!valid ? true : undefined} onClick={() => valid && controller.setGalleryRange(item.key, draft)}>{t('confirm')}</Link></div></Toolbar>
