@@ -82,6 +82,11 @@ const NATIVE_CAPABILITIES: &[&str] = &[
     "postprocess.chapter-mode.v1",
     "directory.choose.v1",
     "directory.open.v1",
+    "settings.shared.v1",
+    "settings.watch.v1",
+    "settings.postprocess.v1",
+    "dependencies.manage.v1",
+    "application.update.v1",
 ];
 
 pub use super::native_host_registration::{browser_integration_status, synchronize_browser_integration};
@@ -1847,6 +1852,7 @@ fn handle_request(request: &Value) -> Result<(&'static str, Value), String> {
                 "Connected",
                 json!({
                     "host": HOST_NAME,
+                    "version": env!("YT_DLP_GUI_BUILD_DATE"),
                     "ytDlpAvailable": tools.validate_yt_dlp_available().is_ok(),
                     "galleryDlAvailable": super::gallery_dl::GalleryDlBackend::from_tool_paths(&tools).is_available(),
                     "defaultDownloadType": if config.app_mode == "audio" { "audio" } else { "settings" },
@@ -1863,8 +1869,13 @@ fn handle_request(request: &Value) -> Result<(&'static str, Value), String> {
         }
         Some("getSharedSettings") => Ok((
             "Shared settings loaded",
-            super::browser_shared_settings::read()?,
+            shared_settings_with_protocol(super::browser_shared_settings::read()?),
         )),
+        Some("getAppUpdateStatus") => Ok(("Application update status", super::browser_app_update::status())),
+        Some("applyAppUpdate") => {
+            super::component_update::launch_pending_app_update(false)?;
+            Ok(("Application update scheduled", json!({})))
+        }
         Some("selectDependencyToolPath") => Ok((
             "Dependency tool selection complete",
             super::browser_dependency_tools::select_path(request)?,
@@ -1908,6 +1919,12 @@ fn read_message(mut reader: impl Read) -> Result<String, String> {
         .read_exact(&mut bytes)
         .map_err(|error| format!("Could not read the message: {error}"))?;
     String::from_utf8(bytes).map_err(|_| "The Native Messaging request is not UTF-8.".to_owned())
+}
+
+fn shared_settings_with_protocol(mut settings: Value) -> Value {
+    settings["protocol"] = host_protocol_info();
+    settings["applicationVersion"] = json!(env!("YT_DLP_GUI_BUILD_DATE"));
+    settings
 }
 
 fn write_response(mut writer: impl Write, response: &NativeResponse<'_>) -> Result<(), String> {
@@ -2028,7 +2045,7 @@ pub fn run_native_host_if_requested() -> bool {
                 write_response(&mut writer, &NativeResponse {
                     ok: true,
                     message: "Shared settings",
-                    data: Some(settings),
+                    data: Some(shared_settings_with_protocol(settings)),
                 })
             });
         }
@@ -2135,6 +2152,21 @@ pub fn run_native_host_if_requested() -> bool {
             )?;
             owner.handoff(&cancelled);
             Ok(())
+        } else if matches!(action, Some("checkAppUpdate" | "stageAppUpdate")) {
+            let mut output_error = None;
+            let status = super::browser_app_update::run(action == Some("checkAppUpdate"), |progress| {
+                if output_error.is_none() {
+                    output_error = write_response(&mut writer, &NativeResponse {
+                        ok: true, message: "Application update progress",
+                        data: Some(json!({"event": "appUpdateProgress", "progress": progress})),
+                    }).err();
+                }
+            })?;
+            if let Some(error) = output_error { return Err(error); }
+            write_response(&mut writer, &NativeResponse {
+                ok: true, message: "Application update operation complete",
+                data: Some(json!({"event": "appUpdateComplete", "status": status})),
+            })
         } else if matches!(action, Some("checkDependencyTools" | "installDependencyTool" | "updateDependencyTool")) {
             let mut output_error = None;
             let mut data = super::browser_dependency_tools::run(&request, |progress| {

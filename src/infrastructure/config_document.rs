@@ -59,7 +59,7 @@ pub(super) fn merge_gui_changes(
     let mut changed = false;
     for field in schema::FIELDS {
         if matches!(field.source, "download_dir" | "auto_update_dependencies"
-            | "component_update_cache" | "passive_yt_dlp_state") {
+            | "component_update_cache" | "host_update_cache" | "passive_yt_dlp_state") {
             continue;
         }
         let before = read_path(previous, field.source)?;

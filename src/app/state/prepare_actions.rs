@@ -381,12 +381,12 @@ impl AppState {
         let proxy_url = self.tool_paths.effective_proxy_url().map(str::to_owned);
         self.component_update_snapshot.running = true;
         self.component_update_snapshot.message = "checking updates".to_owned();
-        run_component_update_worker(
+        self.component_update_worker = Some(run_component_update_worker(
             ComponentUpdateAction::CheckAll,
             proxy_url,
             self.tool_paths.effective_cache_root(),
             self.component_update_result_tx.clone(),
-        );
+        ));
     }
 
     pub fn update_all_managed_components(&mut self) {
@@ -412,12 +412,12 @@ impl AppState {
         let proxy_url = self.tool_paths.effective_proxy_url().map(str::to_owned);
         self.component_update_snapshot.running = true;
         self.component_update_snapshot.message = "updating managed components".to_owned();
-        run_component_update_worker(
+        self.component_update_worker = Some(run_component_update_worker(
             ComponentUpdateAction::UpdateMany(targets),
             proxy_url,
             self.tool_paths.effective_cache_root(),
             self.component_update_result_tx.clone(),
-        );
+        ));
     }
 
     fn update_dependency_tools_for_prepare(&mut self, tools: Vec<DependencyTool>) {
@@ -446,12 +446,12 @@ impl AppState {
             entry.progress = None;
             entry.message = "queued".to_owned();
         }
-        run_component_update_worker(
+        self.component_update_worker = Some(run_component_update_worker(
             ComponentUpdateAction::UpdateMany(ids),
             proxy_url,
             self.tool_paths.effective_cache_root(),
             self.component_update_result_tx.clone(),
-        );
+        ));
     }
 
     pub fn update_component(&mut self, id: ManagedComponentId) {
@@ -477,12 +477,12 @@ impl AppState {
         self.component_update_snapshot.running = true;
         self.component_update_snapshot.selected = Some(id);
         self.component_update_snapshot.message = format!("updating {}", id.label());
-        run_component_update_worker(
+        self.component_update_worker = Some(run_component_update_worker(
             ComponentUpdateAction::UpdateOne(id),
             proxy_url,
             self.tool_paths.effective_cache_root(),
             self.component_update_result_tx.clone(),
-        );
+        ));
     }
 
     pub fn restart_to_apply_app_update(&mut self) -> Result<(), String> {

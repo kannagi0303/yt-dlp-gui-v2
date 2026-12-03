@@ -32,23 +32,19 @@ pub(in crate::infrastructure) fn write_config_to_path_locked(guard: &ConfigFileG
 pub(crate) fn read_runtime_component_update_cache() -> Option<Value> {
     // Atomic snapshots: do not take a write lock merely to read history.
     read_config_from_path(&config_file_path()).ok().flatten()
-        .and_then(|config| config.component_update_cache)
+        .and_then(|config| component_cache_for_current_build(&config))
 }
 
 pub(crate) fn import_runtime_component_update_cache(cache: &Value) -> Result<Value, String> {
     let path = config_file_path();
     let _guard = lock_config_file(&path)?;
     let mut config = read_config_locked(&_guard)?.unwrap_or_default();
-    if let Some(current) = config.component_update_cache.as_ref() {
-        return Ok(current.clone());
+    if config.component_update_cache.is_some() {
+        return Ok(component_cache_for_current_build(&config).unwrap_or_default());
     }
     config.component_update_cache = Some(cache.clone());
     write_config_to_path_locked(&_guard, &config)?;
-    Ok(cache.clone())
-}
-
-pub(crate) fn write_runtime_component_update_cache(cache: &Value) -> Result<(), String> {
-    write_component_update_cache_to_path(&config_file_path(), cache)
+    Ok(component_cache_for_current_build(&config).unwrap_or_default())
 }
 
 /// A factual completed component change merges only its own history entry.
@@ -63,11 +59,46 @@ pub(super) fn try_merge_runtime_component_update_cache(update: impl FnOnce(Optio
     write_config_to_path_locked(&_guard, &config).is_ok()
 }
 
-fn write_component_update_cache_to_path(path: &Path, cache: &Value) -> Result<(), String> {
-    let _guard = lock_config_file(path)?;
+pub(crate) fn write_runtime_component_update_cache(
+    merge: impl FnOnce(Option<Value>) -> Result<Value, String>,
+) -> Result<(), String> {
+    let _guard = lock_config_file(&config_file_path())?;
     let mut config = read_config_locked(&_guard)?.unwrap_or_default();
-    config.component_update_cache = Some(cache.clone());
+    let mut cache = merge(component_cache_for_current_build(&config))?;
+    if !cfg!(feature = "desktop") {
+        config.host_update_cache = take_app_history_entry(&mut cache);
+        if let Some(gui_entry) = config.component_update_cache.clone().and_then(|mut current| take_app_history_entry(&mut current)) {
+            if let Some(entries) = cache["entries"].as_sequence_mut() {
+                entries.push(gui_entry);
+            }
+        }
+        cache["selected"] = config.component_update_cache.as_ref()
+            .map_or(Value::Null, |current| current["selected"].clone());
+    }
+    config.component_update_cache = Some(cache);
     write_config_to_path_locked(&_guard, &config)
+}
+
+fn component_cache_for_current_build(config: &AppConfig) -> Option<Value> {
+    let mut cache = config.component_update_cache.clone()?;
+    if !cfg!(feature = "desktop") {
+        let _ = take_app_history_entry(&mut cache);
+        if let Some(entry) = &config.host_update_cache {
+            if let Some(entries) = cache["entries"].as_sequence_mut() {
+                entries.push(entry.clone());
+            }
+        }
+        if cache["selected"].as_str() == Some("App") {
+            cache["selected"] = Value::Null;
+        }
+    }
+    Some(cache)
+}
+
+fn take_app_history_entry(cache: &mut Value) -> Option<Value> {
+    let entries = cache.get_mut("entries")?.as_sequence_mut()?;
+    let index = entries.iter().position(|entry| entry["id"].as_str() == Some("App"))?;
+    Some(entries.remove(index))
 }
 
 /// None means disabled/unreadable. Some(None) means enabled, no state yet.

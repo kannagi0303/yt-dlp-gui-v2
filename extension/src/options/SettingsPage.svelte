@@ -5,8 +5,8 @@
   import ExtensionSettings from './ExtensionSettings.svelte';
   import SharedSettings from './SharedSettings.svelte';
 
-  let section = 'extension';
-  let sharedOpened = false;
+  let section = location.hash === '#about' ? 'about' : 'extension';
+  let sharedOpened = section !== 'extension';
   const tabs = [
     ['extension', 'extensionOptionsTab'],
     ['advanced', 'advancedOptionsTab'],

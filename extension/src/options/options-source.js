@@ -2,12 +2,16 @@ import { validateUrl } from '../shared/url-validation.js';
 
 const sourceKey = 'optionsSource';
 
-export async function openExtensionOptions(tabId, url) {
+export async function openExtensionOptions(tabId, url, section) {
   let source = null;
   if (Number.isInteger(tabId)) {
     try { source = { tabId, origin: new URL(validateUrl(url)).origin }; } catch {}
   }
   await chrome.storage.session.set({ [sourceKey]: source });
+  if (section === 'about') {
+    await chrome.tabs.create({ url: chrome.runtime.getURL('options.html#about') });
+    return;
+  }
   await chrome.runtime.openOptionsPage();
 }
 

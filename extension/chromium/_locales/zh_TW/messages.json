@@ -723,5 +723,12 @@
   "advancedSubtitles": { "message": "字幕" },
   "advancedDownload": { "message": "下載" },
   "advancedEmbed": { "message": "嵌入" },
-  "interfaceLanguageTag": { "message": "zh-TW" }
+  "interfaceLanguageTag": { "message": "zh-TW" },
+  "applicationUpdate": { "message": "程式更新" },
+  "applicationApplyUpdate": { "message": "套用更新" },
+  "applicationUpdateScheduled": { "message": "已安排套用更新，完成後請重新開啟外掛設定。" },
+  "applicationUpToDate": { "message": "程式已是最新版本。" },
+  "applicationDependencyMissing": { "message": "找不到 {tool}。請在外掛設定中安裝或選擇本機執行檔。" },
+  "applicationUpdateUnavailable": { "message": "更新 Native Messaging 程式後，就能在這裡檢查程式更新。" },
+  "sharedSettingsWatchUnavailable": { "message": "更新 Native Messaging 程式後，即可同步顯示設定變更。" }
 }

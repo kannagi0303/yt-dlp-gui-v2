@@ -83,6 +83,7 @@ pub struct AppState {
         Option<Arc<crate::infrastructure::queue_thumbnail_cache::QueueThumbnailCache>>,
     pub(super) queue_thumbnail_saved_owners: std::collections::BTreeSet<String>,
     pub component_update_snapshot: ComponentUpdateSnapshot,
+    pub(super) component_update_worker: Option<std::thread::JoinHandle<()>>,
     pub(super) font_content_revision: u64,
     pub(super) active_workflows: HashMap<WorkflowRunId, ActiveWorkflow>,
     pub(super) next_queue_item_id: QueueItemId,
@@ -197,6 +198,7 @@ impl AppState {
             queue_thumbnail_disk_cache: None,
             queue_thumbnail_saved_owners: Default::default(),
             component_update_snapshot: component_update_startup_snapshot(),
+            component_update_worker: None,
             font_content_revision: 1,
             active_workflows: HashMap::new(),
             next_queue_item_id: 1,
@@ -262,6 +264,11 @@ impl AppState {
         self.delivery_conflicts.clear();
         self.delivery_batch_runs.clear();
 
+        // Closing the window ends the UI, but the existing update worker
+        // must finish its verified publication or recovery before exit.
+        if let Some(worker) = self.component_update_worker.take() {
+            let _ = worker.join();
+        }
         crate::infrastructure::force_cleanup_tracked_processes();
     }
 

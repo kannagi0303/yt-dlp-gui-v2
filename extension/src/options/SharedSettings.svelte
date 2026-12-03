@@ -4,6 +4,7 @@
   import { t } from '../shared/i18n.js';
   import { NATIVE_HOST } from '../shared/native-host.js';
   import AboutSettings from './AboutSettings.svelte';
+  import AppUpdateSettings from './AppUpdateSettings.svelte';
   import AdvancedSettings from './AdvancedSettings.svelte';
   import DependencyTools from './DependencyTools.svelte';
 
@@ -17,6 +18,7 @@
   let failed = false;
   let subscription;
   let reconnect;
+  let watchUnavailable = false;
   let received = 0;
   let closed = false;
   let queuedSave = Promise.resolve();
@@ -78,13 +80,18 @@
     port.onMessage.addListener(response => {
       if (closed) return;
       if (!response.ok) {
-        showError(new Error(response.message || t('hostRejected')));
         subscription = undefined;
         port.disconnect();
+        if (!received && /action is not supported/i.test(response.message || '')) {
+          watchUnavailable = true;
+          return;
+        }
+        showError(new Error(response.message || t('hostRejected')));
         if (received) reconnect = setTimeout(subscribe, 1500);
         return;
       }
       received += 1;
+      watchUnavailable = false;
       acceptSettings(response.data);
     });
     port.onDisconnect.addListener(() => {
@@ -95,6 +102,13 @@
       else if (error) showError(error);
     });
     port.postMessage({ action: 'watchSharedSettings' });
+  }
+
+  function pauseWatch() {
+    clearTimeout(reconnect);
+    const connection = subscription;
+    subscription = undefined;
+    connection?.disconnect();
   }
 
   async function run(action, fields, apply) {
@@ -141,7 +155,11 @@
       const observed = received;
       try {
         const value = await request('updateSharedSettings', { settings: changes });
-        acceptSettings(observed === received ? value : settings, changes);
+        acceptSettings(observed === received ? {
+          ...value,
+          protocol: value.protocol ?? settings.protocol,
+          applicationVersion: value.applicationVersion ?? settings.applicationVersion,
+        } : settings, changes);
         notice = t('sharedSettingsSaved');
         failed = false;
       } catch (error) {
@@ -151,7 +169,14 @@
   }
 </script>
 
-{#if section === 'about'}<AboutSettings />{/if}
+{#if section === 'about'}
+  <AboutSettings />
+  {#if settings?.protocol?.capabilities?.includes('application.update.v1')}
+    <AppUpdateSettings version={settings.applicationVersion} {pauseWatch} resumeWatch={subscribe} />
+  {:else if settings}
+    <Block inset class="tool-settings-hint">{t('applicationUpdateUnavailable')}</Block>
+  {/if}
+{/if}
 
 {#if settings}
   {#if section === 'advanced'}
@@ -220,4 +245,5 @@
 {/if}
 
 {#if busy}<Block inset role="status">{t('sharedSettingsWorking')}</Block>{/if}
+{#if watchUnavailable}<Block inset class="tool-settings-hint">{t('sharedSettingsWatchUnavailable')}</Block>{/if}
 {#if notice}<Block inset role="status" class={failed ? 'error-message' : ''}>{notice}</Block>{/if}

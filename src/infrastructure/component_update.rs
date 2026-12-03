@@ -12,7 +12,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use super::app_instance_registry::{try_app_update_access, try_cache_cleanup_access};
+use super::app_instance_registry::try_app_update_access;
+use super::app_update_target::AppUpdateTarget;
 use super::app_update_files::{copy_verified, ensure_update_directory, plain_file_exists, random_update_id, read_update_yaml, replace_target_executable, validate_update_directory, write_update_yaml};
 use super::async_http::{self, ClientOptions};
 use super::component_update_workspace::{ComponentUpdateWorkspace, try_component_update_access, try_component_update_access_at};
@@ -145,7 +146,7 @@ impl ManagedComponentId {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::App => "yt-dlp-gui",
+            Self::App => AppUpdateTarget::CURRENT.asset().trim_end_matches(".exe"),
             Self::YtDlp => "yt-dlp",
             Self::GalleryDl => "gallery-dl",
             Self::Ffmpeg => "FFmpeg",
@@ -181,7 +182,7 @@ impl ManagedComponentId {
 
     fn dir_name(self) -> &'static str {
         match self {
-            Self::App => "app",
+            Self::App => AppUpdateTarget::CURRENT.workspace(),
             Self::YtDlp => "yt-dlp",
             Self::GalleryDl => "gallery-dl",
             Self::Ffmpeg => "ffmpeg",
@@ -357,6 +358,8 @@ enum ParallelComponentUpdateEvent {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PendingAppUpdateManifest {
+    #[serde(default)]
+    target_kind: AppUpdateTarget,
     pub state: PendingAppUpdateState,
     pub version: String,
     pub staged_exe: PathBuf,
@@ -584,13 +587,23 @@ fn sanitize_component_history(history: &mut ComponentUpdateSnapshot) {
     }
 }
 
-pub fn save_component_update_cache(snapshot: &ComponentUpdateSnapshot) {
+fn save_component_update_cache(snapshot: &ComponentUpdateSnapshot, changed: &[ManagedComponentId]) {
     let mut history = snapshot.clone();
     sanitize_component_history(&mut history);
-    if let Ok(cache) = serde_yaml::to_value(&history) {
-        if super::config::write_runtime_component_update_cache(&cache).is_ok() {
-            remove_legacy_component_history();
+    if super::config::write_runtime_component_update_cache(|current| {
+        let mut current: ComponentUpdateSnapshot = current.and_then(|value| serde_yaml::from_value(value).ok()).unwrap_or_default();
+        for id in changed {
+            if let Some(entry) = history.entry(*id) {
+                current.ensure_entry_mut(*id).clone_from(entry);
+            }
         }
+        if changed.iter().any(|id| id.as_dependency_tool().is_some()) {
+            current.checked_at_unix = history.checked_at_unix;
+        }
+        current.selected = history.selected.or(current.selected);
+        serde_yaml::to_value(current).map_err(|error| error.to_string())
+    }).is_ok() {
+        remove_legacy_component_history();
     }
 }
 
@@ -633,9 +646,13 @@ pub(super) fn read_component_update_history() -> ComponentUpdateSnapshot {
     snapshot
 }
 
-pub(super) fn protected_app_stage() -> Result<Option<PathBuf>, String> {
-    let path = pending_app_update_manifest_path()?;
-    Ok(read_update_yaml::<PendingAppUpdateManifest>(&path)?.map(|m| m.staged_exe.parent().unwrap_or(&m.staged_exe).to_path_buf()))
+pub(super) fn protected_app_stage(target: AppUpdateTarget) -> Result<Option<PathBuf>, String> {
+    let path = pending_app_update_manifest_path_at(&portable_root_dir(), target)?;
+    let Some(manifest) = read_update_yaml::<PendingAppUpdateManifest>(&path)? else { return Ok(None); };
+    if manifest.target_kind != target {
+        return Err("Pending update identifies another application target".into());
+    }
+    Ok(manifest.staged_exe.parent().map(Path::to_path_buf))
 }
 
 /// Only checks the durable identity and length; actual resume still checks the
@@ -658,6 +675,7 @@ pub(super) fn reusable_update_partial(dir: &Path) -> Result<bool, String> {
 
 pub fn pending_app_update_manifest() -> Option<PendingAppUpdateManifest> {
     read_manifest_from(&pending_app_update_manifest_path().ok()?)
+        .filter(|manifest| manifest.target_kind == AppUpdateTarget::CURRENT)
 }
 
 pub fn clear_pending_app_update_manifest() {
@@ -668,8 +686,8 @@ pub fn clear_pending_app_update_manifest() {
     }
 }
 
-fn app_self_update_disabled() -> bool {
-    !cfg!(feature = "desktop") || super::edition::current_exe_has_edition_manifest()
+pub(super) fn app_self_update_disabled() -> bool {
+    super::edition::current_exe_has_edition_manifest()
 }
 
 fn app_update_blocked_entry() -> ComponentUpdateEntry {
@@ -677,11 +695,7 @@ fn app_update_blocked_entry() -> ComponentUpdateEntry {
     entry.ownership = ComponentOwnership::ManagedPortable;
     entry.local_version = current_app_build_version();
     entry.status = ComponentUpdateStatus::Skipped;
-    entry.message = if cfg!(feature = "desktop") {
-        "app self-update is disabled for Custom Edition"
-    } else {
-        "app self-update is disabled in this Native Host build"
-    }.to_owned();
+    entry.message = "app self-update is disabled for Custom Edition".to_owned();
     entry
 }
 
@@ -736,6 +750,7 @@ pub fn run_component_update_action(
     mark_action_entries_started(&mut snapshot, &action);
     emit(ComponentUpdateEvent::Snapshot(snapshot.clone()));
 
+    let changed_ids = component_update_action_initial_ids(&action);
     let result = match action {
         ComponentUpdateAction::CheckAll => {
             check_all_components(&mut snapshot, proxy_url.as_deref(), cache_root, &mut emit)
@@ -760,7 +775,7 @@ pub fn run_component_update_action(
     }
     snapshot.running = false;
     snapshot.checked_at_unix = Some(now_unix());
-    save_component_update_cache(&snapshot);
+    save_component_update_cache(&snapshot, &changed_ids);
     emit(ComponentUpdateEvent::Finished(snapshot));
 }
 
@@ -1130,7 +1145,7 @@ fn update_component_to_entry_with_progress(
                 let staged_exe = stage_app_update(&downloaded, &remote, &workspace)?;
                 if let Err(error) = write_pending_app_manifest(&remote, staged_exe.clone()) {
                     if let Some(stage) = staged_exe.parent() {
-                        if super::component_update_workspace::owned_stage(stage, "app", &portable_root_dir()) {
+                        if super::component_update_workspace::owned_stage(stage, AppUpdateTarget::CURRENT.workspace(), &portable_root_dir()) {
                             let _ = fs::remove_dir_all(stage);
                         }
                     }
@@ -1220,7 +1235,6 @@ fn update_one_component(
         emit(ComponentUpdateEvent::Snapshot(snapshot.clone()));
     });
     snapshot.ensure_entry_mut(id).clone_from(&entry);
-    save_component_update_cache(snapshot);
     emit(ComponentUpdateEvent::Snapshot(snapshot.clone()));
     Ok(())
 }
@@ -1954,17 +1968,7 @@ fn is_sha256_hex(value: &str) -> bool {
 }
 
 fn select_app_asset(asset: &GithubReleaseAsset) -> bool {
-    let name = asset.name.to_ascii_lowercase();
-    // The official release publishes `yt-dlp-gui.exe` without an architecture
-    // suffix. Do not fall back to the accompanying `extension.zip`, which is
-    // not an application update and cannot be staged as the executable.
-    if name == "yt-dlp-gui.exe" {
-        return true;
-    }
-    (name.contains("yt-dlp-gui") || name.contains("yt_dlp_gui"))
-        && (name.contains("windows") || name.contains("win"))
-        && (name.contains("x64") || name.contains("x86_64") || name.contains("amd64"))
-        && (name.ends_with(".zip") || name.ends_with(".exe"))
+    asset.name.eq_ignore_ascii_case(AppUpdateTarget::CURRENT.asset())
 }
 
 fn github_repo_for(id: ManagedComponentId) -> Option<(&'static str, &'static str)> {
@@ -2880,21 +2884,10 @@ fn stage_app_update(
     let staged_dir = workspace.new_stage()?;
     let result = (|| -> Result<PathBuf, String> {
         let staged_exe = staged_dir.join(current_exe_file_name());
-        if downloaded.file_name.to_ascii_lowercase().ends_with(".zip") {
-            let current_name = current_exe_file_name();
-            let hashes = extract_selected_zip(&downloaded.path, &staged_dir, &[current_name.as_str(), "yt-dlp-gui.exe"], |_| {})?;
-            let selected_name = if plain_file_exists(&staged_exe)? { current_name.as_str() } else { "yt-dlp-gui.exe" };
-            let expected = hashes.iter().find(|(name, _)| name.as_str() == selected_name).map(|(_, hash)| hash)
-                .ok_or("App executable missing from selected archive")?;
-            if !plain_file_exists(&staged_exe)? {
-                let found = staged_dir.join("yt-dlp-gui.exe");
-                if !plain_file_exists(&found)? { return Err("new app executable not found in release archive".into()); }
-                super::yaml_store::replace_snapshot(&found, &staged_exe).map_err(|e| e.to_string())?;
-            }
-            if sha256_hex_file(&staged_exe)? != *expected { return Err("Staged App archive checksum mismatch".into()); }
-        } else {
-            copy_file_to_path(&downloaded.path, &staged_exe)?;
+        if !downloaded.file_name.eq_ignore_ascii_case(AppUpdateTarget::CURRENT.asset()) {
+            return Err("Unexpected application release asset".into());
         }
+        copy_file_to_path(&downloaded.path, &staged_exe)?;
         if !plain_file_exists(&staged_exe)? || fs::metadata(&staged_exe).map_err(|e| e.to_string())?.len() == 0 {
             return Err("staged app executable was not created".to_owned());
         }
@@ -2927,6 +2920,7 @@ fn write_pending_app_manifest(remote: &RemoteRelease, staged_exe: PathBuf) -> Re
             .unwrap_or("yt-dlp-gui")
     ));
     let manifest = PendingAppUpdateManifest {
+        target_kind: AppUpdateTarget::CURRENT,
         state: PendingAppUpdateState::DownloadedStaged,
         version: remote.tag.clone(),
         staged_sha256: Some(sha256_hex_file(&staged_exe)?),
@@ -3085,9 +3079,10 @@ pub fn launch_pending_app_update(restart: bool) -> Result<(), String> {
         return Err(app_update_blocked_entry().message);
     }
     let _update_access = try_component_update_access()?;
-    let _registration_gate = try_cache_cleanup_access().map_err(|e| format!("Cannot apply app update: {e}"))?;
     let mut manifest = pending_app_update_manifest()
         .ok_or_else(|| "No pending app update was found.".to_owned())?;
+    let _registration_gate = try_app_update_access(&portable_root_dir(), &manifest.target_exe)
+        .map_err(|e| format!("Cannot apply app update: {e}"))?;
     if !app_update_release_is_newer(current_app_build_version().as_deref(), &manifest.version) {
         return Err("Staged App update is not newer than the running build; refusing to replace the EXE.".to_owned());
     }
@@ -3217,14 +3212,22 @@ pub fn parse_apply_update_args() -> Option<ApplyUpdateArgs> {
 }
 
 pub fn resume_pending_app_update_on_launch() -> Result<bool, String> {
+    recover_pending_app_update(true)
+}
+
+pub(super) fn reconcile_pending_app_update() -> Result<(), String> {
+    recover_pending_app_update(false).map(|_| ())
+}
+
+fn recover_pending_app_update(resume: bool) -> Result<bool, String> {
     if app_self_update_disabled() {
         return Ok(false);
     }
     let Ok(_update_access) = try_component_update_access() else { return Ok(false); };
-    let Ok(_registration_gate) = try_cache_cleanup_access() else { return Ok(false); };
     let Some(mut manifest) = pending_app_update_manifest() else { return Ok(false); };
+    let Ok(_registration_gate) = try_app_update_access(&portable_root_dir(), &manifest.target_exe) else { return Ok(false); };
     let stage = manifest.staged_exe.parent().ok_or("Staged executable has no parent")?;
-    if super::component_update_workspace::stage_is_missing(stage, "app", &portable_root_dir())
+    if super::component_update_workspace::stage_is_missing(stage, AppUpdateTarget::CURRENT.workspace(), &portable_root_dir())
         && std::env::current_exe().ok().as_ref() == Some(&manifest.target_exe)
         && plain_file_exists(&manifest.target_exe)? {
         if manifest.staged_sha256.as_ref().is_some_and(|hash| is_sha256_hex(hash)
@@ -3263,6 +3266,9 @@ pub fn resume_pending_app_update_on_launch() -> Result<bool, String> {
         write_pending_manifest(&manifest)?;
         return Ok(false);
     }
+    if !resume {
+        return Ok(false);
+    }
     if !app_update_release_is_newer(current_app_build_version().as_deref(), &manifest.version) {
         return Ok(false);
     }
@@ -3272,7 +3278,7 @@ pub fn resume_pending_app_update_on_launch() -> Result<bool, String> {
         write_pending_manifest(&manifest)?;
         return Ok(false);
     }
-    launch_update_runner(&mut manifest, true)?;
+    launch_update_runner(&mut manifest, AppUpdateTarget::CURRENT == AppUpdateTarget::Gui)?;
     Ok(true)
 }
 
@@ -3281,16 +3287,17 @@ pub fn run_apply_update(args: ApplyUpdateArgs) -> Result<(), String> {
     // installation's registration gate and component update lock. A GUI or
     // Native Host that wins the startup race makes this apply fail safely.
     wait_for_parent_exit(args.parent_pid)?;
-    let _registration_gate = try_app_update_access(&args.app_root)
+    let _registration_gate = try_app_update_access(&args.app_root, &args.target_exe)
         .map_err(|e| format!("Cannot acquire app update access: {e}"))?;
     let _update_access = try_component_update_access_at(&args.app_root)?;
     let state_root = args.app_root.join("data").join("manifest");
-    if args.manifest != pending_app_update_manifest_path_at(&args.app_root)? {
+    if args.manifest != pending_app_update_manifest_path_at(&args.app_root, AppUpdateTarget::CURRENT)? {
         return Err("Unexpected pending app update manifest path".to_owned());
     }
     let mut manifest = read_manifest_from(&args.manifest)
         .ok_or_else(|| "Pending app update manifest is missing or invalid".to_owned())?;
-    if manifest.state != PendingAppUpdateState::ApplyRequested
+    if manifest.target_kind != AppUpdateTarget::CURRENT
+        || manifest.state != PendingAppUpdateState::ApplyRequested
         || manifest.attempt_count != args.attempt
         || manifest.target_exe != args.target_exe
         || manifest.staged_exe != args.staged_exe
@@ -3312,6 +3319,17 @@ pub fn run_apply_update(args: ApplyUpdateArgs) -> Result<(), String> {
         return Err("Unexpected target executable directory".to_owned());
     }
     validate_update_directory(stage_parent, true)?;
+    let runner = std::env::current_exe().map_err(|error| error.to_string())?;
+    if runner.parent() != Some(stage_parent.join("runner").as_path())
+        || args.target_exe.file_name() != args.staged_exe.file_name()
+    {
+        return Err("Unexpected application update runner or target identity".into());
+    }
+    let runner_hash = sha256_hex_file(&runner)?;
+    let installed = if plain_file_exists(&args.target_exe)? { &args.target_exe } else { &args.backup_exe };
+    if !plain_file_exists(installed)? || sha256_hex_file(installed)? != runner_hash {
+        return Err("Application update target does not match the executable that launched the updater".into());
+    }
     if !plain_file_exists(&args.staged_exe)? || sha256_hex_file(&args.staged_exe)? != expected_hash {
         let error = "Staged executable is missing or its checksum has changed".to_owned();
         manifest.state = PendingAppUpdateState::Failed;
@@ -3346,7 +3364,7 @@ pub fn run_apply_update(args: ApplyUpdateArgs) -> Result<(), String> {
     manifest.state = PendingAppUpdateState::Applied;
     manifest.last_error = None;
     write_manifest_to(&args.manifest, &manifest)?;
-    if args.restart {
+    if args.restart && AppUpdateTarget::CURRENT == AppUpdateTarget::Gui {
         let mut command = Command::new(&args.target_exe);
         if let Some(parent) = args.target_exe.parent() { command.current_dir(parent); }
         spawn_hidden(command).map_err(|e| format!("Could not restart updated app: {e}"))?;
@@ -3382,8 +3400,8 @@ fn wait_for_parent_exit(_pid: u32) -> Result<(), String> {
 
 pub fn cleanup_applied_update() {
     let Ok(_update_access) = try_component_update_access() else { return; };
-    let Ok(_registration_gate) = try_cache_cleanup_access() else { return; };
     let Some(manifest) = pending_app_update_manifest() else { return; };
+    let Ok(_registration_gate) = try_app_update_access(&portable_root_dir(), &manifest.target_exe) else { return; };
     if manifest.state != PendingAppUpdateState::Applied { return; }
     // Only remove the stage named by the committed manifest, not any other
     // staged version. Legacy directories are recognized for existing installs.
@@ -3418,7 +3436,10 @@ fn installed_app_version() -> Option<String> {
     let path = installed_app_version_manifest_path();
     let manifest: InstalledAppVersionManifest = match read_update_yaml(&path).ok()? {
         Some(manifest) => manifest,
-        None => read_update_yaml(&manifest_cache_dir().join("installed_app_version.yaml")).ok()??,
+        None if AppUpdateTarget::CURRENT == AppUpdateTarget::Gui => {
+            read_update_yaml(&manifest_cache_dir().join(AppUpdateTarget::Gui.installed())).ok()??
+        }
+        None => return None,
     };
     let version = manifest.version.trim();
     (!version.is_empty()).then(|| version.to_owned())
@@ -3429,7 +3450,7 @@ fn write_installed_app_version_at(state_root: &Path, version: &str) -> Result<()
         version: version.to_owned(),
         installed_at_unix: now_unix(),
     };
-    write_update_yaml(&state_root.join("installed_app_version.yaml"), &manifest)
+    write_update_yaml(&state_root.join(AppUpdateTarget::CURRENT.installed()), &manifest)
 }
 
 fn write_pending_manifest(manifest: &PendingAppUpdateManifest) -> Result<(), String> {
@@ -3572,7 +3593,7 @@ fn current_exe_file_name() -> String {
                 .map(|name| name.to_string_lossy().to_string())
         })
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "yt-dlp-gui.exe".to_owned())
+        .unwrap_or_else(|| AppUpdateTarget::CURRENT.asset().to_owned())
 }
 
 fn now_unix() -> u64 {
@@ -3592,17 +3613,22 @@ pub(crate) fn update_state_dir() -> PathBuf {
 }
 
 fn is_known_app_stage(stage: &Path, app_root: &Path) -> bool {
-    super::component_update_workspace::owned_stage(stage, "app", app_root)
-        || stage == app_root.join("cache").join("temp").join("manifest").join("staged").join("app").as_path()
+    super::component_update_workspace::owned_stage(stage, AppUpdateTarget::CURRENT.workspace(), app_root)
+        || (AppUpdateTarget::CURRENT == AppUpdateTarget::Gui
+            && stage == app_root.join("cache").join("temp").join("manifest").join("staged").join("app"))
 }
 
 fn is_known_app_backup(parent: &Path, stage: &Path, app_root: &Path) -> bool {
-    (super::component_update_workspace::owned_stage(stage, "app", app_root) && parent == stage.join("backup"))
-        || parent == app_root.join("cache").join("manifest").join("backup").as_path()
+    (super::component_update_workspace::owned_stage(stage, AppUpdateTarget::CURRENT.workspace(), app_root) && parent == stage.join("backup"))
+        || (AppUpdateTarget::CURRENT == AppUpdateTarget::Gui && parent == app_root.join("cache").join("manifest").join("backup"))
 }
 
-fn pending_app_update_manifest_path_at(app_root: &Path) -> Result<PathBuf, String> {
-    let current = app_root.join("data").join("manifest").join("pending_app_update.yaml");
+fn pending_app_update_manifest_path_at(app_root: &Path, target: AppUpdateTarget) -> Result<PathBuf, String> {
+    let current = app_root.join("data").join("manifest").join(target.pending());
+    if target == AppUpdateTarget::Host {
+        validate_update_directory(current.parent().ok_or("Missing Host update recovery directory")?, true)?;
+        return Ok(current);
+    }
     let mut pending = None;
     for path in [current.clone(), app_root.join("cache").join("manifest").join("pending_app_update.yaml")] {
         validate_update_directory(path.parent().ok_or("Missing app update recovery directory")?, true)?;
@@ -3615,11 +3641,11 @@ fn pending_app_update_manifest_path_at(app_root: &Path) -> Result<PathBuf, Strin
 }
 
 fn pending_app_update_manifest_path() -> Result<PathBuf, String> {
-    pending_app_update_manifest_path_at(&portable_root_dir())
+    pending_app_update_manifest_path_at(&portable_root_dir(), AppUpdateTarget::CURRENT)
 }
 
 fn installed_app_version_manifest_path() -> PathBuf {
-    update_state_dir().join("installed_app_version.yaml")
+    update_state_dir().join(AppUpdateTarget::CURRENT.installed())
 }
 
 fn installed_component_manifest_path() -> PathBuf {

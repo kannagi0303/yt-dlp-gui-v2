@@ -136,9 +136,10 @@ pub struct AppConfig {
     /// Passive maintenance preference shared by desktop and Native Host.
     /// Runtime activation is wired only after safe update coordination is ready.
     pub auto_update_dependencies: bool,
-    /// About version-check history persists in the executable-named YAML.
+    /// About version-check history persists in the shared YAML.
     #[serde(default)]
     pub component_update_cache: Option<serde_yaml::Value>,
+    pub(crate) host_update_cache: Option<serde_yaml::Value>,
     /// Passive yt-dlp evidence, separate from About history; worker-owned.
     #[serde(default)]
     pub(crate) passive_yt_dlp_state: Option<serde_yaml::Value>,
@@ -980,6 +981,7 @@ impl Default for AppConfig {
             prepare_skipped: false,
             auto_update_dependencies: true,
             component_update_cache: None,
+            host_update_cache: None,
             passive_yt_dlp_state: None,
             config_path: None,
             saved_settings: std::cell::RefCell::new(None),
@@ -1499,21 +1501,7 @@ pub(super) fn try_passive_publication_config() -> Option<PassivePublicationConfi
 }
 
 fn config_file_path() -> PathBuf {
-    let app_dir = portable_root_dir();
-    #[cfg(not(feature = "desktop"))]
-    let file_name = "yt-dlp-gui.yaml";
-    // Preserve the existing setting name for renamed desktop installations.
-    #[cfg(feature = "desktop")]
-    let file_name = std::env::current_exe()
-        .ok()
-        .and_then(|path| {
-            path.file_stem()
-                .map(|stem| stem.to_string_lossy().to_string())
-        })
-        .filter(|stem| !stem.is_empty())
-        .map(|stem| format!("{stem}.yaml"))
-        .unwrap_or_else(|| "yt-dlp-gui.yaml".to_owned());
-    app_dir.join(file_name)
+    portable_root_dir().join("yt-dlp-gui.yaml")
 }
 
 fn yt_dlp_configs_dir() -> PathBuf {

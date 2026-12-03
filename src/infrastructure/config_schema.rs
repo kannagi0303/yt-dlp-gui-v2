@@ -343,6 +343,11 @@ pub(super) const FIELDS: &[Field] = &[
         comment: "Whether the user skipped the preparation workflow.",
     },
     Field {
+        source: "host_update_cache",
+        path: "updates.host_app",
+        comment: "Native Host application update history.",
+    },
+    Field {
         source: "component_update_cache",
         path: "state.component_updates",
         comment: "Last checked component versions and time (informational; not update authorization).",

@@ -49,13 +49,6 @@ fn matching_tools(request: &Value, url: &str) -> Result<(MatchedTools, bool), St
         let broken = recognition.yt.as_ref().is_some_and(|yt| !yt.approximate && yt.working == Some(false));
         return Ok((MatchedTools { yt_dlp: recognition.yt.is_some(), gallery_dl: recognition.gallery.is_some() }, broken));
     }
-    #[cfg(feature = "desktop")]
-    {
-        let matched = crate::infrastructure::extractor_index::match_embedded_url(url)?;
-        let broken = crate::infrastructure::extractor_index::gallery_replaces_broken_yt(url, matched, true)?;
-        Ok((MatchedTools { yt_dlp: matched.yt_dlp, gallery_dl: matched.gallery_dl }, broken))
-    }
-    #[cfg(not(feature = "desktop"))]
     Err("Update the browser extension to supply extractor recognition.".into())
 }
 
@@ -119,6 +112,18 @@ pub(super) fn stream_unified_analysis(
             if skip_broken_yt { json!({ "reason": "upstreamNotWorking", "working": false }) } else { json!({}) }),
         "gallery-dl": tool_result(if !allowed.gallery_dl { "disabled" } else if matched.gallery_dl { "pending" } else { "notMatched" }, json!({})),
     });
+    for (selected, available, tool) in [
+        (&mut matched.yt_dlp, tool_paths.validate_yt_dlp_available().is_ok(), "yt-dlp"),
+        (&mut matched.gallery_dl, GalleryDlBackend::from_tool_paths(&tool_paths).is_available(), "gallery-dl"),
+    ] {
+        if *selected && !available {
+            *selected = false;
+            result[tool] = tool_result("failed", json!({
+                "reason": "dependencyMissing",
+                "message": format!("{tool} is unavailable. Install it or select its path in the extension settings under About."),
+            }));
+        }
+    }
     write_response(
         &mut *writer,
         &NativeResponse {

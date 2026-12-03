@@ -723,5 +723,12 @@
   "advancedThumbnail": { "message": "サムネイル" },
   "advancedSubtitles": { "message": "字幕" },
   "advancedDownload": { "message": "ダウンロード" },
-  "advancedEmbed": { "message": "埋め込み" }
+  "advancedEmbed": { "message": "埋め込み" },
+  "applicationUpdate": { "message": "アプリの更新" },
+  "applicationApplyUpdate": { "message": "更新を適用" },
+  "applicationUpdateScheduled": { "message": "更新を予約しました。完了後に拡張機能の設定を開き直してください。" },
+  "applicationUpToDate": { "message": "アプリは最新です。" },
+  "applicationDependencyMissing": { "message": "{tool} が見つかりません。拡張機能の設定でインストールするか実行ファイルを選択してください。" },
+  "applicationUpdateUnavailable": { "message": "ここで更新を確認するには Native Messaging プログラムを更新してください。" },
+  "sharedSettingsWatchUnavailable": { "message": "設定をリアルタイムで同期するには Native Messaging プログラムを更新してください。" }
 }

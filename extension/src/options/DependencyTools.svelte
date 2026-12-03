@@ -1,5 +1,5 @@
 <script>
-  import { onDestroy } from 'svelte';
+  import { onMount } from 'svelte';
   import { t } from '../shared/i18n.js';
 
   export let tools = [];
@@ -11,7 +11,10 @@
   let retries = {};
   let port;
 
-  onDestroy(() => port?.disconnect());
+  onMount(() => {
+    connect();
+    return () => port?.disconnect();
+  });
 
   function failure(error) {
     const key = active?.tool || 'check';
@@ -22,9 +25,6 @@
   function finish() {
     active = null;
     steps = {};
-    const connection = port;
-    port = null;
-    connection?.disconnect();
   }
 
   async function selectPath(tool) {
@@ -41,10 +41,8 @@
     }
   }
 
-  function run(action, tool) {
-    active = { action, tool };
-    errors = tool ? { ...errors, [tool]: '' } : {};
-    retries = tool ? { ...retries, [tool]: '' } : {};
+  function connect() {
+    if (port) return port;
     try {
       const connection = chrome.runtime.connect({ name: 'yt-dlp-gui-dependency-tools' });
       port = connection;
@@ -52,7 +50,7 @@
         const message = chrome.runtime.lastError?.message;
         if (port !== connection) return;
         port = null;
-        failure(message);
+        if (active) failure(message);
         finish();
       });
       connection.onMessage.addListener(response => {
@@ -60,10 +58,14 @@
         if (!response?.ok) {
           failure(response?.message);
           finish();
+        } else if (response.data?.event === 'dependencyActive') {
+          active = response.data.request;
+          steps = response.data.steps;
         } else if (response.data?.event === 'dependencyProgress') {
           const progress = response.data.progress;
           steps = { ...steps, [progress.tool]: progress };
         } else if (response.data?.event === 'dependencyComplete') {
+          const { tool, action } = active || {};
           onRows(response.data.dependencies);
           errors = { ...errors, ...response.data.errors };
           if (response.data.errors?.[tool] && action === 'updateDependencyTool') {
@@ -72,7 +74,19 @@
           finish();
         }
       });
-      connection.postMessage({ action, tool });
+      return connection;
+    } catch (error) {
+      failure(error.message);
+      finish();
+    }
+  }
+
+  function run(action, tool) {
+    active = { action, tool };
+    errors = tool ? { ...errors, [tool]: '' } : {};
+    retries = tool ? { ...retries, [tool]: '' } : {};
+    try {
+      connect()?.postMessage({ action, tool });
     } catch (error) {
       failure(error.message);
       finish();

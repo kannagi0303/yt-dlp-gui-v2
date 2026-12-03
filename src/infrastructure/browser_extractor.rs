@@ -60,7 +60,7 @@ pub(super) fn yt_scope(request: &Value, url: &str) -> Result<YtSourceScope, Stri
             .yt
             .filter(|hint| !hint.approximate)
             .map_or(YtSourceScope::Unknown, |hint| hint.source_scope)),
-        None => super::yt_dlp_source_analysis::local_source_scope(url),
+        None => Ok(YtSourceScope::Unknown),
     }
 }
 
@@ -68,21 +68,5 @@ pub(super) fn gallery_hint(request: &Value, url: &str) -> Result<GalleryHint, St
     if let Some(match_result) = BrowserRecognition::read(request, url)? {
         return Ok(match_result.gallery.unwrap_or_default());
     }
-    #[cfg(feature = "desktop")]
-    {
-        let name = super::extractor_index::matching_gallery_extractor(url)?.unwrap_or_default();
-        let (_, metadata) = super::extractor_index::matching_extractor_metadata(url)?;
-        let delegated = metadata.as_ref().is_some_and(|meta| {
-            meta.details.get("basis").and_then(Value::as_str) == Some("upstream-dispatch")
-                && meta.details.get("postRange").and_then(Value::as_str) == Some("delegated")
-        });
-        Ok(GalleryHint {
-            name,
-            key: metadata.map(|meta| meta.key),
-            delegated,
-            approximate: false,
-        })
-    }
-    #[cfg(not(feature = "desktop"))]
     Err("Update the browser extension to supply gallery extractor recognition.".into())
 }

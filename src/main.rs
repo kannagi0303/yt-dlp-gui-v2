@@ -12,9 +12,24 @@ mod domain;
 mod i18n;
 mod infrastructure;
 
+fn apply_update_if_requested() -> bool {
+    if !infrastructure::apply_update_args_requested() {
+        return false;
+    }
+    let Some(args) = infrastructure::parse_apply_update_args() else {
+        eprintln!("[self-update] invalid --apply-update arguments");
+        std::process::exit(1);
+    };
+    if let Err(error) = infrastructure::run_apply_update(args) {
+        eprintln!("[self-update] {error}");
+        std::process::exit(1);
+    }
+    true
+}
+
 #[cfg(feature = "desktop")]
 fn main() -> eframe::Result<()> {
-    if infrastructure::browser_native_messaging::run_native_host_if_requested() {
+    if apply_update_if_requested() || infrastructure::browser_native_messaging::run_native_host_if_requested() {
         return Ok(());
     }
     desktop_main::run()
@@ -22,12 +37,8 @@ fn main() -> eframe::Result<()> {
 
 #[cfg(not(feature = "desktop"))]
 fn main() {
-    if infrastructure::browser_native_messaging::run_native_host_if_requested() {
+    if apply_update_if_requested() || infrastructure::browser_native_messaging::run_native_host_if_requested() {
         return;
-    }
-    if infrastructure::apply_update_args_requested() {
-        eprintln!("[self-update] This Host build cannot apply application updates.");
-        std::process::exit(2);
     }
     #[cfg(windows)]
     if std::env::args_os().nth(1).is_none() {

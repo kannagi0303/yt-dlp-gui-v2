@@ -342,7 +342,14 @@ var e = Object.fromEntries(Object.entries({
 	advancedSubtitles: { message: "Subtitles" },
 	advancedDownload: { message: "Download" },
 	advancedEmbed: { message: "Embed" },
-	interfaceLanguageTag: { message: "en" }
+	interfaceLanguageTag: { message: "en" },
+	applicationUpdate: { message: "Application update" },
+	applicationApplyUpdate: { message: "Apply update" },
+	applicationUpdateScheduled: { message: "Update scheduled. Reopen the extension settings after it finishes." },
+	applicationUpToDate: { message: "The application is up to date." },
+	applicationDependencyMissing: { message: "{tool} is unavailable. Install it or select its path in the extension settings." },
+	applicationUpdateUnavailable: { message: "Update the Native Messaging program to check for application updates here." },
+	sharedSettingsWatchUnavailable: { message: "Update the Native Messaging program to synchronize settings live." }
 }).map(([e, t]) => [e, t.message]));
 function t(t, n = {}) {
 	let r = globalThis.chrome?.i18n?.getMessage(t) || e[t] || t;

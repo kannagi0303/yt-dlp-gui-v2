@@ -306,14 +306,17 @@ fn cleanup_component_workspaces(root: &Path, summary: &mut PortableCleanupSummar
     use super::component_update_workspace::{owned_workspace, owned_stage};
     let app = super::runtime_paths::application_root();
     let key = super::runtime_paths::application_storage_identity();
-    let app_stage = super::component_update::protected_app_stage();
+    use super::app_update_target::AppUpdateTarget;
+    let app_stage = super::component_update::protected_app_stage(AppUpdateTarget::Gui);
+    let host_stage = super::component_update::protected_app_stage(AppUpdateTarget::Host);
     let ffmpeg_stage = super::tool_update_recovery::protected_stage();
-    for component in ["app", "yt-dlp", "gallery-dl", "ffmpeg", "deno", "aria2c"] {
+    for component in ["app", "host-app", "yt-dlp", "gallery-dl", "ffmpeg", "deno", "aria2c"] {
         let path = root.join(format!("v2-update-{}-{component}", &key[..24]));
         if !owned_workspace(&path, component, &app) { continue; }
         cleanup_yaml_stages(&path, summary);
         let protection = match component {
             "app" => app_stage.as_ref(),
+            "host-app" => host_stage.as_ref(),
             "ffmpeg" => ffmpeg_stage.as_ref(),
             _ => { /* no durable stage for single-file components */
                 let Ok(entries) = fs::read_dir(&path) else { continue; };

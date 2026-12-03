@@ -10,9 +10,9 @@
   import ResultCard from '../components/ResultCard.svelte';
   import SourceCapabilities from '../components/SourceCapabilities.svelte';
   let optionsError = '';
-  async function openOptions() {
+  async function openOptions(section) {
     optionsError = '';
-    try { await openExtensionOptions(state.sourceTabId, state.sourceUrl); }
+    try { await openExtensionOptions(state.sourceTabId, state.sourceUrl, section); }
     catch { optionsError = t('optionsOpenFailed'); }
   }
   $: state = $controller;
@@ -40,14 +40,20 @@
   {#if optionsError}<Block inset role="alert">{optionsError}</Block>{/if}
   {#if state.preferencesLoaded && !state.analysisTools.y && !state.analysisTools.g}<Block inset>{t('selectAnalysisTool')}</Block>{/if}
   {#each ['y', 'g'] as backend}
+    {@const tool = backend === 'y' ? 'yt-dlp' : 'gallery-dl'}
+    {@const missing = state.unifiedAnalysis?.[tool]?.info?.reason === 'dependencyMissing'}
     {#if state.analysisErrors[backend]}
       <Block strong inset>
         <div class="analysis-error-actions">
-          <span>{backend === 'y' ? 'yt-dlp' : 'gallery-dl'}</span>
-          <Button small outline disabled={state.busy || state.analysisRunning || state.downloadRunning || state.recognitionPending}
-            onClick={() => controller.retryAnalysis(backend)}>{t('retryAnalysis')}</Button>
+          <span>{tool}</span>
+          {#if missing}
+            <Button small outline onClick={() => openOptions('about')}>{t('sharedDependencyTools')}</Button>
+          {:else}
+            <Button small outline disabled={state.busy || state.analysisRunning || state.downloadRunning || state.recognitionPending}
+              onClick={() => controller.retryAnalysis(backend)}>{t('retryAnalysis')}</Button>
+          {/if}
         </div>
-        <div>{backend === 'g' && state.analysisByBackend.g?.items?.length
+        <div>{missing ? t('applicationDependencyMissing', { tool }) : backend === 'g' && state.analysisByBackend.g?.items?.length
           ? t('galleryAnalysisWarning', { message: state.analysisErrors[backend] })
           : state.analysisErrors[backend]}</div>
       </Block>

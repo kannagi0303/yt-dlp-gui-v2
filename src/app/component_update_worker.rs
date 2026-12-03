@@ -11,11 +11,10 @@ pub fn run_component_update_worker(
     proxy_url: Option<String>,
     cache_root: PathBuf,
     tx: Sender<ComponentUpdateEvent>,
-) {
+) -> thread::JoinHandle<()> {
     thread::spawn(move || {
-        let event_tx = tx.clone();
         run_component_update_action(action, proxy_url, &cache_root, |event| {
-            let _ = event_tx.send(event);
+            let _ = tx.send(event);
         });
-    });
+    })
 }

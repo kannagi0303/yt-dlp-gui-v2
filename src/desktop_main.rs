@@ -4,19 +4,6 @@ use eframe::egui::{self, ViewportBuilder};
 use crate::infrastructure::{AppConfig, ThemeMode, WindowPosition, WindowSize};
 
 pub(super) fn run() -> eframe::Result<()> {
-    // Detached updater must not initialize runner-relative GUI paths.
-    if infrastructure::apply_update_args_requested() {
-        let Some(args) = infrastructure::parse_apply_update_args() else {
-            eprintln!("[self-update] invalid --apply-update arguments");
-            std::process::exit(1);
-        };
-        if let Err(error) = infrastructure::run_apply_update(args) {
-            eprintln!("[self-update] {error}");
-            std::process::exit(1);
-        }
-        return Ok(());
-    }
-
     if let Err(error) = infrastructure::runtime_paths::set_application_current_dir() {
         eprintln!("[runtime-paths] {error}");
     }

@@ -43,8 +43,10 @@ pub(super) fn rows(tools: &ToolPaths) -> Value {
     json!(TOOLS.map(|tool| {
         let path = path_for(tools, tool);
         let id = ManagedComponentId::for_dependency_tool(tool);
-        let available = dependency_tool_is_available(tool, path);
         let managed = dependency_tool_path_is_managed(tool, path);
+        let recovery_pending = managed && tool == DependencyTool::Ffmpeg
+            && !matches!(super::tool_update_recovery::has_pending_ffmpeg(), Ok(false));
+        let available = !recovery_pending && dependency_tool_is_available(tool, path);
         let update_available =
             available && managed && history.entry(id).is_some_and(|entry| entry.has_update());
         let display_path = (available || !managed).then(|| {

@@ -148,7 +148,7 @@ pub(crate) fn try_cache_cleanup_access() -> io::Result<CacheLock> {
     }
     let gate = open_registry_gate(&application_root())?;
     gate.try_lock()?;
-    if scan_other_instances(&application_root(), true)? != 0 {
+    if scan_other_instances(&application_root(), true, None)? != 0 {
         return Err(io::Error::new(ErrorKind::WouldBlock, "Another v2 instance is active or could not be verified"));
     }
     Ok(gate)
@@ -162,21 +162,22 @@ pub(crate) fn other_registered_app_instances() -> usize {
 
 /// The detached updater uses the original installation's registry, not its
 /// copied executable's directory. Block new registrations until apply ends.
-pub(super) fn try_app_update_access(root: &Path) -> io::Result<CacheLock> {
+pub(super) fn try_app_update_access(root: &Path, target: &Path) -> io::Result<CacheLock> {
     let gate = open_registry_gate(root)?;
     gate.try_lock()?;
-    if scan_other_instances(root, false)? != 0 {
-        return Err(io::Error::new(ErrorKind::WouldBlock, "Another v2 instance is active or could not be verified"));
+    if scan_other_instances(root, false, Some(target))? != 0 {
+        return Err(io::Error::new(ErrorKind::WouldBlock, "Another process is using the target executable or could not be verified"));
     }
     Ok(gate)
 }
 
-fn scan_other_instances(root: &Path, require_self: bool) -> io::Result<usize> {
+fn scan_other_instances(root: &Path, require_self: bool, target: Option<&Path>) -> io::Result<usize> {
     let Some(dir) = registry_directory(root, &["data", "instances"], false)? else {
         return Err(io::Error::other("Instance registry disappeared"));
     };
     let mut count = 0;
     let mut found_self = false;
+    let target = target.map(|path| path.canonicalize().unwrap_or_else(|_| path.to_owned()));
     let mut directories = vec![(dir, true)];
     // Read legacy markers without relocating or rewriting them. An older
     // process may still be using the portable cache.
@@ -217,7 +218,18 @@ fn scan_other_instances(root: &Path, require_self: bool) -> io::Result<usize> {
                     if matches!((record.creation_time, actual), (Some(expected), Some(actual)) if expected != actual) {
                         let _ = fs::remove_file(&path);
                     } else if record.pid != std::process::id() {
-                        count += 1;
+                        if target.as_ref().is_none_or(|target| {
+                            !is_current_registry || record.creation_time.is_none()
+                                || record.exe_path.canonicalize().map_or(true, |exe| {
+                                    if cfg!(windows) {
+                                        exe.as_os_str().eq_ignore_ascii_case(target.as_os_str())
+                                    } else {
+                                        exe == *target
+                                    }
+                                })
+                        }) {
+                            count += 1;
+                        }
                     } else if is_current_registry && record.creation_time == actual {
                         found_self = true;
                     }

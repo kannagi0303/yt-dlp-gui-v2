@@ -1,4 +1,4 @@
-import { n as e } from "./i18n-CPKiUbhi.js";
+import { n as e } from "./i18n-KFKUPTu7.js";
 // src/shared/page-cache-key.js
 function t(e) {
 	try {

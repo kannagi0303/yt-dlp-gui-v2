@@ -1,7 +1,7 @@
-import { n as e } from "./chunks/i18n-CPKiUbhi.js";
-import { a as t, c as n, d as r, i, l as a, n as o, o as s, r as c, s as l, t as u } from "./chunks/gallery-timeline-session-C_cRJdeP.js";
-import { a as d, c as f, f as p, i as m, m as h, n as g, p as _, t as v, u as y } from "./chunks/native-host-CVQsrFlC.js";
-import { t as b } from "./chunks/url-matcher-D1bq013D.js";
+import { n as e } from "./chunks/i18n-KFKUPTu7.js";
+import { a as t, c as n, d as r, i, l as a, n as o, o as s, r as c, s as l, t as u } from "./chunks/gallery-timeline-session-B4sCTLX9.js";
+import { a as d, c as f, f as p, i as m, m as h, n as g, p as _, t as v, u as y } from "./chunks/native-host-DBSa_aXq.js";
+import { t as b } from "./chunks/url-matcher-CdL0bixp.js";
 import { t as ee } from "./chunks/xmp-wasm-runtime-Cu3Bde6S.js";
 // src/shared/native-host-errors.js
 var te = "https://github.com/kannagi0303/yt-dlp-gui-v2/releases/latest";
@@ -66,37 +66,72 @@ async function ae(e, t) {
 	};
 }
 // src/background/dependency-tool-port.js
-var oe = /* @__PURE__ */ new Set([
-	"checkDependencyTools",
-	"installDependencyTool",
-	"updateDependencyTool"
-]);
-function se(e) {
-	chrome.runtime.onConnect.addListener((t) => {
-		if (t.name !== "yt-dlp-gui-dependency-tools" || t.sender?.url !== chrome.runtime.getURL("options.html")) return;
-		let n = !1, r = !0, i = (e) => {
-			if (r) try {
-				t.postMessage(e);
-			} catch {
-				r = !1;
+function oe(e) {
+	se(e, "yt-dlp-gui-dependency-tools", "dependency", [
+		"checkDependencyTools",
+		"installDependencyTool",
+		"updateDependencyTool"
+	]), se(e, "yt-dlp-gui-app-update", "appUpdate", ["checkAppUpdate", "stageAppUpdate"]);
+}
+function se(e, t, n, r) {
+	let i = /* @__PURE__ */ new Set(), a, o = (e, t) => {
+		try {
+			e.postMessage(t);
+		} catch {
+			i.delete(e);
+		}
+	}, s = (e) => {
+		for (let t of i) o(t, e);
+	}, c = (e) => ({
+		ok: !0,
+		data: {
+			event: n + "Active",
+			request: e.request,
+			steps: e.steps,
+			progress: e.progress
+		}
+	});
+	chrome.runtime.onConnect.addListener((l) => {
+		let u = l.sender?.url?.split(/[?#]/, 1)[0];
+		l.name === t && u === chrome.runtime.getURL("options.html") && (i.add(l), a && o(l, c(a)), l.onDisconnect.addListener(() => i.delete(l)), l.onMessage.addListener((t) => {
+			if (!r.includes(t?.action)) return;
+			if (a) {
+				o(l, c(a));
+				return;
 			}
-		};
-		t.onDisconnect.addListener(() => {
-			r = !1;
-		}), t.onMessage.addListener((t) => {
-			if (n || !oe.has(t?.action)) return;
-			n = !0;
-			let r = chrome.runtime.connectNative(e), a = !1;
-			r.onMessage.addListener((e) => {
-				i(e), e.ok && e.data?.event !== "dependencyComplete" || (a = !0, r.disconnect());
-			}), r.onDisconnect.addListener(() => {
-				let e = chrome.runtime.lastError?.message;
-				a || i({
+			let i = {
+				request: {
+					action: t.action,
+					tool: t.tool
+				},
+				steps: {}
+			};
+			a = i, s(c(i));
+			let u;
+			try {
+				u = chrome.runtime.connectNative(e);
+				let t = (e) => {
+					a === i && (a = void 0, s(e));
+				};
+				u.onMessage.addListener((e) => {
+					if (!e.ok || e.data?.event === n + "Complete") t(e), u.disconnect();
+					else if (e.data?.event === n + "Progress") {
+						let t = e.data.progress;
+						t.tool ? i.steps[t.tool] = t : i.progress = t, s(e);
+					}
+				}), u.onDisconnect.addListener(() => {
+					t({
+						ok: !1,
+						message: chrome.runtime.lastError?.message
+					});
+				}), u.postMessage(i.request);
+			} catch (e) {
+				a = void 0, u?.disconnect(), s({
 					ok: !1,
-					message: e
+					message: e.message
 				});
-			}), r.postMessage(t);
-		});
+			}
+		}));
 	});
 }
 // src/background/browser-download-save.js
@@ -414,7 +449,7 @@ function ge() {
 var w = me(L);
 re(w);
 var T = fe({ readTimeline: w });
-se(v);
+oe(v);
 var _e = "YT_DLP_GUI_TASK_EVENT", ve = "YT_DLP_GUI_ANALYSIS_EVENT", ye = {
 	16: "/icons/app-enabled-16.png",
 	32: "/icons/app-enabled-32.png"

@@ -1,34 +1,65 @@
-const actions = new Set(['checkDependencyTools', 'installDependencyTool', 'updateDependencyTool']);
-
 export function installDependencyToolPort(host) {
+  installUpdatePort(host, 'yt-dlp-gui-dependency-tools', 'dependency',
+    ['checkDependencyTools', 'installDependencyTool', 'updateDependencyTool']);
+  installUpdatePort(host, 'yt-dlp-gui-app-update', 'appUpdate', ['checkAppUpdate', 'stageAppUpdate']);
+}
+
+function installUpdatePort(host, name, event, actions) {
+  const observers = new Set();
+  let active;
+  const send = (port, response) => {
+    try { port.postMessage(response); } catch { observers.delete(port); }
+  };
+  const publish = response => {
+    for (const port of observers) send(port, response);
+  };
+  const snapshot = job => ({ ok: true, data: {
+    event: event + 'Active', request: job.request, steps: job.steps, progress: job.progress,
+  } });
   chrome.runtime.onConnect.addListener(port => {
-    if (port.name !== 'yt-dlp-gui-dependency-tools' || port.sender?.url !== chrome.runtime.getURL('options.html')) return;
-    let started = false;
-    let connected = true;
-    const post = response => {
-      if (connected) {
-        try { port.postMessage(response); } catch { connected = false; }
-      }
-    };
-    port.onDisconnect.addListener(() => { connected = false; });
+    const page = port.sender?.url?.split(/[?#]/, 1)[0];
+    if (port.name !== name || page !== chrome.runtime.getURL('options.html')) return;
+    observers.add(port);
+    if (active) send(port, snapshot(active));
+    port.onDisconnect.addListener(() => observers.delete(port));
     port.onMessage.addListener(request => {
-      if (started || !actions.has(request?.action)) return;
-      started = true;
-      const native = chrome.runtime.connectNative(host);
-      let complete = false;
-      native.onMessage.addListener(response => {
-        post(response);
-        if (!response.ok || response.data?.event === 'dependencyComplete') {
-          complete = true;
-          native.disconnect();
-        }
-      });
-      native.onDisconnect.addListener(() => {
-        const message = chrome.runtime.lastError?.message;
-        if (!complete) post({ ok: false, message });
-      });
-      // Keep listening until the updater finishes even if the options tab closes.
-      native.postMessage(request);
+      if (!actions.includes(request?.action)) return;
+      if (active) {
+        send(port, snapshot(active));
+        return;
+      }
+      const job = { request: { action: request.action, tool: request.tool }, steps: {} };
+      active = job;
+      publish(snapshot(job));
+      let native;
+      try {
+        native = chrome.runtime.connectNative(host);
+        const finish = response => {
+          if (active !== job) return;
+          active = undefined;
+          publish(response);
+        };
+        native.onMessage.addListener(response => {
+          if (!response.ok || response.data?.event === event + 'Complete') {
+            finish(response);
+            native.disconnect();
+          } else if (response.data?.event === event + 'Progress') {
+            const step = response.data.progress;
+            if (step.tool) job.steps[step.tool] = step;
+            else job.progress = step;
+            publish(response);
+          }
+        });
+        native.onDisconnect.addListener(() => {
+          finish({ ok: false, message: chrome.runtime.lastError?.message });
+        });
+        // The background owns the native port until the operation ends.
+        native.postMessage(job.request);
+      } catch (error) {
+        active = undefined;
+        native?.disconnect();
+        publish({ ok: false, message: error.message });
+      }
     });
   });
 }
