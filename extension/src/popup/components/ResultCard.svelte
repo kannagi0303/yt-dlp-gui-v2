@@ -2,11 +2,11 @@
   import { Link } from 'framework7-svelte';
   import SourcePreview from './SourcePreview.svelte';
   import ActionIcon from './ActionIcon.svelte';
+  import VideoQueueFields from './VideoQueueFields.svelte';
   import { popupController as controller } from '../popup-runtime.js';
-  import { itemTaskState, itemSettingsSummary, selectedFormatDetails } from '../popup-view-model.js';
+  import { itemTaskState, itemSettingsSummary } from '../popup-view-model.js';
   import { popupResultSelected } from '../popup-result-list.js';
-  import { durationLabel, formatSummary } from '../../shared/format-display.js';
-  import { audioFormatSelectorVisible, formatsForContent } from '../../shared/media-download-options.js';
+  import { durationLabel } from '../../shared/format-display.js';
   import { t } from '../../shared/i18n.js';
   import { galleryDownloadModeLabelKey } from '../../shared/gallery-download-mode.js';
   import { rangeForTimeline, timelineRangeSummary } from '../../shared/gallery-timeline-range.js';
@@ -17,14 +17,8 @@
   $: gallery = result.backend === 'g';
   $: locked = state.busy || state.analysisRunning || state.downloadRunning;
   $: task = itemTaskState(state, result.index, result.key);
-  $: details = gallery ? null : selectedFormatDetails(item, state.choices[result.index] || {}, controller.storedDownloadChoice);
-  $: choice = gallery ? null : controller.storedDownloadChoice(item, state.choices[result.index] || {});
   $: settings = gallery ? [] : itemSettingsSummary(state, result.index, controller.storedDownloadChoice);
   $: selected = popupResultSelected(state, result, count);
-  $: video = item.formats?.find(format => format.id === choice?.videoFormatId);
-  $: audio = item.formats?.find(format => format.id === choice?.audioFormatId);
-  $: showAudio = !gallery && audioFormatSelectorVisible(choice.contentKind, formatsForContent(item, 'audio').filter(format => format.kind === 'audio'), video);
-  $: hasAudioRow = !gallery && (showAudio || choice.contentKind === 'audio');
   $: route = gallery ? `/gallery/${result.index}/` : `/item/${result.index}/`;
   $: mode = gallery ? controller.galleryModeForGroup(item, state) : '';
   $: modeLabel = gallery ? t(galleryDownloadModeLabelKey(mode)) : '';
@@ -37,7 +31,16 @@
   function prepare() { if (!gallery) controller.prepareDetail(result.index); }
 </script>
 
-<article class="result-card" aria-label={`${gallery ? 'gallery-dl' : 'yt-dlp'} · ${title}`}>
+{#snippet titleText(withSiteIcon)}
+  <span class="result-title" class:has-site-icon={withSiteIcon && Boolean(state.sourceSiteIconUrl)}>
+    {#if withSiteIcon && state.sourceSiteIconUrl}
+      <span class="result-title-icon"><img class="site-icon" src={state.sourceSiteIconUrl} alt="" /></span>
+    {/if}
+    <span class="result-title-text">{title}</span>
+  </span>
+{/snippet}
+
+<article class="result-card" class:video-queue-item={!gallery} aria-label={`${gallery ? 'gallery-dl' : 'yt-dlp'} · ${title}`}>
   <div class="result-cover">
     <div class="result-preview">
     <SourcePreview sources={[item.thumbnail].filter(Boolean)} siteIcon={state.sourceSiteIconUrl} />
@@ -50,29 +53,24 @@
     {#if task?.state === 'completed'}<span class="cover-status" aria-label={t('completed')}>✓</span>{/if}
     {#if gallery || item.duration}<span class="cover-count">{gallery ? t('galleryMediaCount', { count: item.media.length }) : durationLabel(item.duration)}</span>{/if}
     </div>
-    <span class="backend-label" class:backend-gallery={gallery} class:backend-video={!gallery}>{gallery ? 'gallery-dl' : 'yt-dlp'}</span>
+    {#if gallery}<span class="backend-label backend-gallery">gallery-dl</span>{/if}
   </div>
   <div class="result-content">
-    <Link href={route} class="result-summary" disabled={locked ? true : undefined} tabindex={locked ? -1 : undefined} onClick={prepare} aria-label={`${t('downloadContent')} · ${title}`}>
-      <span class="result-title" class:has-site-icon={Boolean(state.sourceSiteIconUrl)}>{#if state.sourceSiteIconUrl}<span class="result-title-icon"><img class="site-icon" src={state.sourceSiteIconUrl} alt="" /></span>{/if}<span class="result-title-text">{title}</span></span>
-      <div class="result-summary-details" class:result-media-summary={!gallery}>
-      {#if gallery}
+    {#if gallery}
+      <Link href={route} class="result-summary" disabled={locked ? true : undefined} tabindex={locked ? -1 : undefined} aria-label={`${t('downloadContent')} · ${title}`}>
+        {@render titleText(true)}
+        <div class="result-summary-details">
         <span class="result-date">{date}</span><span class="result-format-summary">{modeLabel}</span>
         {#if item.sourceScope === 'timeline'}<span class="result-format-summary">{timelineRangeSummary(rangeForTimeline(item, state))}</span>{/if}
-      {:else}
-        {#if choice.contentKind !== 'audio'}
-          <div class="result-media-row"><span class="result-media-label">{t('summaryVideo')}</span><span>{formatSummary(video, false)}</span><span class="result-output">{hasAudioRow ? '' : details.container}</span></div>
-        {/if}
-        {#if hasAudioRow}
-          <div class="result-media-row"><span class="result-media-label">{t('summaryAudio')}</span><span>{formatSummary(audio, true)}</span><span class="result-output">{details.container}</span></div>
-        {/if}
-      {/if}
-      </div>
-    </Link>
-    {#if gallery}
+        </div>
+      </Link>
       <div class="result-album-actions">
         <button class="result-album-button" disabled={locked} onclick={() => controller.openGalleryAlbum(result.index)}><span>{t('album')}</span><ActionIcon name="external" /></button>
       </div>
+    {:else}
+      <Link href={route} class="queue-title-link" disabled={locked ? true : undefined} tabindex={locked ? -1 : undefined}
+        onClick={prepare} aria-label={`${t('downloadContent')} · ${title}`}>{@render titleText(false)}</Link>
+      <VideoQueueFields {item} index={result.index} saved={state.choices[result.index] || {}} {locked} />
     {/if}
     {#if settings.length}
       <dl class="result-options">
@@ -85,3 +83,11 @@
     {/if}
   </div>
 </article>
+
+<style>
+  .video-queue-item { container-type: inline-size; }
+  .video-queue-item :global(.queue-title-link) { align-self: flex-start; min-width: 0; max-width: 100%; }
+  @container (max-width: 385px) {
+    .video-queue-item .result-cover { --ui-cover-width: 96px; --ui-cover-height: 54px; }
+  }
+</style>

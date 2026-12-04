@@ -291,6 +291,7 @@ fn compact_formats(value: &Value) -> Vec<Value> {
             };
             Some(json!({
                 "id": id, "kind": kind, "resolution": resolution,
+                "dynamicRange": format.get("dynamic_range").and_then(Value::as_str),
                 "fps": format.get("fps").and_then(Value::as_f64),
                 "ext": ext, "codec": codec, "audioCodec": audio_codec, "audioExt": audio_ext,
                 "language": string_field(format, "language"),

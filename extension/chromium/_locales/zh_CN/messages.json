@@ -413,6 +413,10 @@
   "size": {
     "message": "大小"
   },
+  "formatPickerFilter": { "message": "筛选式" },
+  "formatPickerTable": { "message": "列表式" },
+  "formatDynamicRange": { "message": "范围" },
+  "formatMetadataUnavailable": { "message": "来源未提供此字段" },
   "resolution": {
     "message": "分辨率"
   },

@@ -2,12 +2,10 @@ import {
   audioFormatSelectorVisible,
   availableContentKinds,
   formatsForContent,
-  itemAudioPresence,
   outputFormatsForChoice,
-  resolvedOutputFormat,
   subtitleChoices,
 } from '../shared/media-download-options.js';
-import { codecLabel, filesizeLabel, formatSummary, sampleRateLabel } from '../shared/format-display.js';
+import { formatSummary } from '../shared/format-display.js';
 import {
   downloadTimeRangeFromChoice,
   formatTimecode,
@@ -57,54 +55,6 @@ export function pageSnapshotSummary(state) {
     ? `${Math.round(width)}×${Math.round(height)}`
     : '';
   return [snapshot.creator, resolution].filter(Boolean).join(' · ');
-}
-
-export function selectedFormatDetails(item, saved, storedChoice) {
-  const choice = storedChoice(item, saved);
-  const formats = item.formats || [];
-  const video = formats.find(format => format.id === choice.videoFormatId);
-  const audio = formats.find(format => format.id === choice.audioFormatId);
-  const container = resolvedOutputFormat(item, choice).toUpperCase();
-
-  if (choice.contentKind === 'audio') {
-    const stream = [
-      String(audio?.language || '').trim(),
-      sampleRateLabel(audio?.sampleRate),
-      codecLabel(audio?.audioCodec || audio?.codec),
-    ]
-      .filter(Boolean).join(' · ') || t('audioSummary');
-    return {
-      stream,
-      container,
-      size: filesizeLabel(audio?.filesize, audio?.filesizeApproximate),
-    };
-  }
-
-  const selectedAudio = video?.kind === 'muxed' ? video : audio;
-  const videoPart = [video?.resolution, codecLabel(video?.codec)].filter(Boolean).join(' · ');
-  const audioPart = [
-    String(selectedAudio?.language || '').trim(),
-    sampleRateLabel(selectedAudio?.sampleRate),
-    codecLabel(selectedAudio?.audioCodec || (selectedAudio?.kind === 'audio' ? selectedAudio?.codec : '')),
-  ].filter(Boolean).join(' · ');
-  const stream = audioPart
-    ? `${videoPart} + ${audioPart}`
-    : `${videoPart} · ${itemAudioPresence(item) === 'absent' ? t('noAudio') : t('audioUnknown')}`;
-  const separateAudio = video?.kind !== 'muxed' && audio;
-  const totalSize = video?.filesize && (!separateAudio || audio?.filesize)
-    ? video.filesize + (separateAudio ? audio.filesize : 0)
-    : 0;
-  const approximate = Boolean(video?.filesizeApproximate || (separateAudio && audio?.filesizeApproximate));
-  return {
-    stream,
-    container,
-    size: filesizeLabel(totalSize, approximate),
-  };
-}
-
-export function selectedFormatSummary(item, saved, storedChoice) {
-  const details = selectedFormatDetails(item, saved, storedChoice);
-  return `${details.stream}\n${[details.container, details.size].filter(Boolean).join(' · ')}`;
 }
 
 export function detailViewModel(state, index) {
@@ -164,8 +114,7 @@ export function itemSettingsSummary(state, index, storedChoice) {
   }
   if (choice.contentKind === 'video' && vm.subtitles.length
       && ['download', 'embed'].includes(choice.subtitleMode)) {
-    const subtitle = vm.subtitles.find(item => item.language === choice.subtitleLanguage);
-    rows.push({ label: t('subtitles'), value: `${subtitle?.label || choice.subtitleLanguage} · ${modeLabel('subtitle', choice.subtitleMode)}` });
+    rows.push({ label: t('subtitleMode'), value: modeLabel('subtitle', choice.subtitleMode) });
   }
   if (vm.item.chapterCount > 0 && ['download', 'embed'].includes(choice.chapterMode)
       && protocolSupports(host, 'postprocess.chapter-mode.v1')) {

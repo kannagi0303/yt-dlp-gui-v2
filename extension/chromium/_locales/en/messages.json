@@ -413,6 +413,10 @@
   "size": {
     "message": "Size"
   },
+  "formatPickerFilter": { "message": "Filters" },
+  "formatPickerTable": { "message": "Table" },
+  "formatDynamicRange": { "message": "Range" },
+  "formatMetadataUnavailable": { "message": "This field is unavailable from the source" },
   "resolution": {
     "message": "Resolution"
   },

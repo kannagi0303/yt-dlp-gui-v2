@@ -64,20 +64,7 @@
   }
 
   function setSubtitle(event) {
-    const subtitleLanguage = event.currentTarget.value;
-    const subtitle = vm?.subtitles.find(value => value.language === subtitleLanguage);
-    const configuredMode = subtitleModeSupported
-      && ['download', 'embed'].includes(state.analysis?.subtitleMode)
-      ? state.analysis.subtitleMode
-      : 'download';
-    const activeMode = ['download', 'embed'].includes(vm?.choice.subtitleMode)
-      ? vm.choice.subtitleMode
-      : configuredMode;
-    controller.setChoice(index, {
-      subtitleLanguage,
-      subtitleAutomatic: Boolean(subtitle?.automatic),
-      subtitleMode: subtitleLanguage ? activeMode : 'off',
-    }, false);
+    controller.setSubtitle(index, event.currentTarget.value);
   }
 
   function setSubtitleMode(event) {

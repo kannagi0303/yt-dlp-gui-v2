@@ -1,4 +1,4 @@
-import { n as e } from "./i18n-DagM1LPZ.js";
+import { n as e } from "./i18n-Ctw1Doew.js";
 // src/shared/page-cache-key.js
 function t(e) {
 	try {
@@ -167,65 +167,21 @@ function l(e, t) {
 		return s();
 	}
 }
-// src/shared/site-domain.js
-var u;
-function d(e) {
-	return String(e || "").trim().toLowerCase().replace(/^\.+|\.+$/g, "");
-}
-function f(e) {
-	return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(e) || e.includes(":");
-}
-async function p() {
-	return u ||= fetch(chrome.runtime.getURL("resources/public-suffix-list.dat")).then((e) => {
-		if (!e.ok) throw Error(`Could not load Public Suffix List (${e.status})`);
-		return e.text();
-	}).then((e) => {
-		let t = /* @__PURE__ */ new Set(), n = /* @__PURE__ */ new Set(), r = /* @__PURE__ */ new Set();
-		for (let i of e.split(/\r?\n/)) {
-			let e = i.trim().toLowerCase();
-			e && !e.startsWith("//") && (e.startsWith("!") ? r.add(e.slice(1)) : e.startsWith("*.") ? n.add(e.slice(2)) : t.add(e));
-		}
-		return {
-			exact: t,
-			wildcard: n,
-			exception: r
-		};
-	}), u;
-}
-async function m(e) {
-	if (e = d(e), !e || f(e) || !e.includes(".")) return null;
-	let t = e.split("."), { exact: n, wildcard: r, exception: i } = await p(), a = 0, o = 1;
-	for (let e = 0; e < t.length; e += 1) {
-		let s = t.slice(e).join("."), c = t.length - e;
-		i.has(s) && c > a && (a = c), n.has(s) && c > o && (o = c), e > 0 && r.has(s) && c + 1 > o && (o = c + 1);
-	}
-	return a && (o = a - 1), t.length <= o ? null : t.slice(-(o + 1)).join(".");
-}
-async function h(e) {
-	let t = d(new URL(e).hostname);
-	return await m(t) || t;
-}
-async function g(e) {
-	let t = new URL(e), n = await m(d(t.hostname));
-	if (!n) return [`${t.origin}/*`];
-	let r = t.protocol;
-	return [.../* @__PURE__ */ new Set([`${r}//${n}/*`, `${r}//*.${n}/*`])];
-}
 // src/shared/native-protocol.js
-var _ = Object.freeze({
+var u = Object.freeze({
 	wireVersion: 1,
 	capabilities: Object.freeze(["fields.ignore-unknown.v1", "events.ignore-unknown.v1"])
 });
-function v(e) {
+function d(e) {
 	return {
 		...e,
 		client: {
-			wireVersion: _.wireVersion,
-			capabilities: [..._.capabilities]
+			wireVersion: u.wireVersion,
+			capabilities: [...u.capabilities]
 		}
 	};
 }
-function y(e) {
+function f(e) {
 	let t = e?.protocol;
 	return !t || typeof t != "object" ? {
 		advertised: !1,
@@ -239,9 +195,53 @@ function y(e) {
 		limits: t.limits && typeof t.limits == "object" ? { ...t.limits } : {}
 	};
 }
-function b(e, t) {
+function p(e, t) {
 	return Array.isArray(e?.capabilities) && e.capabilities.includes(t);
+}
+// src/shared/site-domain.js
+var m;
+function h(e) {
+	return String(e || "").trim().toLowerCase().replace(/^\.+|\.+$/g, "");
+}
+function g(e) {
+	return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(e) || e.includes(":");
+}
+async function _() {
+	return m ||= fetch(chrome.runtime.getURL("resources/public-suffix-list.dat")).then((e) => {
+		if (!e.ok) throw Error(`Could not load Public Suffix List (${e.status})`);
+		return e.text();
+	}).then((e) => {
+		let t = /* @__PURE__ */ new Set(), n = /* @__PURE__ */ new Set(), r = /* @__PURE__ */ new Set();
+		for (let i of e.split(/\r?\n/)) {
+			let e = i.trim().toLowerCase();
+			e && !e.startsWith("//") && (e.startsWith("!") ? r.add(e.slice(1)) : e.startsWith("*.") ? n.add(e.slice(2)) : t.add(e));
+		}
+		return {
+			exact: t,
+			wildcard: n,
+			exception: r
+		};
+	}), m;
+}
+async function v(e) {
+	if (e = h(e), !e || g(e) || !e.includes(".")) return null;
+	let t = e.split("."), { exact: n, wildcard: r, exception: i } = await _(), a = 0, o = 1;
+	for (let e = 0; e < t.length; e += 1) {
+		let s = t.slice(e).join("."), c = t.length - e;
+		i.has(s) && c > a && (a = c), n.has(s) && c > o && (o = c), e > 0 && r.has(s) && c + 1 > o && (o = c + 1);
+	}
+	return a && (o = a - 1), t.length <= o ? null : t.slice(-(o + 1)).join(".");
+}
+async function y(e) {
+	let t = h(new URL(e).hostname);
+	return await v(t) || t;
+}
+async function b(e) {
+	let t = new URL(e), n = await v(h(t.hostname));
+	if (!n) return [`${t.origin}/*`];
+	let r = t.protocol;
+	return [.../* @__PURE__ */ new Set([`${r}//${n}/*`, `${r}//*.${n}/*`])];
 }
 // src/shared/native-host.js
 var x = "kannagi0303.yt_dlp_gui";
-export { h as a, s as c, o as d, i as f, v as i, c as l, t as m, y as n, g as o, n as p, b as r, l as s, x as t, a as u };
+export { p as a, s as c, o as d, i as f, f as i, c as l, t as m, y as n, d as o, n as p, b as r, l as s, x as t, a as u };

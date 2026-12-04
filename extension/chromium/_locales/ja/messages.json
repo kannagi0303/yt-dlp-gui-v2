@@ -413,6 +413,10 @@
   "size": {
     "message": "サイズ"
   },
+  "formatPickerFilter": { "message": "フィルター" },
+  "formatPickerTable": { "message": "リスト" },
+  "formatDynamicRange": { "message": "レンジ" },
+  "formatMetadataUnavailable": { "message": "ソースにこの項目の情報がありません" },
   "resolution": {
     "message": "解像度"
   },

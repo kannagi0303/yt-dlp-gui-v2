@@ -165,11 +165,6 @@ body, .page, .page-content, .navbar, .toolbar { background-color: var(--egui-win
 .result-title-icon .site-icon { width: var(--ui-icon-size); height: var(--ui-icon-size); }
 .result-title-text { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .result-summary-details { display: grid; gap: 4px var(--ui-space); min-width: 0; font-size: 12px; line-height: 1.5; }
-.result-media-summary { grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; }
-.result-media-row { display: contents; }
-.result-media-row > span { overflow-wrap: anywhere; }
-.result-media-label { color: var(--egui-text-muted); }
-.result-output { color: var(--egui-text); white-space: nowrap; }
 .result-date, .result-field-row > span:first-child { color: var(--egui-text-muted); font-size: var(--ui-font-size); }
 .result-fields { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; min-width: 0; }
 .result-field-row { display: contents; }

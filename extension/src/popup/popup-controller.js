@@ -22,12 +22,14 @@ import {
   pageDownloadScope,
   recommendedDownloadChoice,
   resolvedOutputFormat,
+  subtitleChoices,
 } from '../shared/media-download-options.js';
 import { capturePagePreview } from '../shared/capture-page-preview.js';
 import { createPopupPageSource } from './popup-page-source.js';
 import { downloadTimeRangeFromChoice } from '../shared/download-time-range.js';
 import { selectedChapterIndicesFromChoice } from '../shared/download-chapter-range.js';
 import { NATIVE_HOST_HELP_URL } from '../shared/native-host-errors.js';
+import { protocolSupports } from '../shared/native-protocol.js';
 import { t } from '../shared/i18n.js';
 import { sitePermissionOrigins } from '../shared/site-domain.js';
 import { ensureSitePermissions } from '../shared/site-permission-request.js';
@@ -316,6 +318,23 @@ export function createPopupController() {
   function persistChoices(choices) {
     patch({ choices });
     chrome.storage.session.set({ [scopedStorageKey('choices')]: choices });
+  }
+
+  function setSubtitle(index, language) {
+    const current = get(state);
+    const item = current.analysis?.items?.[index];
+    if (!item) return;
+    const subtitle = subtitleChoices(item).find(option => option.language === language);
+    const modes = ['download', 'embed'];
+    const configured = current.analysis?.subtitleMode;
+    const saved = current.choices[index]?.subtitleMode;
+    const defaultMode = protocolSupports(current.analysis?.host, 'postprocess.subtitle-mode.v1')
+      && modes.includes(configured) ? configured : 'download';
+    setChoice(index, {
+      subtitleLanguage: subtitle?.language || '',
+      subtitleAutomatic: Boolean(subtitle?.automatic),
+      subtitleMode: subtitle ? (modes.includes(saved) ? saved : defaultMode) : 'off',
+    }, false);
   }
 
   function setChoice(index, values, normalize = true) {
@@ -1193,6 +1212,7 @@ export function createPopupController() {
     toggleSelection,
     prepareDetail,
     setChoice,
+    setSubtitle,
     chooseDirectory,
     openDirectory,
     saveSiteCookies,
