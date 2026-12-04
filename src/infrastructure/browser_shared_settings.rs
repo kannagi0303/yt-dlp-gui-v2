@@ -6,6 +6,7 @@ use std::path::Path;
 use super::{
     browser_native_messaging::configured_output_directory_display,
     config::{AppConfig, PostProcessMode, SerializableCacheLocationMode, available_yt_dlp_config_files, runtime_config_file_path, update_cache},
+    conversion_choice::ConversionChoice,
     runtime_paths::effective_cache_root,
     tools::{CacheLocationMode, FileTimeMode},
 };
@@ -24,10 +25,13 @@ struct SettingsPatch {
     thumbnail_mode: Option<PostProcessMode>,
     subtitle_mode: Option<PostProcessMode>,
     chapter_mode: Option<PostProcessMode>,
+    conversion_enabled: Option<bool>,
+    conversion_choice: Option<ConversionChoice>,
     concurrent_fragments: Option<usize>,
     live_from_start: Option<bool>,
     limit_rate: Option<String>,
     chapter_compatibility_mode: Option<bool>,
+    always_show_download_range: Option<bool>,
     file_time_mode: Option<FileTimeMode>,
     use_aria2: Option<bool>,
     auto_update_dependencies: Option<bool>,
@@ -49,6 +53,26 @@ fn editable_proxy_url(value: &str) -> bool {
         && matches!(url.path(), "" | "/")
         && url.query().is_none()
         && url.fragment().is_none()
+}
+
+// Send authoritative choice state and click targets, not duplicate browser codec rules.
+fn conversion_settings(config: &AppConfig) -> Value {
+    let settings = &config.transcode_intent;
+    let choices = |row: &[ConversionChoice]| row.iter().map(|&choice| json!({
+        "choice": choice,
+        "selected": choice.is_selected(settings),
+        "compatible": choice.is_compatible(settings),
+        "request": choice.clicked_value(settings),
+    })).collect::<Vec<_>>();
+    json!({
+        "enabled": config.post_download_conversion_enabled,
+        "rows": [
+            { "field": "video", "choices": choices(&ConversionChoice::VIDEO) },
+            { "field": "audio", "choices": choices(&ConversionChoice::AUDIO) },
+            { "field": "container", "choices": choices(&ConversionChoice::CONTAINER) },
+            { "field": "subtitle", "choices": choices(&ConversionChoice::SUBTITLE) },
+        ],
+    })
 }
 
 pub(super) fn read() -> Result<Value, String> {
@@ -74,10 +98,12 @@ pub(super) fn read() -> Result<Value, String> {
         "thumbnailMode": config.thumbnail_mode,
         "subtitleMode": config.subtitle_mode,
         "chapterMode": config.chapter_mode,
+        "downloadConversion": conversion_settings(&config),
         "concurrentFragments": config.concurrent_fragments,
         "liveFromStart": config.live_from_start,
         "limitRate": config.limit_rate,
         "chapterCompatibilityMode": config.chapter_compatibility_mode,
+        "alwaysShowDownloadRange": config.always_show_download_range,
         "fileTimeMode": config.file_time_mode,
         "useAria2": config.use_aria2,
         "autoUpdateDependencies": config.auto_update_dependencies,
@@ -180,10 +206,15 @@ pub(super) fn update(request: &Value) -> Result<Value, String> {
     if let Some(value) = patch.thumbnail_mode { latest.thumbnail_mode = value; }
     if let Some(value) = patch.subtitle_mode { latest.subtitle_mode = value; }
     if let Some(value) = patch.chapter_mode { latest.chapter_mode = value; }
+    if let Some(value) = patch.conversion_enabled { latest.post_download_conversion_enabled = value; }
+    if let Some(choice) = patch.conversion_choice {
+        choice.apply(&mut latest.transcode_intent);
+    }
     if let Some(value) = patch.concurrent_fragments { latest.concurrent_fragments = value; }
     if let Some(value) = patch.live_from_start { latest.live_from_start = value; }
     if let Some(value) = patch.limit_rate { latest.set_limit_rate(value); }
     if let Some(value) = patch.chapter_compatibility_mode { latest.chapter_compatibility_mode = value; }
+    if let Some(value) = patch.always_show_download_range { latest.always_show_download_range = value; }
     if let Some(value) = patch.file_time_mode { latest.file_time_mode = value; }
     if let Some(value) = patch.use_aria2 { latest.use_aria2 = value; }
     if let Some(enabled) = patch.auto_update_dependencies {

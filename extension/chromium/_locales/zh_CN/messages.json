@@ -102,6 +102,12 @@
   "analyze": {
     "message": "分析"
   },
+  "removeQueueItem": {
+    "message": "移除项目"
+  },
+  "downloadItemChanged": {
+    "message": "队列项目状态已变更，请重试。"
+  },
   "stop": {
     "message": "停止"
   },
@@ -190,6 +196,8 @@
   "clearFileName": {
     "message": "清除文件名"
   },
+  "alwaysShowDownloadRange": { "message": "始终显示范围选择" },
+  "timeRange": { "message": "时间范围" },
   "downloadRange": {
     "message": "下载范围"
   },
@@ -342,6 +350,9 @@
   },
   "audioSummary": {
     "message": "音频"
+  },
+  "audioFromVideo": {
+    "message": "由 Video 格式决定"
   },
   "noAudio": {
     "message": "无音频"
@@ -613,6 +624,12 @@
   "sharedDependencyStatus": { "message": "状态" },
   "sharedDependencyAction": { "message": "操作" },
   "sharedDependencyReady": { "message": "就绪" },
+  "sharedDependencyLocalVersion": {"message": "本机（上次读取）"},
+  "sharedDependencyRemoteVersion": {"message": "远端（上次检查）"},
+  "sharedDependencyCheckFailed": {"message": "上次检查失败"},
+  "sharedDependencyUpToDate": {"message": "上次检查为最新"},
+  "sharedDependencyCheckedInstalled": {"message": "已安装，请检查更新"},
+  "sharedDependencyNotChecked": {"message": "尚未确认更新"},
   "sharedDependencyMissing": { "message": "缺少" },
   "sharedChooseDependencyPath": { "message": "选择可执行文件" },
   "sharedInstallDependencyTool": { "message": "安装" },
@@ -668,6 +685,7 @@
   "galleryDownloadUrlUnavailable": {
     "message": "无法取得可供 V2 下载的单篇帖子网址"
   },
+  "nativeTrackExportUpgradeRequired": { "message": "请更新 Native Host 以使用单轨下载。" },
   "nativeGalleryDownloadUpgradeRequired": {
     "message": "请重新编译并更新 V2 可执行文件，以启用 gallery-dl 下载。"
   },
@@ -713,7 +731,7 @@
   "advancedRateLimit": { "message": "限速" },
   "advancedRateLimitHint": { "message": "例如 2M、800K，留空不限速" },
   "advancedChapters": { "message": "章节" },
-  "advancedChapterCompatibility": { "message": "章节下载兼容模式" },
+  "advancedChapterCompatibility": { "message": "精确裁切（重新编码，较慢）" },
   "advancedFileTime": { "message": "文件时间" },
   "advancedFileTimeNone": { "message": "不更改" },
   "advancedFileTimeUpload": { "message": "使用视频上传日期" },
@@ -721,6 +739,15 @@
   "advancedExternalDownloader": { "message": "外部下载器" },
   "advancedUseAria2": { "message": "使用 aria2 作为外部下载器" },
   "advancedPostProcessing": { "message": "后处理" },
+  "advancedDownloadConversion": { "message": "下载后转换" },
+  "conversionEnable": { "message": "启用" },
+  "conversionVideo": { "message": "视频" },
+  "conversionAudio": { "message": "音频" },
+  "conversionContainer": { "message": "容器" },
+  "conversionSubtitle": { "message": "字幕" },
+  "conversionOriginal": { "message": "不变" },
+  "conversionEmbed": { "message": "嵌入" },
+  "conversionBurn": { "message": "烧录" },
   "advancedPostProcessingHostUpdate": { "message": "更新 Native Host 后即可调整后处理设置。" },
   "advancedThumbnail": { "message": "缩略图" },
   "advancedSubtitles": { "message": "字幕" },
@@ -736,5 +763,97 @@
   "applicationUpToDate": { "message": "程序已是最新版本。" },
   "applicationDependencyMissing": { "message": "找不到 {tool}。请在扩展设置中安装或选择本地可执行文件。" },
   "applicationUpdateUnavailable": { "message": "更新 Native Messaging 程序后，即可在此检查程序更新。" },
-  "sharedSettingsWatchUnavailable": { "message": "更新 Native Messaging 程序后，即可实时同步设置。" }
+  "sharedSettingsWatchUnavailable": { "message": "更新 Native Messaging 程序后，即可实时同步设置。" },
+  "outputActions": {
+    "message": "成品操作"
+  },
+  "outputOpenFile": {
+    "message": "打开文件"
+  },
+  "outputOpenFolder": {
+    "message": "打开文件夹"
+  },
+  "outputCopyPath": {
+    "message": "复制路径"
+  },
+  "outputPathCopied": {
+    "message": "已复制成品路径"
+  },
+  "outputFolderOpened": {
+    "message": "已打开成品位置"
+  },
+  "outputFileOpened": {
+    "message": "已打开成品文件"
+  },
+  "rangeSummaryChapters": {
+    "message": "已选 {chapters} 个章节 · {outputs} 个输出文件"
+  },
+  "rangeSummaryCustom": {
+    "message": "{ranges} 个时间范围 · {outputs} 个输出文件"
+  },
+  "rangeSummaryCombined": {
+    "message": "{chapters} 个章节 + {ranges} 个时间范围 · {outputs} 个输出文件"
+  },
+  "rangeSetStart": {
+    "message": "设为起点"
+  },
+  "rangeSetEnd": {
+    "message": "设为终点"
+  },
+  "rangeAdd": {
+    "message": "添加范围"
+  },
+  "rangeNoChapters": {
+    "message": "没有可用章节。"
+  },
+  "rangeDurationUnavailable": {
+    "message": "无法获取视频总时长，因此目前不能创建自定义时间范围。"
+  },
+  "rangePlayhead": {
+    "message": "播放头"
+  },
+  "rangeLimit": {
+    "message": "最多选择 300 个输出范围。"
+  },
+  "subtitleOriginalTab": {
+    "message": "原始字幕"
+  },
+  "subtitleAutomaticTab": {
+    "message": "自动字幕"
+  },
+  "subtitleNoTranslation": {
+    "message": "无翻译"
+  },
+  "subtitleSourceLanguage": {
+    "message": "来源语言"
+  },
+  "subtitleTranslationTarget": {
+    "message": "翻译目标"
+  },
+  "subtitleAvailable": {
+    "message": "可用字幕"
+  },
+  "subtitleNoneHint": {
+    "message": "不会下载字幕。"
+  },
+  "subtitleEmptyTab": {
+    "message": "此标签页没有可用字幕。"
+  },
+  "subtitleEmptySource": {
+    "message": "此来源没有可用字幕。"
+  },
+  "subtitleTranslationTip": {
+    "message": "提示：YouTube 自动翻译字幕比原始字幕更容易被限流；只需要原文时请选择“无翻译”。"
+  },
+  "subtitleTarget": {
+    "message": "目标"
+  },
+  "subtitleFormat": {
+    "message": "格式"
+  },
+  "galleryQueueStatus": {"message": "状态"},
+  "galleryQueueFolder": {"message": "文件夹"},
+  "galleryQueueWaiting": {"message": "等待下载"},
+  "galleryQueueReady": {"message": "准备完成"},
+  "galleryFolderPending": {"message": "等待交付"}
 }

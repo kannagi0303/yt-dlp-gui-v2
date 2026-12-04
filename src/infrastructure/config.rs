@@ -460,6 +460,15 @@ impl Default for TranscodeIntentSettings {
 }
 
 impl TranscodeIntentSettings {
+    /// The output-conversion plan is executable only for non-source choices.
+    /// Both frontends must use this same predicate before scheduling conversion.
+    pub(crate) fn requires_output_conversion(&self) -> bool {
+        self.video_codec_policy != VideoCodecPolicy::Auto
+            || self.audio_policy != AudioPolicy::Auto
+            || self.container_policy != ContainerPolicy::Auto
+            || self.subtitle_policy != SubtitlePolicy::Preserve
+    }
+
     pub fn normalized(mut self) -> Self {
         self.size_ratio_percent = self.size_ratio_percent.clamp(5, 100);
         self.target_size_mb = self.target_size_mb.clamp(1, 999_999);
@@ -932,7 +941,7 @@ impl Default for AppConfig {
             impersonate: String::new(),
             limit_rate: String::new(),
             download_sections: String::new(),
-            chapter_compatibility_mode: true,
+            chapter_compatibility_mode: false,
             always_show_download_range: false,
             file_time_mode: FileTimeMode::None,
             use_aria2: false,
@@ -1140,8 +1149,16 @@ impl AppConfig {
             proxy_enabled, proxy_url, no_check_certificates, impersonate, concurrent_fragments,
             live_from_start, limit_rate, chapter_compatibility_mode, file_time_mode, use_aria2,
             auto_update_dependencies, thumbnail_mode, subtitle_mode, chapter_mode,
+            post_download_conversion_enabled,
             yt_dlp_path, gallery_dl_path, ffmpeg_path, aria2c_path, deno_path,
         );
+        // Only these four conversion choices are persisted and exposed to the
+        // browser. Preserve the desktop's non-serialized intent fields.
+        self.transcode_intent.video_codec_policy = latest.transcode_intent.video_codec_policy;
+        self.transcode_intent.audio_policy = latest.transcode_intent.audio_policy;
+        self.transcode_intent.container_policy = latest.transcode_intent.container_policy;
+        self.transcode_intent.subtitle_policy = latest.transcode_intent.subtitle_policy;
+        baseline["transcode_intent"] = snapshot["transcode_intent"].clone();
         Ok(())
     }
 

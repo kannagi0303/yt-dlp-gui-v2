@@ -261,7 +261,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "advance.chapters" => "الفصول",
         "advance.download_range" => "نطاق التنزيل",
         "advance.always_show_download_range" => "إظهار اختيار النطاق دائمًا",
-        "advance.chapter_download_compatibility_mode" => "وضع توافق تنزيل الفصول",
+        "advance.chapter_download_compatibility_mode" => "قص دقيق (إعادة ترميز، أبطأ)",
         "advance.file_time" => "وقت الملف",
         "advance.file_time.none" => "عدم التغيير",
         "advance.file_time.upload_date" => "استخدام تاريخ رفع الفيديو",

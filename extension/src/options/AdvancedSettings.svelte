@@ -1,12 +1,17 @@
 <script>
   import { Block } from 'framework7-svelte';
   import { t } from '../shared/i18n.js';
+  import ConversionSettings from './ConversionSettings.svelte';
 
   export let settings;
   export let draft;
   export let busy;
   export let onEdit;
   export let onCommit;
+  export let conversionSaving;
+  export let onConversionEdit;
+
+  let conversionDetails = false;
 
   const fileTimes = [
     ['none', 'advancedFileTimeNone'],
@@ -49,6 +54,10 @@
     onkeydown={event => { if (event.key === 'Enter' && !event.isComposing) onCommit(key); }} />
 {/snippet}
 
+{#if conversionDetails && settings.downloadConversion}
+  <ConversionSettings conversion={settings.downloadConversion} disabled={busy || conversionSaving}
+    onEdit={onConversionEdit} onBack={() => conversionDetails = false} />
+{:else}
 <Block inset class="tool-settings shared-settings-group">
   <h2>{t('advancedSource')}</h2>
   <div class="shared-form">
@@ -94,6 +103,23 @@
     {@render postProcess('thumbnailMode', 'advancedThumbnail')}
     {@render postProcess('subtitleMode', 'advancedSubtitles')}
     {@render postProcess('chapterMode', 'advancedChapters')}
+    <span>{t('advancedDownloadConversion')}</span>
+    {#if settings.downloadConversion}
+      <div class="shared-post-process">
+        <label class="tool-settings-row">
+          <input type="checkbox" checked={settings.downloadConversion.enabled} disabled={busy || conversionSaving}
+            onchange={event => {
+              const enabled = event.currentTarget.checked;
+              event.currentTarget.checked = settings.downloadConversion.enabled;
+              onConversionEdit({ conversionEnabled: enabled });
+            }} />
+          <span>{t('conversionEnable')}</span>
+        </label>
+        <button type="button" class="button" onclick={() => conversionDetails = true}>{t('settings')} ›</button>
+      </div>
+    {:else}
+      <p class="tool-settings-hint">{t('advancedPostProcessingHostUpdate')}</p>
+    {/if}
   </div>
 </Block>
 
@@ -113,6 +139,10 @@
     {@render textField('shared-limit-rate', 'limitRate', t('advancedRateLimitHint'), t('advancedRateLimit'))}
     <span>{t('advancedChapters')}</span>
     {@render toggle('chapterCompatibilityMode', 'advancedChapterCompatibility')}
+    {#if Object.hasOwn(settings, 'alwaysShowDownloadRange')}
+      <span>{t('downloadRange')}</span>
+      {@render toggle('alwaysShowDownloadRange', 'alwaysShowDownloadRange')}
+    {/if}
     <label for="shared-file-time">{t('advancedFileTime')}</label>
     <select id="shared-file-time" class="shared-select-field" disabled={busy} value={draft.fileTimeMode}
       onchange={event => onEdit('fileTimeMode', event.currentTarget.value)}>
@@ -130,6 +160,8 @@
     {@render toggle('useAria2', 'advancedUseAria2')}
   </div>
 </Block>
+
+{/if}
 
 <style>
   h2 {

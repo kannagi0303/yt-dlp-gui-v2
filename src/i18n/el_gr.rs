@@ -277,7 +277,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "advance.chapters" => "Κεφάλαια",
         "advance.download_range" => "Εύρος λήψης",
         "advance.always_show_download_range" => "Να εμφανίζεται πάντα η επιλογή εύρους",
-        "advance.chapter_download_compatibility_mode" => "Λειτουργία συμβατότητας λήψης κεφαλαίων",
+        "advance.chapter_download_compatibility_mode" => "Ακριβής περικοπή (επανακωδικοποίηση, πιο αργή)",
         "advance.file_time" => "Χρόνος αρχείου",
         "advance.file_time.none" => "Να μην αλλάξει",
         "advance.file_time.upload_date" => "Χρήση ημερομηνίας μεταφόρτωσης βίντεο",

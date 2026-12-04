@@ -102,6 +102,12 @@
   "analyze": {
     "message": "分析"
   },
+  "removeQueueItem": {
+    "message": "移除項目"
+  },
+  "downloadItemChanged": {
+    "message": "隊列項目狀態已變更，請重試。"
+  },
   "stop": {
     "message": "停止"
   },
@@ -190,6 +196,8 @@
   "clearFileName": {
     "message": "清除檔名"
   },
+  "alwaysShowDownloadRange": { "message": "始終顯示範圍選取" },
+  "timeRange": { "message": "時間範圍" },
   "downloadRange": {
     "message": "下載範圍"
   },
@@ -342,6 +350,9 @@
   },
   "audioSummary": {
     "message": "音訊"
+  },
+  "audioFromVideo": {
+    "message": "由 Video 格式決定"
   },
   "noAudio": {
     "message": "無音訊"
@@ -614,6 +625,12 @@
   "sharedDependencyStatus": { "message": "狀態" },
   "sharedDependencyAction": { "message": "操作" },
   "sharedDependencyReady": { "message": "就緒" },
+  "sharedDependencyLocalVersion": {"message": "本機（上次讀取）"},
+  "sharedDependencyRemoteVersion": {"message": "遠端（上次檢查）"},
+  "sharedDependencyCheckFailed": {"message": "上次檢查失敗"},
+  "sharedDependencyUpToDate": {"message": "上次檢查為最新"},
+  "sharedDependencyCheckedInstalled": {"message": "已安裝，請檢查更新"},
+  "sharedDependencyNotChecked": {"message": "尚未確認更新"},
   "sharedDependencyMissing": { "message": "缺少" },
   "sharedChooseDependencyPath": { "message": "選擇執行檔" },
   "sharedInstallDependencyTool": { "message": "安裝" },
@@ -669,6 +686,7 @@
   "galleryDownloadUrlUnavailable": {
     "message": "無法取得可供 V2 下載的單篇貼文網址"
   },
+  "nativeTrackExportUpgradeRequired": { "message": "請更新 Native Host 以使用單軌下載。" },
   "nativeGalleryDownloadUpgradeRequired": {
     "message": "請重新編譯並更新 V2 執行檔，以啟用 gallery-dl 下載。"
   },
@@ -714,7 +732,7 @@
   "advancedRateLimit": { "message": "限速" },
   "advancedRateLimitHint": { "message": "例如 2M、800K，留空不限速" },
   "advancedChapters": { "message": "章節" },
-  "advancedChapterCompatibility": { "message": "章節下載相容模式" },
+  "advancedChapterCompatibility": { "message": "精準裁切（重新編碼，較慢）" },
   "advancedFileTime": { "message": "檔案時間" },
   "advancedFileTimeNone": { "message": "不變更" },
   "advancedFileTimeUpload": { "message": "使用影片上傳日期" },
@@ -722,6 +740,15 @@
   "advancedExternalDownloader": { "message": "外部下載器" },
   "advancedUseAria2": { "message": "使用 aria2 作為外部下載器" },
   "advancedPostProcessing": { "message": "後處理" },
+  "advancedDownloadConversion": { "message": "下載後轉換" },
+  "conversionEnable": { "message": "啟用" },
+  "conversionVideo": { "message": "影片" },
+  "conversionAudio": { "message": "音訊" },
+  "conversionContainer": { "message": "容器" },
+  "conversionSubtitle": { "message": "字幕" },
+  "conversionOriginal": { "message": "不變" },
+  "conversionEmbed": { "message": "嵌入" },
+  "conversionBurn": { "message": "燒錄" },
   "advancedPostProcessingHostUpdate": { "message": "更新 Native Host 後即可調整後處理設定。" },
   "advancedThumbnail": { "message": "縮圖" },
   "advancedSubtitles": { "message": "字幕" },
@@ -736,5 +763,97 @@
   "applicationUpToDate": { "message": "程式已是最新版本。" },
   "applicationDependencyMissing": { "message": "找不到 {tool}。請在外掛設定中安裝或選擇本機執行檔。" },
   "applicationUpdateUnavailable": { "message": "更新 Native Messaging 程式後，就能在這裡檢查程式更新。" },
-  "sharedSettingsWatchUnavailable": { "message": "更新 Native Messaging 程式後，即可同步顯示設定變更。" }
+  "sharedSettingsWatchUnavailable": { "message": "更新 Native Messaging 程式後，即可同步顯示設定變更。" },
+  "outputActions": {
+    "message": "成品操作"
+  },
+  "outputOpenFile": {
+    "message": "開啟檔案"
+  },
+  "outputOpenFolder": {
+    "message": "開啟資料夾"
+  },
+  "outputCopyPath": {
+    "message": "複製路徑"
+  },
+  "outputPathCopied": {
+    "message": "已複製成品路徑"
+  },
+  "outputFolderOpened": {
+    "message": "已開啟成品位置"
+  },
+  "outputFileOpened": {
+    "message": "已開啟成品檔案"
+  },
+  "rangeSummaryChapters": {
+    "message": "已選 {chapters} 個章節 · {outputs} 個輸出檔"
+  },
+  "rangeSummaryCustom": {
+    "message": "{ranges} 個時間範圍 · {outputs} 個輸出檔"
+  },
+  "rangeSummaryCombined": {
+    "message": "{chapters} 個章節 + {ranges} 個時間範圍 · {outputs} 個輸出檔"
+  },
+  "rangeSetStart": {
+    "message": "設為起點"
+  },
+  "rangeSetEnd": {
+    "message": "設為終點"
+  },
+  "rangeAdd": {
+    "message": "加入範圍"
+  },
+  "rangeNoChapters": {
+    "message": "沒有可選擇的章節。"
+  },
+  "rangeDurationUnavailable": {
+    "message": "無法取得影片總長度，因此目前不能建立自訂時間範圍。"
+  },
+  "rangePlayhead": {
+    "message": "播放頭"
+  },
+  "rangeLimit": {
+    "message": "最多選擇 300 個輸出範圍。"
+  },
+  "subtitleOriginalTab": {
+    "message": "原始字幕"
+  },
+  "subtitleAutomaticTab": {
+    "message": "自動字幕"
+  },
+  "subtitleNoTranslation": {
+    "message": "無翻譯"
+  },
+  "subtitleSourceLanguage": {
+    "message": "來源語言"
+  },
+  "subtitleTranslationTarget": {
+    "message": "翻譯目標"
+  },
+  "subtitleAvailable": {
+    "message": "可用字幕"
+  },
+  "subtitleNoneHint": {
+    "message": "將不下載字幕。"
+  },
+  "subtitleEmptyTab": {
+    "message": "這個分頁沒有可用字幕。"
+  },
+  "subtitleEmptySource": {
+    "message": "這個來源沒有可用字幕。"
+  },
+  "subtitleTranslationTip": {
+    "message": "提示：YouTube 自動翻譯字幕比原始字幕更容易被限流；只要原文時請選「無翻譯」。"
+  },
+  "subtitleTarget": {
+    "message": "目標"
+  },
+  "subtitleFormat": {
+    "message": "格式"
+  },
+  "galleryQueueStatus": {"message": "狀態"},
+  "galleryQueueFolder": {"message": "資料夾"},
+  "galleryQueueWaiting": {"message": "等待下載"},
+  "galleryQueueReady": {"message": "準備完成"},
+  "galleryFolderPending": {"message": "等待交付"}
 }

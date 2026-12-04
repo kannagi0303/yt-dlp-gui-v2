@@ -80,7 +80,6 @@
 
 .popup-view .option-list .item-input-wrap input,
 .popup-view .shared-text-field,
-.popup-view .file-name-editor,
 .popup-view .download-location {
   box-sizing: border-box;
   min-block-size: var(--egui-control-height);
@@ -94,11 +93,9 @@
 .popup-view .option-list .item-input-wrap input,
 .popup-view :is(.download-location, .shared-text-field) { padding: 1px 6px; line-height: 16px; }
 .popup-view .option-list .item-input-wrap input:not(:disabled):hover,
-.popup-view .shared-text-field:not(:disabled):hover,
-.popup-view .file-name-editor:hover { border-color: var(--egui-control-hover-stroke); }
+.popup-view .shared-text-field:not(:disabled):hover { border-color: var(--egui-control-hover-stroke); }
 .popup-view .option-list .item-input-wrap input:focus,
-.popup-view .shared-text-field:focus,
-.popup-view .file-name-editor:focus-within {
+.popup-view .shared-text-field:focus {
   border-color: var(--egui-selection);
   outline: 0;
   box-shadow: 0 0 0 1px var(--egui-selection);

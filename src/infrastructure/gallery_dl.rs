@@ -269,9 +269,6 @@ impl GalleryDlBackend {
         let command_line = format_command_line(&prepared.command);
         let mut analysis =
             super::gallery_browser_stream::read_posts(prepared, url, range.is_some(), on_post)?;
-        if analysis.media.is_empty() && range.is_none() {
-            return Err("gallery-dl did not emit browser media metadata.".into());
-        }
         if !recognition.approximate {
             analysis.root_extractor.clone_from(&recognition.name);
         }

@@ -1,7 +1,7 @@
 use crate::app::compatibility_profiles::{apply_profile_to_settings, profile_for};
 use crate::app::post_process_worker::BuiltInTranscodeProfile;
 use crate::infrastructure::{
-    AudioPolicy, CompatibilityTarget, ContainerPolicy, ResolutionPolicy, SubtitlePolicy,
+    AudioPolicy, CompatibilityTarget, ContainerPolicy, ResolutionPolicy,
     TranscodeIntentMode, TranscodeIntentSettings, TranscodeSettingKey, VideoCodecPolicy,
 };
 
@@ -112,14 +112,7 @@ pub(super) fn resolve_transcode_plan(settings: &TranscodeIntentSettings) -> Tran
 }
 
 pub(super) fn output_conversion_required(settings: &TranscodeIntentSettings) -> bool {
-    settings.video_codec_policy != VideoCodecPolicy::Auto
-        || settings.audio_policy != AudioPolicy::Auto
-        || settings.container_policy != ContainerPolicy::Auto
-        || subtitle_policy_requires_output(settings.subtitle_policy)
-}
-
-fn subtitle_policy_requires_output(policy: SubtitlePolicy) -> bool {
-    !matches!(policy, SubtitlePolicy::Preserve)
+    settings.requires_output_conversion()
 }
 
 pub(super) fn apply_intent_patch(

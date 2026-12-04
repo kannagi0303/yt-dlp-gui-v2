@@ -1,17 +1,13 @@
 <script>
   import { t } from '../../shared/i18n.js';
-  import { changeFormatFilter, filtersFromFormat, formatFilterFields, formatFilterStages } from '../format-picker-filters.js';
+  import { formatFilterStages } from '../format-picker-filters.js';
 
   export let formats;
-  export let audio;
-  export let selectedId;
-  export let candidate;
-  let draft;
+  export let keys;
+  export let filters;
+  export let locked = false;
+  export let onPick;
 
-  $: keys = formatFilterFields[audio ? 'audio' : 'video'];
-  $: current = formats.find(format => String(format.id) === selectedId) || formats[0];
-  $: candidate = draft && formats.includes(draft.format) ? draft.format : current;
-  $: filters = draft && formats.includes(draft.format) ? draft.filters : filtersFromFormat(current, keys);
   $: stages = formatFilterStages(formats, keys, filters);
   $: connections = stages.slice(0, -1).flatMap((stage, index) => {
     const next = stages[index + 1];
@@ -20,9 +16,6 @@
     return from < 0 || to < 0 ? [] : [{ from: stage.key, to: next.key, rises: from > to }];
   });
 
-  function pick(key, value) {
-    draft = changeFormatFilter(formats, keys, filters, key, value);
-  }
 </script>
 
 <div class="filter-columns">
@@ -34,9 +27,7 @@
         <button type="button" class="button" class:button-active={active}
           class:incompatible={!option.compatible} aria-pressed={active}
           style:anchor-name={active ? `--format-${stage.key}` : 'none'}
-          onclick={() => pick(stage.key, option.value)}>{option.text}</button>
-      {:else}
-        <span class="unavailable" title={t('formatMetadataUnavailable')}>—</span>
+          disabled={locked} onclick={() => onPick(stage.key, option.value)}>{option.text}</button>
       {/each}
     </section>
   {/each}
@@ -57,11 +48,10 @@
     overflow-x: auto;
     padding: var(--ui-space);
   }
-  section { display: grid; justify-items: center; gap: 6px; }
-  .filter-label { color: var(--egui-text); text-align: center; margin-bottom: 2px; }
-  section > .button { inline-size: max-content; min-inline-size: 4.6em; max-inline-size: 100%; }
+  section { display: grid; justify-items: stretch; grid-template-columns: minmax(min-content, max-content); justify-content: center; gap: 6px; }
+  .filter-label { color: var(--egui-text); text-align: center; font-weight: 600; margin-bottom: 2px; }
+  section > .button { inline-size: 100%; min-inline-size: 4.6em; }
   .filter-columns .incompatible:not(.button-active) { --control-bg: var(--egui-extreme); }
-  .unavailable { color: var(--egui-text-muted); line-height: var(--egui-control-height); }
   .connector { display: none; }
   @supports (anchor-scope: all) and (left: anchor(--start right)) {
     .filter-columns { anchor-scope: all; }

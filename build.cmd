@@ -17,15 +17,18 @@ echo Invalid option. Enter 1, 2, or 3.
 goto failed
 
 :dev
+call :refresh_source_timestamps || goto failed
 cargo run
 goto complete
 
 :dev_host
+call :refresh_source_timestamps || goto failed
 cargo run --no-default-features --target-dir target/host
 goto complete
 
 :release
-where node >nul 2>&1 || (echo Node.js is required to package the extension. & goto failed)
+where node >nul 2>&1 || (echo Node.js is required to build the extension. & goto failed)
+node extension\scripts\build-chromium.mjs || goto failed
 cargo build --release --locked --target-dir target || goto failed
 cargo build --release --locked --no-default-features --target-dir target/host || goto failed
 if not exist dist mkdir dist
@@ -46,3 +49,8 @@ exit /b 0
 echo Build workflow failed.
 popd
 exit /b 1
+
+:refresh_source_timestamps
+echo Refreshing src file timestamps...
+powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference = 'Stop'; $now = Get-Date; Get-ChildItem -LiteralPath '.\src' -Recurse -File | ForEach-Object { $_.LastWriteTime = $now }"
+exit /b %errorlevel%

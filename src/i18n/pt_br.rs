@@ -273,9 +273,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "advance.chapters" => "Capítulos",
         "advance.download_range" => "Intervalo de download",
         "advance.always_show_download_range" => "Sempre mostrar a seleção de intervalo",
-        "advance.chapter_download_compatibility_mode" => {
-            "Modo de compatibilidade de download por capítulos"
-        }
+        "advance.chapter_download_compatibility_mode" => "Corte preciso (recodificação, mais lento)",
         "advance.file_time" => "Hora do arquivo",
         "advance.file_time.none" => "Não alterar",
         "advance.file_time.upload_date" => "Usar data de envio do vídeo",

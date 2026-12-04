@@ -1,4 +1,4 @@
-import { n as e } from "./i18n-Ctw1Doew.js";
+import { n as e } from "./i18n-DEvEGLkr.js";
 // src/shared/page-cache-key.js
 function t(e) {
 	try {
@@ -167,47 +167,16 @@ function l(e, t) {
 		return s();
 	}
 }
-// src/shared/native-protocol.js
-var u = Object.freeze({
-	wireVersion: 1,
-	capabilities: Object.freeze(["fields.ignore-unknown.v1", "events.ignore-unknown.v1"])
-});
-function d(e) {
-	return {
-		...e,
-		client: {
-			wireVersion: u.wireVersion,
-			capabilities: [...u.capabilities]
-		}
-	};
-}
-function f(e) {
-	let t = e?.protocol;
-	return !t || typeof t != "object" ? {
-		advertised: !1,
-		wireVersion: null,
-		capabilities: [],
-		limits: {}
-	} : {
-		advertised: !0,
-		wireVersion: Number.isInteger(t.wireVersion) ? t.wireVersion : null,
-		capabilities: Array.isArray(t.capabilities) ? t.capabilities.filter((e) => typeof e == "string") : [],
-		limits: t.limits && typeof t.limits == "object" ? { ...t.limits } : {}
-	};
-}
-function p(e, t) {
-	return Array.isArray(e?.capabilities) && e.capabilities.includes(t);
-}
 // src/shared/site-domain.js
-var m;
-function h(e) {
+var u;
+function d(e) {
 	return String(e || "").trim().toLowerCase().replace(/^\.+|\.+$/g, "");
 }
-function g(e) {
+function f(e) {
 	return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(e) || e.includes(":");
 }
-async function _() {
-	return m ||= fetch(chrome.runtime.getURL("resources/public-suffix-list.dat")).then((e) => {
+async function p() {
+	return u ||= fetch(chrome.runtime.getURL("resources/public-suffix-list.dat")).then((e) => {
 		if (!e.ok) throw Error(`Could not load Public Suffix List (${e.status})`);
 		return e.text();
 	}).then((e) => {
@@ -221,27 +190,122 @@ async function _() {
 			wildcard: n,
 			exception: r
 		};
-	}), m;
+	}), u;
 }
-async function v(e) {
-	if (e = h(e), !e || g(e) || !e.includes(".")) return null;
-	let t = e.split("."), { exact: n, wildcard: r, exception: i } = await _(), a = 0, o = 1;
+async function m(e) {
+	if (e = d(e), !e || f(e) || !e.includes(".")) return null;
+	let t = e.split("."), { exact: n, wildcard: r, exception: i } = await p(), a = 0, o = 1;
 	for (let e = 0; e < t.length; e += 1) {
 		let s = t.slice(e).join("."), c = t.length - e;
 		i.has(s) && c > a && (a = c), n.has(s) && c > o && (o = c), e > 0 && r.has(s) && c + 1 > o && (o = c + 1);
 	}
 	return a && (o = a - 1), t.length <= o ? null : t.slice(-(o + 1)).join(".");
 }
-async function y(e) {
-	let t = h(new URL(e).hostname);
-	return await v(t) || t;
+async function h(e) {
+	let t = d(new URL(e).hostname);
+	return await m(t) || t;
 }
-async function b(e) {
-	let t = new URL(e), n = await v(h(t.hostname));
+async function g(e) {
+	let t = new URL(e), n = await m(d(t.hostname));
 	if (!n) return [`${t.origin}/*`];
 	let r = t.protocol;
 	return [.../* @__PURE__ */ new Set([`${r}//${n}/*`, `${r}//*.${n}/*`])];
 }
+// src/shared/analysis-tool-preferences.js
+var _ = "analysisToolPreferences", v = "analysisToolDetection";
+function y(e) {
+	return {
+		y: e?.y !== !1,
+		g: e?.g !== !1
+	};
+}
+function b(e) {
+	let t = y(e);
+	return ["y", "g"].filter((e) => t[e]);
+}
+function x(e, t = Date.now()) {
+	let n = Array.isArray(e?.dependencies) ? e.dependencies : [], r = (t, r) => {
+		let i = typeof e?.[t] == "boolean" ? e[t] : n.find((e) => e.id === r)?.available;
+		return typeof i == "boolean" ? i : null;
+	};
+	return {
+		y: r("ytDlpAvailable", "yt-dlp"),
+		g: r("galleryDlAvailable", "gallery-dl"),
+		checkedAt: t
+	};
+}
+// src/shared/item-completion-scope.js
+function S(e, n) {
+	return !Number.isInteger(e?.sourceTabId) || !e.sourcePageUrl || !Number.isFinite(e.sourceAnalysisStartedAt) ? null : JSON.stringify([
+		e.sourceTabId,
+		t(e.sourcePageUrl),
+		e.sourceAnalysisStartedAt,
+		n
+	]);
+}
+// src/shared/normal-item-completion.js
+function C(e, t) {
+	return /^y:\d+$/.test(t || "") ? S(e, t) : null;
+}
+function w(e, t, n) {
+	let r = C(t, n);
+	return r && e?.normalItemCompletions?.[r] || null;
+}
+function T(e, t) {
+	let n = { ...e?.normalItemCompletions };
+	for (let e of t) {
+		if (e.exportKind || e.action !== "download") continue;
+		let t = C(e, e.sourceItemKey);
+		t && delete n[t];
+	}
+	return n;
+}
+function E(e, t, n) {
+	let r = e.normalItemCompletions || {};
+	if (t.exportKind || t.action !== "download" || n.event !== "complete") return r;
+	let i = C(t, t.sourceItemKey);
+	if (!i || typeof n.outputPath != "string" || !n.outputPath.trim() || typeof t.sourceSelectionKey != "string" || !t.sourceSelectionKey) return r;
+	let a = { ...r };
+	return delete a[i], a[i] = {
+		taskId: e.id,
+		sourceItemKey: t.sourceItemKey,
+		path: n.outputPath,
+		selectionKey: t.sourceSelectionKey
+	}, Object.fromEntries(Object.entries(a).slice(-512));
+}
+function D(e, t, n) {
+	return Object.values(e?.normalItemCompletions || {}).find((e) => e.taskId === t && e.sourceItemKey === n)?.path || null;
+}
+// src/shared/gallery-item-completion.js
+function O(e, t) {
+	return typeof t == "string" && t.startsWith("g:") ? S(e, t) : null;
+}
+function k(e) {
+	if (!e) return "";
+	try {
+		return JSON.stringify(s(e));
+	} catch {
+		return null;
+	}
+}
+function A(e, t, n) {
+	let r = O(t, n);
+	return r && e?.galleryItemCompletions?.[r] || null;
+}
+function j(e, t, n, r, i) {
+	let a = e.galleryItemCompletions || {}, o = O(t, n);
+	if (!o || !i.folder && !Number.isInteger(i.lastId)) return a;
+	let s = { ...a };
+	return delete s[o], s[o] = {
+		...i,
+		taskId: e.id ?? e.traceId,
+		sourceItemKey: n,
+		rangeKey: k(r)
+	}, Object.fromEntries(Object.entries(s).slice(-512));
+}
+function M(e, t, n) {
+	return Object.values(e?.galleryItemCompletions || {}).find((e) => e.taskId === t && e.sourceItemKey === n)?.folder || null;
+}
 // src/shared/native-host.js
-var x = "kannagi0303.yt_dlp_gui";
-export { p as a, s as c, o as d, i as f, f as i, c as l, t as m, y as n, d as o, n as p, b as r, l as s, x as t, a as u };
+var N = "kannagi0303.yt_dlp_gui";
+export { n as C, i as S, l as _, k as a, a as b, D as c, _ as d, x as f, g, h, A as i, w as l, y as m, j as n, T as o, b as p, M as r, E as s, N as t, v as u, s as v, t as w, o as x, c as y };

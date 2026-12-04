@@ -35,21 +35,24 @@ pub(super) fn read_posts(
         ..Default::default()
     };
     let mut completed_posts = 0;
+    let mut unrecognized_output = false;
     let (result, status, detail) = thread::scope(|scope| {
-        let error_reader = scope.spawn(move || -> Result<Vec<u8>, String> {
+        let error_reader = scope.spawn(move || -> Result<(Vec<u8>, bool), String> {
             let mut tail = Vec::new();
+            let mut had_diagnostic = false;
             let mut buffer = [0; 4096];
             loop {
                 let n = stderr.read(&mut buffer).map_err(|e| e.to_string())?;
                 if n == 0 {
                     break;
                 }
+                had_diagnostic |= buffer[..n].iter().any(|byte| !byte.is_ascii_whitespace());
                 tail.extend_from_slice(&buffer[..n]);
                 if tail.len() > 16384 {
                     tail.drain(..tail.len() - 16384);
                 }
             }
-            Ok(tail)
+            Ok((tail, had_diagnostic))
         });
         let result = (|| -> Result<(), String> {
             let mut reader = BufReader::new(stdout);
@@ -81,6 +84,7 @@ pub(super) fn read_posts(
                     continue;
                 }
                 let Some(event) = parse_gallery_dl_download_event(&text) else {
+                    unrecognized_output |= !text.trim().is_empty();
                     continue;
                 };
                 let event = event?;
@@ -132,12 +136,16 @@ pub(super) fn read_posts(
     if !tracked.finish() { return Err("Could not confirm gallery-dl metadata process tree completion".into()); }
     let error_text = detail
         .as_ref()
-        .map(|bytes| String::from_utf8_lossy(bytes).to_ascii_lowercase())
+        .map(|(bytes, _)| String::from_utf8_lossy(bytes).to_ascii_lowercase())
         .unwrap_or_default();
-    diagnostic.finish(if result.is_ok() && status.as_ref().is_ok_and(|s| s.success()) { "success" } else { "failed" }, serde_json::json!({
+    let ambiguous_empty = !retain_empty && analysis.media.is_empty()
+        && (unrecognized_output || detail.as_ref().map_or(true, |(_, had_diagnostic)| *had_diagnostic));
+    diagnostic.finish(if result.is_ok() && status.as_ref().is_ok_and(|s| s.success())
+        && detail.is_ok() && !ambiguous_empty { "success" } else { "failed" }, serde_json::json!({
         "exitCode": status.as_ref().ok().and_then(|s| s.code()),
         "postCount": analysis.posts.len(), "completedPostCount": completed_posts,
-        "mediaCount": analysis.media.len(), "stderrBytes": detail.as_ref().map(Vec::len).unwrap_or(0),
+        "mediaCount": analysis.media.len(), "stderrBytes": detail.as_ref().map(|(bytes, _)| bytes.len()).unwrap_or(0),
+        "ambiguousEmpty": ambiguous_empty,
         "projectionFailed": result.is_err(),
         "http403": error_text.contains("403 forbidden") || error_text.contains("http error 403"),
         "http429": error_text.contains("429 too many") || error_text.contains("http error 429"),
@@ -146,12 +154,22 @@ pub(super) fn read_posts(
     }));
     result?;
     let status = status.map_err(|e| e.to_string())?;
-    let detail = detail?;
+    let (detail, had_diagnostic) = detail?;
     if !status.success() {
         return Err(format!(
             "gallery-dl metadata failed: {}",
             String::from_utf8_lossy(&detail).trim()
         ));
+    }
+    // A clean, successful empty enumeration is a normal result. Do not
+    // confuse missing/changed metadata markers or tool diagnostics with it.
+    // Timeline reads retain their existing empty-page semantics.
+    if ambiguous_empty {
+        return Err(if !had_diagnostic {
+            "gallery-dl did not emit browser media metadata.".to_owned()
+        } else {
+            format!("gallery-dl empty metadata result with diagnostics: {}", String::from_utf8_lossy(&detail).trim())
+        });
     }
     Ok(analysis)
 }

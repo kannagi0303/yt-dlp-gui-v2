@@ -22,13 +22,17 @@ mod app_update_runner_lifetime;
 mod component_update;
 mod component_update_workspace;
 mod config;
+pub(crate) mod conversion_choice;
 pub(crate) mod cookie_site_index;
 mod cookie_site_scope;
 pub(crate) mod edition;
 pub(crate) mod download_workspace;
+pub(crate) mod export_dialog;
 #[cfg(feature = "desktop")]
 pub(crate) mod delivery_file_preview;
 pub(crate) mod download_progress_format;
+pub(crate) mod download_transfer_progress;
+mod download_section_encoding;
 pub(crate) mod download_workspace_recovery;
 #[cfg(feature = "desktop")]
 pub(crate) mod extractor_index;
@@ -62,6 +66,7 @@ pub(crate) mod render_backend;
 pub(crate) mod runtime_paths;
 mod sha256;
 pub(crate) mod startup_diagnostics;
+pub(crate) mod subtitle_metadata;
 mod tool_install;
 mod tools;
 mod yt_dlp_managed_config;

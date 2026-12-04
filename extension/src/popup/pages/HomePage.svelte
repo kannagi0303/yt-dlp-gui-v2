@@ -1,13 +1,14 @@
 <script>
-  import { Block, Button, Navbar, NavRight, NavTitle, Page, Preloader, Segmented, Toolbar } from 'framework7-svelte';
+  import { Block, Button, Navbar, NavRight, NavTitle, Page, Segmented, Toolbar } from 'framework7-svelte';
   import { popupController as controller } from '../popup-runtime.js';
-  import { analysisCountText, analysisStatusText, pageSnapshotSummary } from '../popup-view-model.js';
+  import { pageSnapshotSummary } from '../popup-view-model.js';
   import { popupResultItems, popupDownloadPresentation } from '../popup-result-list.js';
   import { galleryPostGroups } from '../../shared/gallery-post-groups.js';
   import { t } from '../../shared/i18n.js';
   import { openExtensionOptions } from '../../options/options-source.js';
   import SourcePreview from '../components/SourcePreview.svelte';
   import ResultCard from '../components/ResultCard.svelte';
+  import AnalysisQueueCard from '../components/AnalysisQueueCard.svelte';
   import SourceCapabilities from '../components/SourceCapabilities.svelte';
   let optionsError = '';
   async function openOptions(section) {
@@ -31,7 +32,7 @@
     <NavRight>
       <Button small onClick={openOptions} disabled={state.busy || state.analysisRunning || state.downloadRunning}>{t('settings')}</Button>
       {#if state.analysisRunning}
-        <Button small fill disabled={state.busy} onClick={() => controller.stopAnalysis()}><Preloader /> {t('stop')}</Button>
+        <Button small fill disabled={state.busy} onClick={() => controller.stopAnalysis()}>{t('stop')}</Button>
       {:else}
         <Button small fill disabled={!state.preferencesLoaded || state.toolDetectionRunning || state.toolPreferenceSaving || (!state.analysisTools.y && !state.analysisTools.g) || !state.recognized || state.recognitionPending || state.busy || state.downloadRunning} onClick={() => controller.analyze()}>{t('analyze')}</Button>
       {/if}
@@ -62,7 +63,7 @@
   {#if !state.recognitionPending && !state.recognized}
     <Block inset role="alert">{state.recognitionText}</Block>
   {/if}
-  {#if !items.length && (state.recognized || snapshot?.title || snapshot?.thumbnailUrl || snapshot?.thumbnailCandidates?.length)}
+  {#if !items.length && !state.analysisRunning && (state.recognized || snapshot?.title || snapshot?.thumbnailUrl || snapshot?.thumbnailCandidates?.length)}
     <article class="source-card">
       <SourcePreview sources={snapshot?.thumbnailCandidates?.length ? snapshot.thumbnailCandidates : [snapshot?.thumbnailUrl]} siteIcon={state.sourceSiteIconUrl} />
       <div class="source-card-content">
@@ -85,7 +86,7 @@
   <div class="result-card-stack" aria-busy={state.analysisRunning}>
     {#each items as result (result.key)}<ResultCard {result} {state} count={items.length} />{/each}
     {#if state.analysisRunning}
-      <div class="analysis-status" role="status" aria-live="polite"><Preloader /><span>{analysisStatusText(state)}{#if analysisCountText(state)} · {analysisCountText(state)}{/if}</span></div>
+      <AnalysisQueueCard {state} />
     {/if}
   </div>
   {/if}

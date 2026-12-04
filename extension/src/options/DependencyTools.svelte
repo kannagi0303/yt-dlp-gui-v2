@@ -93,6 +93,14 @@
     }
   }
 
+  function checkText(tool) {
+    if (tool.checkStatus === 'failed') return t('sharedDependencyCheckFailed');
+    if (tool.checkStatus === 'upToDate') return t('sharedDependencyUpToDate');
+    if (tool.checkStatus === 'updateAvailable') return t('sharedUpdateDependencyTool');
+    if (tool.checkStatus === 'installed') return t('sharedDependencyCheckedInstalled');
+    return t('sharedDependencyNotChecked');
+  }
+
   function progressText(step) {
     if (step?.phase === 'Downloading' && step.percent != null) return `${t('sharedToolDownloading')} ${step.percent}%`;
     if (step?.phase === 'Applying') return t('sharedToolApplying');
@@ -120,7 +128,14 @@
         <tr>
           <th scope="row">{tool.name}</th>
           <td><span class="dependency-path" title={tool.path || ''}>{tool.path || '—'}</span></td>
-          <td>{tool.available ? t('sharedDependencyReady') : tool.required ? t('sharedDependencyMissing') : ''}</td>
+          <td>
+            <div>{tool.available ? t('sharedDependencyReady') : tool.required ? t('sharedDependencyMissing') : ''}</div>
+            {#if tool.available && tool.managed}
+              <div class="dependency-version" title={tool.localVersion || ''}>{t('sharedDependencyLocalVersion')}: {tool.localVersion || '—'}</div>
+              <div class="dependency-version" title={tool.latestVersion || ''}>{t('sharedDependencyRemoteVersion')}: {tool.latestVersion || '—'}</div>
+              <div class="dependency-version" class:error-message={tool.checkStatus === 'failed'}>{checkText(tool)}</div>
+            {/if}
+          </td>
           <td>
             <div class="dependency-actions">
               {#if active?.tool === tool.id}

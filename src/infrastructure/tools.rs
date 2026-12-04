@@ -26,8 +26,6 @@ const DEFAULT_FORMAT_SELECTOR: &str = "bestvideo*+bestaudio/best";
 // Audio Mode must never fall back to a muxed video format. Besides wasting
 // bandwidth and cache space, a muxed fallback is not a valid audio cache entry.
 const MUSIC_STREAM_FORMAT_SELECTOR: &str = "bestaudio[vcodec=none][acodec!=none]";
-const SECTION_FORMAT_SELECTOR: &str =
-    "best[protocol!*=dash][vcodec!=none][acodec!=none]/best[vcodec!=none][acodec!=none]/best";
 const COOKIE_SOURCE_AUTO: &str = "auto";
 const COOKIE_SOURCE_FILE: &str = "file";
 pub const FINAL_OUTPUT_PATH_PREFIX: &str = "__YTDLPGUI_FINAL_PATH__=";
@@ -240,7 +238,7 @@ impl Default for ToolPaths {
             impersonate: String::new(),
             limit_rate: String::new(),
             download_sections: String::new(),
-            chapter_compatibility_mode: true,
+            chapter_compatibility_mode: false,
             file_time_mode: FileTimeMode::None,
             managed_download_config: None,
         }
@@ -1049,6 +1047,20 @@ impl ToolPaths {
         Ok(format!("{stem}{suffix}").into())
     }
 
+    /// For app-managed ranges, leave the transfer downloader to yt-dlp.
+    /// Do not inject the normal aria2 override into a range request.
+    /// Explicit user config remains in charge of its own downloader policy.
+    pub(crate) fn uses_managed_item_sections(&self, request: &DownloadRequest) -> bool {
+        request.target_kind != DownloadTargetKind::Subtitle
+            && !request.download_section_args.is_empty()
+            && !self.has_explicit_config()
+            && !self.effective_config_owns_download_sections()
+    }
+
+    pub(crate) fn uses_precise_item_sections(&self, request: &DownloadRequest) -> bool {
+        self.uses_managed_item_sections(request) && self.chapter_compatibility_mode
+    }
+
     fn prepare_download_with_plan(
         &self,
         tool_path: &Path,
@@ -1102,23 +1114,17 @@ impl ToolPaths {
             command.arg("--limit-rate").arg(self.limit_rate.trim());
         }
 
-        let has_item_download_section = apply_download_section_args(
+        apply_download_section_args(
             &mut command,
             request.target_kind,
             &request.download_section_args,
             self.effective_config_owns_download_sections(),
         );
 
-        let use_section_compatibility_mode = has_item_download_section
-            && self.chapter_compatibility_mode
-            && !self.has_explicit_config();
-
-        if use_section_compatibility_mode {
-            // Section downloads can trigger yt-dlp's direct-merge path, where the
-            // process appears to stop at `[download] Destination:` and does not
-            // emit normal per-format progress.  Force the classic separate
-            // download + merge path for item-level chapter/range downloads.
-            command.arg("--compat-options").arg("no-direct-merge");
+        let managed_item_sections = self.uses_managed_item_sections(request);
+        if self.uses_precise_item_sections(request) {
+            // Explicit opt-in only. Delegate encoder choice and cutting to yt-dlp.
+            super::download_section_encoding::apply_precise_cuts(&mut command);
         }
 
         if !self.effective_config_owns_mtime()
@@ -1146,17 +1152,7 @@ impl ToolPaths {
             && !self.effective_config_owns_format()
         {
             let requested_selector = request.format_selector.trim();
-            let use_section_safe_selector = use_section_compatibility_mode
-                && request.target_kind == DownloadTargetKind::Normal
-                && (requested_selector.is_empty()
-                    || selector_uses_separate_streams(requested_selector));
-            let format_selector = if use_section_safe_selector {
-                // Time-range downloads are handled by FFmpeg.  YouTube DASH
-                // video+audio pairs can sit at `[download] Destination:` for a
-                // long time with no visible progress, so prefer a muxed single
-                // file for item-level chapter/range downloads.
-                SECTION_FORMAT_SELECTOR
-            } else if requested_selector.is_empty() {
+            let format_selector = if requested_selector.is_empty() {
                 DEFAULT_FORMAT_SELECTOR
             } else {
                 requested_selector
@@ -1164,10 +1160,26 @@ impl ToolPaths {
             command.arg("--format").arg(format_selector);
         }
 
+        let range_merge_container = if managed_item_sections
+            && request.target_kind == DownloadTargetKind::Normal
+            && !self.effective_config_owns_format()
+            && request.merge_output_container.is_none()
+            && output_plan.remux_extension.is_none()
+            && !request.is_muxed_video
+            && !request.video_selector.trim().is_empty()
+            && !request.audio_selector.trim().is_empty()
+            && !request.video_ext.trim().is_empty()
+            && !request.audio_ext.trim().is_empty()
+            && request.format_selector == format!("{}+{}", request.video_selector, request.audio_selector)
+        {
+            // Keep the existing automatic container and literal workspace suffix
+            // aligned when yt-dlp merges the selected streams during range download.
+            Some(determine_expected_container(request))
+        } else { None };
         apply_merge_output_container_arg(
             &mut command,
             request.target_kind,
-            request.merge_output_container.as_deref(),
+            request.merge_output_container.as_deref().or(range_merge_container.as_deref()),
         );
 
         let forces_webm_container = request.target_kind == DownloadTargetKind::Normal
@@ -1196,7 +1208,7 @@ impl ToolPaths {
         )?;
         self.apply_youtube_extractor_args(&mut command);
 
-        if !self.has_explicit_config() && request.use_aria2 {
+        if !self.has_explicit_config() && request.use_aria2 && !managed_item_sections {
             self.append_aria2_downloader_args(&mut command);
         }
 
@@ -1592,10 +1604,6 @@ fn config_contains_limit_rate_arg(path: &Path) -> bool {
     config_contains_any_arg(path, &["-r", "--limit-rate"], &["--limit-rate="])
 }
 
-fn selector_uses_separate_streams(selector: &str) -> bool {
-    selector.split('/').any(|part| part.contains('+'))
-}
-
 fn aria2_downloader_args(proxy_url: Option<&str>, no_check_certificates: bool) -> Option<String> {
     // Piped downloads still need periodic readouts for the shared GUI parser.
     let mut args = vec![
@@ -1625,15 +1633,12 @@ fn apply_download_section_args(
     target_kind: DownloadTargetKind,
     download_section_args: &[String],
     config_owns_download_sections: bool,
-) -> bool {
-    let has_item_download_section =
-        target_kind != DownloadTargetKind::Subtitle && !download_section_args.is_empty();
-    if has_item_download_section && !config_owns_download_sections {
+) {
+    if target_kind != DownloadTargetKind::Subtitle && !config_owns_download_sections {
         for section in download_section_args {
             command.arg("--download-sections").arg(section.trim());
         }
     }
-    has_item_download_section
 }
 
 fn apply_live_from_start_arg(

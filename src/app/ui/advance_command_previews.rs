@@ -87,7 +87,7 @@ fn limit_rate_preview(state: &AppState) -> String {
     }
 }
 fn chapter_compatibility_preview(_state: &AppState) -> String {
-    "For range downloads\n--compat-options no-direct-merge\n--format best[...][vcodec!=none][acodec!=none]/best".to_owned()
+    "Optional for item ranges (re-encoding, slower)\n--force-keyframes-at-cuts\nEncoder chosen by yt-dlp / FFmpeg".to_owned()
 }
 fn thumbnail_download_preview(_state: &AppState) -> String {
     "--write-thumbnail\n--convert-thumbnails jpg".to_owned()

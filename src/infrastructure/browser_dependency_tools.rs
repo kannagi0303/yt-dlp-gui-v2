@@ -51,8 +51,19 @@ pub(super) fn rows(tools: &ToolPaths) -> Value {
         let managed = dependency_tool_path_is_managed(tool, path);
         let recovery_pending = managed_ffmpeg_needs_recovery(tool, managed);
         let available = !recovery_pending && dependency_tool_is_available(tool, path);
-        let update_available =
-            available && managed && history.entry(id).is_some_and(|entry| entry.has_update());
+        // About history is informational. Availability is independent of the
+        // last remote check, and an old record has no remote provenance.
+        // Do not run version subprocesses on every shared-settings notification.
+        let entry = (available && managed).then(|| history.entry(id)).flatten();
+        let remote_known = entry.is_some_and(|entry| entry.remote_metadata_known);
+        let update_available = remote_known && entry.is_some_and(|entry| entry.has_update());
+        let check_status = match entry.map(|entry| entry.status) {
+            Some(ComponentUpdateStatus::Failed) => "failed",
+            Some(ComponentUpdateStatus::UpdateAvailable) if remote_known => "updateAvailable",
+            Some(ComponentUpdateStatus::UpToDate) if remote_known => "upToDate",
+            Some(ComponentUpdateStatus::Installed) => "installed",
+            _ => "unknown",
+        };
         let display_path = (available || !managed).then(|| {
             let resolved = resolve_tool_path(path);
             resolved.components().collect::<PathBuf>().display().to_string()
@@ -61,6 +72,10 @@ pub(super) fn rows(tools: &ToolPaths) -> Value {
             "id": tool.install_dir_name(), "name": tool.label(), "required": !id.is_optional(),
             "path": display_path,
             "available": available, "updateAvailable": update_available,
+            "managed": managed, "checkStatus": check_status,
+            "localVersion": entry.and_then(|entry| entry.local_version.as_deref()),
+            "latestVersion": entry.filter(|entry| entry.remote_metadata_known)
+                .and_then(|entry| entry.latest_version.as_deref()),
         })
     }))
 }

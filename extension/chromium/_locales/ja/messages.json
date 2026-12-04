@@ -102,6 +102,12 @@
   "analyze": {
     "message": "解析"
   },
+  "removeQueueItem": {
+    "message": "項目を削除"
+  },
+  "downloadItemChanged": {
+    "message": "キュー項目の状態が変わりました。もう一度お試しください。"
+  },
   "stop": {
     "message": "停止"
   },
@@ -190,6 +196,8 @@
   "clearFileName": {
     "message": "ファイル名をクリア"
   },
+  "alwaysShowDownloadRange": { "message": "範囲選択を常に表示" },
+  "timeRange": { "message": "時間範囲" },
   "downloadRange": {
     "message": "ダウンロード範囲"
   },
@@ -342,6 +350,9 @@
   },
   "audioSummary": {
     "message": "音声"
+  },
+  "audioFromVideo": {
+    "message": "Video形式で決定"
   },
   "noAudio": {
     "message": "音声なし"
@@ -639,6 +650,7 @@
   "galleryDownloadUrlUnavailable": {
     "message": "V2でダウンロードする個別投稿URLがありません"
   },
+  "nativeTrackExportUpgradeRequired": { "message": "個別トラックのダウンロードには Native Host の更新が必要です。" },
   "nativeGalleryDownloadUpgradeRequired": {
     "message": "gallery-dl のダウンロードには V2 実行ファイルの再ビルドと更新が必要です。"
   },
@@ -678,6 +690,12 @@
   "sharedDependencyPath": { "message": "ローカルパス" },
   "sharedDependencyAction": { "message": "操作" },
   "sharedDependencyReady": { "message": "利用可能" },
+  "sharedDependencyLocalVersion": {"message": "ローカル（前回取得）"},
+  "sharedDependencyRemoteVersion": {"message": "リモート（前回確認）"},
+  "sharedDependencyCheckFailed": {"message": "前回の確認に失敗"},
+  "sharedDependencyUpToDate": {"message": "前回確認時は最新"},
+  "sharedDependencyCheckedInstalled": {"message": "インストール済み・更新未確認"},
+  "sharedDependencyNotChecked": {"message": "更新未確認"},
   "sharedDependencyMissing": { "message": "不足" },
   "sharedChooseDependencyPath": { "message": "実行ファイルを選択" },
   "sharedToolApplying": { "message": "インストール中" },
@@ -715,7 +733,7 @@
   "advancedRateLimit": { "message": "速度制限" },
   "advancedRateLimitHint": { "message": "例: 2M、800K。空欄なら無制限" },
   "advancedChapters": { "message": "チャプター" },
-  "advancedChapterCompatibility": { "message": "チャプター互換モード" },
+  "advancedChapterCompatibility": { "message": "正確な切り出し（再エンコード・低速）" },
   "advancedFileTime": { "message": "ファイル日時" },
   "advancedFileTimeNone": { "message": "変更しない" },
   "advancedFileTimeUpload": { "message": "動画のアップロード日を使う" },
@@ -723,6 +741,15 @@
   "advancedExternalDownloader": { "message": "外部ダウンローダー" },
   "advancedUseAria2": { "message": "aria2 を外部ダウンローダーとして使用" },
   "advancedPostProcessing": { "message": "後処理" },
+  "advancedDownloadConversion": { "message": "ダウンロード後変換" },
+  "conversionEnable": { "message": "有効" },
+  "conversionVideo": { "message": "映像" },
+  "conversionAudio": { "message": "音声" },
+  "conversionContainer": { "message": "コンテナ" },
+  "conversionSubtitle": { "message": "字幕" },
+  "conversionOriginal": { "message": "変更なし" },
+  "conversionEmbed": { "message": "埋め込み" },
+  "conversionBurn": { "message": "焼き込み" },
   "advancedPostProcessingHostUpdate": { "message": "後処理を変更するには Native Host を更新してください。" },
   "advancedThumbnail": { "message": "サムネイル" },
   "advancedSubtitles": { "message": "字幕" },
@@ -736,5 +763,97 @@
   "applicationUpToDate": { "message": "アプリは最新です。" },
   "applicationDependencyMissing": { "message": "{tool} が見つかりません。拡張機能の設定でインストールするか実行ファイルを選択してください。" },
   "applicationUpdateUnavailable": { "message": "ここで更新を確認するには Native Messaging プログラムを更新してください。" },
-  "sharedSettingsWatchUnavailable": { "message": "設定をリアルタイムで同期するには Native Messaging プログラムを更新してください。" }
+  "sharedSettingsWatchUnavailable": { "message": "設定をリアルタイムで同期するには Native Messaging プログラムを更新してください。" },
+  "outputActions": {
+    "message": "出力ファイルの操作"
+  },
+  "outputOpenFile": {
+    "message": "ファイルを開く"
+  },
+  "outputOpenFolder": {
+    "message": "フォルダーを開く"
+  },
+  "outputCopyPath": {
+    "message": "パスをコピー"
+  },
+  "outputPathCopied": {
+    "message": "出力パスをコピーしました"
+  },
+  "outputFolderOpened": {
+    "message": "出力先を開きました"
+  },
+  "outputFileOpened": {
+    "message": "出力ファイルを開きました"
+  },
+  "rangeSummaryChapters": {
+    "message": "{chapters}チャプター選択 · {outputs}出力"
+  },
+  "rangeSummaryCustom": {
+    "message": "{ranges}時間範囲 · {outputs}出力"
+  },
+  "rangeSummaryCombined": {
+    "message": "{chapters}チャプター + {ranges}時間範囲 · {outputs}出力"
+  },
+  "rangeSetStart": {
+    "message": "開始点に設定"
+  },
+  "rangeSetEnd": {
+    "message": "終了点に設定"
+  },
+  "rangeAdd": {
+    "message": "範囲を追加"
+  },
+  "rangeNoChapters": {
+    "message": "選択できるチャプターがありません。"
+  },
+  "rangeDurationUnavailable": {
+    "message": "動画の長さを取得できないため、カスタム時間範囲を作成できません。"
+  },
+  "rangePlayhead": {
+    "message": "再生ヘッド"
+  },
+  "rangeLimit": {
+    "message": "出力範囲は300個まで選択できます。"
+  },
+  "subtitleOriginalTab": {
+    "message": "元の字幕"
+  },
+  "subtitleAutomaticTab": {
+    "message": "自動字幕"
+  },
+  "subtitleNoTranslation": {
+    "message": "翻訳なし"
+  },
+  "subtitleSourceLanguage": {
+    "message": "元の言語"
+  },
+  "subtitleTranslationTarget": {
+    "message": "翻訳先"
+  },
+  "subtitleAvailable": {
+    "message": "利用可能な字幕"
+  },
+  "subtitleNoneHint": {
+    "message": "字幕はダウンロードされません。"
+  },
+  "subtitleEmptyTab": {
+    "message": "このタブには利用可能な字幕がありません。"
+  },
+  "subtitleEmptySource": {
+    "message": "このソースには利用可能な字幕がありません。"
+  },
+  "subtitleTranslationTip": {
+    "message": "ヒント: YouTubeの自動翻訳字幕は元字幕より制限されやすいです。原文だけ必要な場合は「翻訳なし」を選んでください。"
+  },
+  "subtitleTarget": {
+    "message": "対象"
+  },
+  "subtitleFormat": {
+    "message": "形式"
+  },
+  "galleryQueueStatus": {"message": "状態"},
+  "galleryQueueFolder": {"message": "フォルダー"},
+  "galleryQueueWaiting": {"message": "待機中"},
+  "galleryQueueReady": {"message": "準備完了"},
+  "galleryFolderPending": {"message": "保存待ち"}
 }

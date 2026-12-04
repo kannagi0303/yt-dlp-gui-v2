@@ -73,16 +73,6 @@
 .popup-view .option-list .item-input-wrap { grid-column: 2; min-width: 0; margin: 0; }
 .popup-view .option-list .item-input-wrap::after { display: none; }
 .popup-view .option-list .item-input-info { position: static; margin-top: 4px; white-space: normal; }
-.popup-view .file-name-option .item-after { padding: 0; border: 0; background: transparent; }
-.file-name-value { display: grid; gap: 4px; min-width: 0; }
-.file-name-editor { display: grid; grid-template-columns: minmax(0, 1fr) var(--ui-control-height); gap: var(--ui-space); align-items: start; padding: 4px 6px; }
-.popup-view .file-name-editor textarea { box-sizing: border-box; width: 100%; height: auto; min-width: 0; min-height: 2.8em; margin: 0; padding: 0; border: 0; background: transparent; color: var(--egui-text); font: inherit; line-height: 1.4; overflow-wrap: anywhere; resize: vertical; }
-@supports (field-sizing: content) {
-  .popup-view .file-name-editor textarea { field-sizing: content; resize: none; }
-}
-.file-name-clear { --action-icon-size: var(--ui-icon-size); display: grid; place-items: center; width: var(--ui-control-height); height: var(--ui-control-height); padding: 0; border: 0; border-radius: var(--ui-radius); background: var(--egui-widget); color: var(--egui-text); }
-.file-name-clear:hover:not(:disabled) { background: var(--egui-widget-hover); }
-.file-name-hint { font-size: 12px; color: var(--egui-text-muted); }
 
 /* Both format selectors use the same compact rows, radio marks and selected surface. */
 .format-grid {
@@ -127,8 +117,8 @@
 .format-cell { overflow: hidden; font-size: var(--ui-font-size); text-overflow: ellipsis; white-space: nowrap; }
 
 /* Range/settings pages share the same toolbar and feedback contracts. */
-.range-toolbar .toolbar-inner, .chapter-range-toolbar .toolbar-inner { padding-inline: var(--shadow-action-inset); }
-.range-actions, .chapter-range-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-space); width: 100%; }
+.range-toolbar .toolbar-inner { padding-inline: var(--shadow-action-inset); }
+.range-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-space); width: 100%; }
 .range-actions.range-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); width: auto; }
 .popup-view [data-name="chapter-range"] .item-after { font-size: 12px; font-variant-numeric: tabular-nums; }
 .range-error, .error-message { color: var(--f7-color-red); }
@@ -138,11 +128,14 @@
 .dependency-toolbar, .dependency-actions { display: flex; align-items: center; gap: var(--ui-space); }
 .dependency-toolbar .button, .dependency-actions .button { width: auto; white-space: nowrap; }
 .dependency-table-scroll { overflow-x: auto; }
-.dependency-table { width: 100%; min-width: 560px; border-collapse: collapse; table-layout: fixed; }
+.dependency-table { width: 100%; min-width: 640px; border-collapse: collapse; table-layout: fixed; }
 .dependency-table :is(th, td) { text-align: start; padding: 6px; border-bottom: 1px solid var(--egui-border); white-space: nowrap; height: 36px; }
 .dependency-table th:first-child { width: 90px; }
-.dependency-table th:nth-child(3) { width: 70px; }
-.dependency-table th:nth-child(4) { width: 270px; }
+.dependency-table th:nth-child(3) { width: 150px; }
+.dependency-table th:nth-child(4) { width: 220px; }
+.dependency-actions { flex-wrap: wrap; }
+.dependency-version { overflow: hidden; text-overflow: ellipsis; color: var(--egui-text-muted); font-size: 12px; }
+.dependency-version.error-message { color: var(--f7-color-red); }
 .dependency-path { display: block; overflow: hidden; text-overflow: ellipsis; }
 .tool-settings { display: grid; gap: var(--ui-space); }
 .tool-settings-heading { font-weight: 600; }

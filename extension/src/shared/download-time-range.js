@@ -1,4 +1,5 @@
 function wholeNonNegativeSeconds(value) {
+  if (value === null || value === undefined || value === "") return null;
   const seconds = Number(value);
   return Number.isSafeInteger(seconds) && seconds >= 0 ? seconds : null;
 }

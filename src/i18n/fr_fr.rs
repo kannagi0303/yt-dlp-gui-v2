@@ -281,9 +281,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "advance.chapters" => "Chapitres",
         "advance.download_range" => "Plage de téléchargement",
         "advance.always_show_download_range" => "Toujours afficher la sélection de plage",
-        "advance.chapter_download_compatibility_mode" => {
-            "Mode de compatibilité du téléchargement par chapitres"
-        }
+        "advance.chapter_download_compatibility_mode" => "Découpe précise (réencodage, plus lent)",
         "advance.file_time" => "Date du fichier",
         "advance.file_time.none" => "Ne pas modifier",
         "advance.file_time.upload_date" => "Utiliser la date de mise en ligne",

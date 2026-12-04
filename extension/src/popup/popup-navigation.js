@@ -2,12 +2,15 @@ import { pageCacheUrl } from '../shared/page-cache-key.js';
 
 const ROUTE_KEY = 'popupRoute';
 const GALLERY_ROUTE = /^\/gallery\/(0|[1-9]\d*)\/(?:format\/)?$/;
-const ITEM_ROUTE = /^\/item\/(0|[1-9]\d*)\/(?:format\/(video|audio)\/|time-range\/|chapter-range\/)?$/;
+const ITEM_ROUTE = /^\/item\/(0|[1-9]\d*)\/(?:format\/(video|audio)\/|range\/|subtitle\/)$/;
+const OLD_RANGE_ROUTE = /^\/item\/(0|[1-9]\d*)\/(?:time-range|chapter-range)\/$/;
 
 /** Only restore actual popup routes; dynamic smart-select pages are not routable on a fresh popup. */
 export function popupRoute(url) {
-  if (url === '/') return url;
-  return typeof url === 'string' && (ITEM_ROUTE.test(url) || GALLERY_ROUTE.test(url)) ? url : '/';
+  if (typeof url !== 'string') return '/';
+  const oldRange = url.match(OLD_RANGE_ROUTE);
+  if (oldRange) return `/item/${oldRange[1]}/range/`;
+  return ITEM_ROUTE.test(url) || GALLERY_ROUTE.test(url) ? url : '/';
 }
 
 export function popupRouteKey(tabId, sourceUrl) {

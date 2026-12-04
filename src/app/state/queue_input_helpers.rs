@@ -100,29 +100,7 @@ pub(super) fn should_retry_analyze_with_cookies(error: &str) -> bool {
         || normalized.contains("use --cookies for the authentication")
 }
 
-pub(super) fn normalize_export_target_path(path: &str, default_extension: Option<&str>) -> String {
-    let trimmed = path.trim();
-    let mut target = PathBuf::from(trimmed);
-    let has_extension = target
-        .extension()
-        .and_then(|value| value.to_str())
-        .is_some_and(|value| !value.trim().is_empty());
-    if !has_extension {
-        if let Some(extension) = default_extension.filter(|value| !value.trim().is_empty()) {
-            target.set_extension(extension);
-        }
-    }
-    target.display().to_string()
-}
-
-pub(super) fn normalized_export_extension(value: &str) -> Option<String> {
-    let trimmed = value.trim().trim_start_matches('.').to_ascii_lowercase();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed)
-    }
-}
+pub(super) use crate::infrastructure::export_dialog::{normalize_export_target_path, normalized_export_extension};
 
 pub(super) fn normal_download_base_name(value: &str) -> String {
     let value = value.trim().trim_start_matches(['.', ' ']);
@@ -195,49 +173,7 @@ pub(super) fn normalized_origin_save_target(
     Ok((parent.display().to_string(), base_name, extension))
 }
 
-pub(super) fn validate_export_extension(
-    kind: DownloadTargetKind,
-    extension: &str,
-) -> Result<(), String> {
-    let valid = match kind {
-        DownloadTargetKind::Video => matches!(extension, "mkv" | "mp4" | "webm" | "mov" | "flv"),
-        DownloadTargetKind::Audio => {
-            matches!(
-                extension,
-                "opus" | "aac" | "m4a" | "mp3" | "vorbis" | "alac" | "flac" | "wav"
-            )
-        }
-        DownloadTargetKind::Subtitle => {
-            matches!(
-                extension,
-                "srt"
-                    | "vtt"
-                    | "ass"
-                    | "ssa"
-                    | "lrc"
-                    | "ttml"
-                    | "dfxp"
-                    | "srv1"
-                    | "srv2"
-                    | "srv3"
-                    | "json3"
-            )
-        }
-        DownloadTargetKind::Normal => true,
-    };
-    if valid {
-        Ok(())
-    } else {
-        Err(match kind {
-            DownloadTargetKind::Video => "Could not determine the video file extension.".to_owned(),
-            DownloadTargetKind::Audio => "Could not determine the audio file extension.".to_owned(),
-            DownloadTargetKind::Subtitle => {
-                "Could not determine the subtitle file extension.".to_owned()
-            }
-            DownloadTargetKind::Normal => String::new(),
-        })
-    }
-}
+pub(super) use crate::infrastructure::export_dialog::validate_export_extension;
 
 pub(super) fn flat_music_entries_from_url(
     tool_paths: ToolPaths,

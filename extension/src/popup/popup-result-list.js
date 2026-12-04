@@ -1,14 +1,24 @@
 import { galleryPostGroups } from '../shared/gallery-post-groups.js';
 import { isBrowserGalleryDownload, normalizeGalleryDownloadMode } from '../shared/gallery-download-mode.js';
-import { resolvePopupDownloadChoice } from './popup-download-choice.js';
+import { popupChoiceItemIdentity, resolvePopupDownloadChoice } from './popup-download-choice.js';
+
+// Keep backend indexes stable for existing routes, choices and admitted jobs.
+export function videoItemRemoved(state, index) {
+  const item = state.analysisByBackend.y?.items?.[index];
+  const removed = state.removedQueueItems;
+  return Boolean(item && removed && removed.startedAt === state.unifiedAnalysis?.request?.startedAt
+    && removed.items?.[index] === popupChoiceItemIdentity(item));
+}
 
 /** One visible list, with backend-local indexes retained for settings and selection. */
 export function popupResultItems(state) {
   const videos = (state.analysisByBackend.y?.items || []).map((item, index) => ({
     backend: 'y', index, key: `y:${index}`, item,
-  }));
+  })).filter(result => !videoItemRemoved(state, result.index));
   const galleries = galleryPostGroups(state.analysisByBackend.g?.items || [], state.sourceUrl)
-    .map((item, index) => ({ backend: 'g', index, key: `g:${item.key}`, item }));
+    .map((item, index) => ({ backend: 'g', index, key: `g:${item.key}`, item }))
+    .filter(result => state.removedQueueItems?.startedAt !== state.unifiedAnalysis?.request?.startedAt
+      || !state.removedQueueItems?.items?.[result.key]);
   return [...videos, ...galleries];
 }
 

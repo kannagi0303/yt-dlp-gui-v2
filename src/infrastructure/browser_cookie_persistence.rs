@@ -54,6 +54,7 @@ fn is_cookie_workflow(request: &Value) -> bool {
                 | "analyzeIndexedSources"
                 | "galleryRead"
                 | "download"
+                | "exportTrack"
         )
     )
 }

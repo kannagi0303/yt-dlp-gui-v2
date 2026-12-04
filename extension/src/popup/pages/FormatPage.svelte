@@ -1,15 +1,13 @@
 <script>
   import { onMount } from 'svelte';
-  import { Block, Link, Navbar, Page } from 'framework7-svelte';
+  import { Block, Link, Navbar, Page, f7ready } from 'framework7-svelte';
   import FormatFilters from '../components/FormatFilters.svelte';
+  import ActionIcon from '../components/ActionIcon.svelte';
   import { popupController as controller } from '../popup-runtime.js';
-  import { detailViewModel } from '../popup-view-model.js';
-  import {
-    bitrateLabel,
-    codecLabel,
-    filesizeLabel,
-    sampleRateLabel,
-  } from '../../shared/format-display.js';
+  import { videoItemViewModel, videoItemLocked } from '../popup-view-model.js';
+  import { popupChoiceItemIdentity } from '../popup-download-choice.js';
+  import { pickerOrderedFormats, pickerFilesize, pickerTableCells } from '../format-picker-display.js';
+  import { changeFormatFilter, formatFilterFields, pendingPickerFormat, pickerDraftFromFormat } from '../format-picker-filters.js';
   import { t } from '../../shared/i18n.js';
 
   export let itemIndex;
@@ -17,8 +15,8 @@
   const viewModeKey = 'formatPickerViewMode';
   let viewMode = 'filter';
   let viewModeChanged = false;
-  let draftId = '';
-  let filterCandidate;
+  let draftIdentity = null;
+  let draft = null;
 
   onMount(() => {
     chrome.storage.local.get(viewModeKey).then(saved => {
@@ -26,54 +24,50 @@
     }).catch(console.warn);
   });
 
+  $: index = Number(itemIndex);
+  $: audio = formatKind === 'audio';
+  $: keys = formatFilterFields[audio ? 'audio' : 'video'];
+  $: state = $controller;
+  $: vm = videoItemViewModel(state, index);
+  $: locked = videoItemLocked(state, index);
+  $: formats = vm ? pickerOrderedFormats(vm.item, audio ? vm.audioFormats : vm.videoFormats, audio) : [];
+  $: selectedId = vm ? String(audio ? vm.choice.audioFormatId : vm.choice.videoFormatId) : '';
+  $: identity = vm ? JSON.stringify([state.sourceTabId, state.sourceUrl,
+    state.unifiedAnalysis?.request?.startedAt, index, formatKind, popupChoiceItemIdentity(vm.item)]) : null;
+  // New analysis/target resets the draft. Ordinary task/settings snapshots can
+  // replace all format objects; the selected ID and filters remain local.
+  $: if (identity !== draftIdentity || (!draft && formats.length)) {
+    draftIdentity = identity;
+    draft = identity && formats.length
+      ? pickerDraftFromFormat(formats.find(format => String(format.id) === selectedId), keys) : null;
+  }
+  $: candidate = pendingPickerFormat(formats, draft, viewMode);
+  $: candidateSize = pickerFilesize(candidate);
+  $: pageTitle = t(audio ? 'audioFormat' : 'videoFormat');
+  $: canEdit = Boolean(vm && draft && identity === draftIdentity && !locked);
+  $: canConfirm = canEdit && Boolean(candidate);
+
   function selectView(mode) {
-    if (mode === viewMode) return;
-    if (viewMode === 'filter' && filterCandidate) draftId = String(filterCandidate.id);
+    if (mode === viewMode || !canEdit) return;
+    // Table uses the pending row; returning to Filter rehydrates its full chain.
+    if (candidate) draft = pickerDraftFromFormat(candidate, keys);
     viewModeChanged = true;
     viewMode = mode;
     chrome.storage.local.set({ [viewModeKey]: mode }).catch(console.warn);
   }
 
-  $: index = Number(itemIndex);
-  $: audio = formatKind === 'audio';
-  $: state = $controller;
-  $: vm = detailViewModel(state, index);
-  $: formats = vm ? (audio ? vm.audioFormats : vm.videoFormats) : [];
-  $: selectedId = vm
-    ? String(audio ? vm.choice.audioFormat || '' : vm.choice.videoFormat || '')
-    : '';
-  $: tableCandidate = formats.find(format => String(format.id) === (draftId || selectedId)) || formats[0];
-  $: candidate = viewMode === 'filter' && formats.includes(filterCandidate) ? filterCandidate : tableCandidate;
-  $: candidateSize = filesizeLabel(candidate?.filesize, candidate?.filesizeApproximate);
-  $: pageTitle = t(audio ? 'audioFormat' : 'videoFormat');
-
-  function cells(format) {
-    if (audio) {
-      return [
-        String(format.language || '').trim() || '—',
-        sampleRateLabel(format.sampleRate) || '—',
-        codecLabel(format.audioCodec || format.codec) || '—',
-        bitrateLabel(format.bitrate) || '—',
-        filesizeLabel(format.filesize, format.filesizeApproximate) || '—',
-      ];
-    }
-    const codecs = [
-      codecLabel(format.codec),
-      format.kind === 'muxed' ? codecLabel(format.audioCodec) : '',
-    ].filter(Boolean).join(' + ');
-    return [
-      format.resolution || '—',
-      format.dynamicRange || '—',
-      format.fps ? `${format.fps}fps` : '—',
-      codecs || '—',
-      filesizeLabel(format.filesize, format.filesizeApproximate) || '—',
-    ];
+  function selectFilter(key, value) {
+    if (canEdit) draft = changeFormatFilter(formats, keys, draft.filters, key, value);
   }
 
-  function selectFormat(formatId) {
-    controller.setChoice(index, {
-      [audio ? 'audioFormat' : 'videoFormat']: String(formatId),
-    });
+  function selectRow(format) {
+    if (canEdit) draft = pickerDraftFromFormat(format, keys);
+  }
+
+  function confirmFormat(format) {
+    if (!canEdit || !format || !formats.some(option => String(option.id) === String(format.id))) return;
+    controller.setChoice(index, { [audio ? 'audioFormat' : 'videoFormat']: String(format.id) });
+    f7ready(app => app.views.main?.router.back());
   }
 </script>
 
@@ -84,62 +78,51 @@
       {#if formats.length}
         <div class="format-view-modes">
           <button type="button" class="button" class:button-active={viewMode === 'filter'} aria-pressed={viewMode === 'filter'}
-            onclick={() => selectView('filter')}>{t('formatPickerFilter')}</button>
+            disabled={!canEdit} onclick={() => selectView('filter')}>{t('formatPickerFilter')}</button>
           <button type="button" class="button" class:button-active={viewMode === 'table'} aria-pressed={viewMode === 'table'}
-            onclick={() => selectView('table')}>{t('formatPickerTable')}</button>
+            disabled={!canEdit} onclick={() => selectView('table')}>{t('formatPickerTable')}</button>
         </div>
         <span class="format-candidate-size" role="status">{t('size')} {candidateSize || '—'}</span>
-        <Link href="#" back noLinkClass class="button format-dialog-action" onClick={() => selectFormat(candidate.id)}>{t('confirm')}</Link>
+        <button type="button" class="button format-dialog-action" disabled={!canConfirm}
+          onclick={() => confirmFormat(candidate)}>{t('confirm')}</button>
       {:else}
         <span>{pageTitle}</span>
       {/if}
     </div>
   </Navbar>
-  {#if formats.length && viewMode === 'filter'}
-    <FormatFilters {formats} {audio} selectedId={String(tableCandidate.id)} bind:candidate={filterCandidate} />
-  {:else if formats.length}
-    <div
-      class="format-grid"
-      class:audio-grid={audio}
-      class:video-grid={!audio}
-      role="radiogroup"
-      aria-label={pageTitle}
-    >
-      <div class="format-header" role="row">
-        <span aria-hidden="true"></span>
-        {#if audio}
-          <span>{t('language')}</span>
-          <span>{t('sampleRate')}</span>
-          <span>{t('codec')}</span>
-          <span>{t('bitrate')}</span>
-          <span>{t('size')}</span>
-        {:else}
-          <span>{t('resolution')}</span>
-          <span>{t('formatDynamicRange')}</span>
-          <span>{t('fps')}</span>
-          <span>{t('codec')}</span>
-          <span>{t('size')}</span>
-        {/if}
+  {#if formats.length && draft && viewMode === 'filter'}
+    <FormatFilters {formats} {keys} filters={draft.filters} locked={!canEdit} onPick={selectFilter} />
+  {:else if formats.length && draft}
+    <div class="format-table-scroll">
+      <div class="format-grid" class:audio-grid={audio} class:video-grid={!audio} role="group" aria-label={pageTitle}>
+        <div class="format-header">
+          <span aria-hidden="true"></span>
+          {#if audio}
+            <span>{t('language')}</span>
+            <span>{t('sampleRate')}</span>
+            <span>{t('codec')}</span>
+            <span>{t('size')}</span>
+          {:else}
+            <span>{t('resolution')}</span>
+            <span>{t('formatDynamicRange')}</span>
+            <span>{t('fps')}</span>
+            <span>{t('codec')}</span>
+            <span>{t('size')}</span>
+          {/if}
+        </div>
+        {#each formats as format}
+          {@const selected = String(format.id) === String(candidate?.id)}
+          <button type="button" class="format-row" class:selected aria-pressed={selected} disabled={!canEdit}
+            onclick={() => selectRow(format)} ondblclick={() => confirmFormat(format)}>
+            <span class="muxed-marker">
+              {#if format.kind === 'muxed'}<ActionIcon name="link-variant" />{/if}
+            </span>
+            {#each pickerTableCells(format, audio) as value}
+              <span class="format-cell" title={value}>{value}</span>
+            {/each}
+          </button>
+        {/each}
       </div>
-
-      {#each formats as format}
-        {@const formatId = String(format.id)}
-        {@const values = cells(format)}
-        <label class="format-row" class:selected={format === tableCandidate}>
-          <span class="radio-cell">
-            <input
-              type="radio"
-              name={`${formatKind}-format-${index}`}
-              value={formatId}
-              checked={format === tableCandidate}
-              onchange={() => { draftId = formatId; }}
-            />
-          </span>
-          {#each values as value}
-            <span class="format-cell">{value}</span>
-          {/each}
-        </label>
-      {/each}
     </div>
   {:else}
     <Block strong inset>{t('noFormats')}</Block>
@@ -159,7 +142,7 @@
   .format-view-modes { display: flex; gap: 4px; }
   .format-view-modes .button:not(.button-active) { --control-bg: transparent; }
   .format-view-modes .button:hover:not(.button-active) { --control-bg: var(--egui-button-hover-bg); }
-  .format-picker-actions :global(.format-dialog-action) { height: 32px; }
+  .format-picker-actions :global(.format-dialog-action) { height: var(--egui-control-height); }
   .format-candidate-size {
     color: var(--egui-text-muted);
     text-align: end;
@@ -167,8 +150,21 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .video-grid {
-    --format-columns: 30px minmax(78px, 1fr) minmax(62px, .8fr) 46px minmax(82px, 1.15fr) minmax(54px, .75fr);
+  .format-table-scroll { overflow-x: auto; }
+  .format-grid { min-width: max-content; }
+  .video-grid { --format-columns: 24px minmax(84px, 1fr) minmax(56px, .65fr) minmax(48px, .6fr) minmax(64px, 1.2fr) minmax(75px, 1fr); }
+  .audio-grid { --format-columns: 24px minmax(60px, 1fr) minmax(80px, 1fr) minmax(84px, 1fr) minmax(75px, 1fr); }
+  .format-grid .format-row {
+    width: 100%; border: 0; border-bottom: 1px solid var(--egui-border); border-radius: 0;
+    background: transparent; padding: 0; min-height: var(--ui-control-height);
+    text-align: center; font: inherit;
   }
-  .format-row { cursor: pointer; }
+  .format-grid .format-row:nth-child(odd):not(.selected) { background: color-mix(in srgb, var(--egui-widget) 25%, transparent); }
+  .format-grid .format-row:hover:not(:disabled):not(.selected) { background: var(--egui-widget-hover); }
+  .format-grid .format-row.selected { background: var(--egui-selection); color: var(--egui-selection-text); }
+  .format-grid .format-row:disabled { cursor: default; opacity: .5; }
+  .format-header { min-height: var(--ui-control-height); text-align: center; }
+  .format-row .format-cell:last-child { text-align: end; }
+  .audio-grid .format-row .format-cell { text-align: start; }
+  .muxed-marker { display: grid; place-items: center; --action-icon-size: var(--ui-icon-size); opacity: .72; }
 </style>

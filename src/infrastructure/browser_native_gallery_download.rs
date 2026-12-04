@@ -2,7 +2,7 @@
 //! and canonical XMP mapping are shared with desktop; browser framing/ZIP is not.
 
 use std::{
-    io::{BufRead, BufReader, Read},
+    io::{BufRead, BufReader, Read, Write},
     process::Stdio,
     path::{Path, PathBuf},
     sync::{
@@ -23,10 +23,45 @@ use crate::{
     },
 };
 
-pub(super) fn run_gallery_download(
+// Keep framed stdout on its owning thread while the existing producer and
+// XMP worker report verified media counts. No estimated percentage.
+pub(super) fn stream_gallery_download(
+    prepared: PreparedGalleryDlDownload,
+    cancelled: &AtomicBool,
+    private_root: &Path,
+    writer: &mut impl Write,
+) -> Result<Vec<PathBuf>, String> {
+    let (tx, rx) = mpsc::channel();
+    let trace = crate::infrastructure::operation_diagnostics::current_trace();
+    thread::scope(|scope| {
+        let worker = scope.spawn(move || {
+            let _trace = crate::infrastructure::operation_diagnostics::enter(&trace);
+            run_gallery_download(prepared, cancelled, Some(private_root), tx)
+        });
+        let mut response_error = None;
+        for (count, date) in rx {
+            if response_error.is_some() || cancelled.load(Ordering::Acquire) { continue; }
+            if let Err(error) = super::write_response(&mut *writer, &super::NativeResponse {
+                ok: true, message: "gallery-dl media downloaded",
+                data: Some(serde_json::json!({"event":"progress", "backend":"g",
+                    "galleryMediaCount": count, "galleryDate": date})),
+            }) {
+                response_error = Some(error);
+                cancelled.store(true, Ordering::Release);
+                crate::infrastructure::force_cleanup_tracked_processes();
+            }
+        }
+        let result = worker.join().map_err(|_| "Gallery download worker panicked.".to_owned())?;
+        if let Some(error) = response_error { return Err(error); }
+        result
+    })
+}
+
+fn run_gallery_download(
     mut prepared: PreparedGalleryDlDownload,
     cancelled: &AtomicBool,
     private_root: Option<&Path>,
+    progress: mpsc::Sender<(usize, Option<String>)>,
 ) -> Result<Vec<PathBuf>, String> {
     let mut diagnostic = crate::infrastructure::operation_diagnostics::OperationSpan::start(
         "host.gallery.download",
@@ -88,6 +123,9 @@ pub(super) fn run_gallery_download(
                         event.artifact.path.display()
                     );
                 }
+                let date = event.artifact.date.as_deref()
+                    .map(|value| value.chars().take(10).collect::<String>());
+                let _ = progress.send((paths.len(), date));
             }
             first_error.map_or(Ok(paths), Err)
         });

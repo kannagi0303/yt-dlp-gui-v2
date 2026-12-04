@@ -271,7 +271,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "advance.chapters" => "Rozdziały",
         "advance.download_range" => "Zakres pobierania",
         "advance.always_show_download_range" => "Zawsze pokazuj wybór zakresu",
-        "advance.chapter_download_compatibility_mode" => "Tryb zgodności pobierania rozdziałów",
+        "advance.chapter_download_compatibility_mode" => "Precyzyjne cięcie (ponowne kodowanie, wolniej)",
         "advance.file_time" => "Czas pliku",
         "advance.file_time.none" => "Nie zmieniaj",
         "advance.file_time.upload_date" => "Użyj daty przesłania wideo",

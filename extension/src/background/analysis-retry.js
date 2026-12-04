@@ -32,5 +32,7 @@ export function mergedAnalysisStatus(document, incomingStatus) {
   if (statuses.some(status => ['found', 'collection'].includes(status))) return failed ? 'partial' : 'completed';
   if (failed) return 'failed';
   if (statuses.every(status => ['disabled', 'notMatched'].includes(status))) return 'notMatched';
+  if (statuses.includes('notFound')) return 'notFound';
+  if (statuses.includes('unavailable')) return 'unavailable';
   return 'notFound';
 }

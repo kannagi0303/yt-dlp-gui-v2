@@ -31,74 +31,13 @@ pub(super) fn open_export_dialog(
     if let Some(file_name) = state.item_export_default_name(item_index, kind) {
         dialog = dialog.set_file_name(&file_name);
     }
-    dialog = match kind {
-        DownloadTargetKind::Video => dialog
-            .add_filter(".mp4", &["mp4"])
-            .add_filter(".mkv", &["mkv"])
-            .add_filter(".webm", &["webm"])
-            .add_filter(".mov", &["mov"])
-            .add_filter(".flv", &["flv"]),
-        DownloadTargetKind::Audio => {
-            add_audio_export_filters(dialog, preferred_extension.as_deref())
-        }
-        DownloadTargetKind::Subtitle => dialog
-            .add_filter(".srt", &["srt"])
-            .add_filter(".vtt", &["vtt"])
-            .add_filter(".ass", &["ass"])
-            .add_filter(".ssa", &["ssa"])
-            .add_filter(".lrc", &["lrc"])
-            .add_filter(".ttml", &["ttml"])
-            .add_filter(".dfxp", &["dfxp"])
-            .add_filter(".json3", &["json3"])
-            .add_filter(".srv3", &["srv3"])
-            .add_filter(".srv2", &["srv2"])
-            .add_filter(".srv1", &["srv1"]),
-        DownloadTargetKind::Normal => dialog,
-    };
+    dialog = crate::infrastructure::export_dialog::add_export_filters(dialog, kind, preferred_extension.as_deref());
 
     if let Some(path) = dialog.save_file() {
         if let Err(error) = state.start_item_export(item_id, kind, path.display().to_string()) {
             state.set_last_action_message(error);
         }
     }
-}
-
-const AUDIO_EXPORT_EXTENSIONS: [&str; 8] =
-    ["mp3", "m4a", "flac", "wav", "opus", "aac", "vorbis", "alac"];
-
-fn ordered_audio_export_extensions(preferred_extension: Option<&str>) -> Vec<&'static str> {
-    let preferred = preferred_extension
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    let mut extensions = Vec::with_capacity(AUDIO_EXPORT_EXTENSIONS.len());
-    if let Some(preferred) = preferred {
-        if let Some(extension) = AUDIO_EXPORT_EXTENSIONS
-            .iter()
-            .copied()
-            .find(|extension| extension.eq_ignore_ascii_case(preferred))
-        {
-            extensions.push(extension);
-        }
-    }
-    for extension in AUDIO_EXPORT_EXTENSIONS {
-        if !extensions
-            .iter()
-            .any(|existing| existing.eq_ignore_ascii_case(extension))
-        {
-            extensions.push(extension);
-        }
-    }
-    extensions
-}
-
-fn add_audio_export_filters(
-    mut dialog: rfd::FileDialog,
-    preferred_extension: Option<&str>,
-) -> rfd::FileDialog {
-    for extension in ordered_audio_export_extensions(preferred_extension) {
-        dialog = dialog.add_filter(format!(".{extension}"), &[extension]);
-    }
-    dialog
 }
 
 pub(super) fn row_output_action_button(

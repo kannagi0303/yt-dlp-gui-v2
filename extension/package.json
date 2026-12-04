@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@10.22.0",
   "scripts": {
-    "build": "node scripts/build-xmp-wasm.mjs && vite build && node scripts/package-chromium.mjs",
+    "build": "node scripts/build-chromium.mjs && node scripts/package-chromium.mjs",
     "build:xmp": "node scripts/build-xmp-wasm.mjs"
   },
   "dependencies": {

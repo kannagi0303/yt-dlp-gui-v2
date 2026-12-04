@@ -102,6 +102,12 @@
   "analyze": {
     "message": "Analyze"
   },
+  "removeQueueItem": {
+    "message": "Remove item"
+  },
+  "downloadItemChanged": {
+    "message": "The queue item has changed. Try again."
+  },
   "stop": {
     "message": "Stop"
   },
@@ -190,6 +196,8 @@
   "clearFileName": {
     "message": "Clear file name"
   },
+  "alwaysShowDownloadRange": { "message": "Always show range selection" },
+  "timeRange": { "message": "Time range" },
   "downloadRange": {
     "message": "Download range"
   },
@@ -342,6 +350,9 @@
   },
   "audioSummary": {
     "message": "Audio"
+  },
+  "audioFromVideo": {
+    "message": "Decided by video format"
   },
   "noAudio": {
     "message": "No audio"
@@ -614,6 +625,12 @@
   "sharedDependencyStatus": { "message": "Status" },
   "sharedDependencyAction": { "message": "Action" },
   "sharedDependencyReady": { "message": "Ready" },
+  "sharedDependencyLocalVersion": {"message": "Local (last read)"},
+  "sharedDependencyRemoteVersion": {"message": "Remote (last check)"},
+  "sharedDependencyCheckFailed": {"message": "Last check failed"},
+  "sharedDependencyUpToDate": {"message": "Up to date at last check"},
+  "sharedDependencyCheckedInstalled": {"message": "Installed; check for updates"},
+  "sharedDependencyNotChecked": {"message": "Not checked"},
   "sharedDependencyMissing": { "message": "Missing" },
   "sharedChooseDependencyPath": { "message": "Choose executable" },
   "sharedInstallDependencyTool": { "message": "Install" },
@@ -669,6 +686,7 @@
   "galleryDownloadUrlUnavailable": {
     "message": "No individual post URL is available for V2 download."
   },
+  "nativeTrackExportUpgradeRequired": { "message": "Update Native Host to use individual track exports." },
   "nativeGalleryDownloadUpgradeRequired": {
     "message": "Please rebuild and update the V2 executable to enable gallery-dl downloads."
   },
@@ -714,7 +732,7 @@
   "advancedRateLimit": { "message": "Rate limit" },
   "advancedRateLimitHint": { "message": "e.g. 2M, 800K; leave empty for unlimited" },
   "advancedChapters": { "message": "Chapters" },
-  "advancedChapterCompatibility": { "message": "Chapter download compatibility mode" },
+  "advancedChapterCompatibility": { "message": "Precise cuts (re-encoding, slower)" },
   "advancedFileTime": { "message": "File time" },
   "advancedFileTimeNone": { "message": "Do not change" },
   "advancedFileTimeUpload": { "message": "Use video upload date" },
@@ -722,6 +740,15 @@
   "advancedExternalDownloader": { "message": "External downloader" },
   "advancedUseAria2": { "message": "Use aria2 as the external downloader" },
   "advancedPostProcessing": { "message": "Post-processing" },
+  "advancedDownloadConversion": { "message": "Convert after download" },
+  "conversionEnable": { "message": "Enable" },
+  "conversionVideo": { "message": "Video" },
+  "conversionAudio": { "message": "Audio" },
+  "conversionContainer": { "message": "Container" },
+  "conversionSubtitle": { "message": "Subtitles" },
+  "conversionOriginal": { "message": "Original" },
+  "conversionEmbed": { "message": "Embed" },
+  "conversionBurn": { "message": "Burn in" },
   "advancedPostProcessingHostUpdate": { "message": "Update the Native Host to change post-processing settings." },
   "advancedThumbnail": { "message": "Thumbnail" },
   "advancedSubtitles": { "message": "Subtitles" },
@@ -736,5 +763,97 @@
   "applicationUpToDate": { "message": "The application is up to date." },
   "applicationDependencyMissing": { "message": "{tool} is unavailable. Install it or select its path in the extension settings." },
   "applicationUpdateUnavailable": { "message": "Update the Native Messaging program to check for application updates here." },
-  "sharedSettingsWatchUnavailable": { "message": "Update the Native Messaging program to synchronize settings live." }
+  "sharedSettingsWatchUnavailable": { "message": "Update the Native Messaging program to synchronize settings live." },
+  "outputActions": {
+    "message": "Output actions"
+  },
+  "outputOpenFile": {
+    "message": "Open file"
+  },
+  "outputOpenFolder": {
+    "message": "Open folder"
+  },
+  "outputCopyPath": {
+    "message": "Copy path"
+  },
+  "outputPathCopied": {
+    "message": "Output path copied"
+  },
+  "outputFolderOpened": {
+    "message": "Opened output location"
+  },
+  "outputFileOpened": {
+    "message": "Opened output file"
+  },
+  "rangeSummaryChapters": {
+    "message": "{chapters} chapters selected · {outputs} outputs"
+  },
+  "rangeSummaryCustom": {
+    "message": "{ranges} time ranges · {outputs} outputs"
+  },
+  "rangeSummaryCombined": {
+    "message": "{chapters} chapters + {ranges} time ranges · {outputs} outputs"
+  },
+  "rangeSetStart": {
+    "message": "Set start"
+  },
+  "rangeSetEnd": {
+    "message": "Set end"
+  },
+  "rangeAdd": {
+    "message": "Add range"
+  },
+  "rangeNoChapters": {
+    "message": "No chapters available."
+  },
+  "rangeDurationUnavailable": {
+    "message": "The video duration is unavailable, so a custom time range cannot be created."
+  },
+  "rangePlayhead": {
+    "message": "Playhead"
+  },
+  "rangeLimit": {
+    "message": "Select no more than 300 output ranges."
+  },
+  "subtitleOriginalTab": {
+    "message": "Original subtitles"
+  },
+  "subtitleAutomaticTab": {
+    "message": "Automatic subtitles"
+  },
+  "subtitleNoTranslation": {
+    "message": "No translation"
+  },
+  "subtitleSourceLanguage": {
+    "message": "Source language"
+  },
+  "subtitleTranslationTarget": {
+    "message": "Translation target"
+  },
+  "subtitleAvailable": {
+    "message": "Available subtitles"
+  },
+  "subtitleNoneHint": {
+    "message": "Subtitles will not be downloaded."
+  },
+  "subtitleEmptyTab": {
+    "message": "No subtitles are available in this tab."
+  },
+  "subtitleEmptySource": {
+    "message": "No subtitles are available for this source."
+  },
+  "subtitleTranslationTip": {
+    "message": "Tip: YouTube auto-translated subtitles are more likely to be rate-limited than original subtitles. Choose “No translation” if you only need the source text."
+  },
+  "subtitleTarget": {
+    "message": "Target"
+  },
+  "subtitleFormat": {
+    "message": "Format"
+  },
+  "galleryQueueStatus": {"message": "Status"},
+  "galleryQueueFolder": {"message": "Folder"},
+  "galleryQueueWaiting": {"message": "Waiting"},
+  "galleryQueueReady": {"message": "Ready"},
+  "galleryFolderPending": {"message": "Pending delivery"}
 }

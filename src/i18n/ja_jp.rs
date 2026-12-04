@@ -269,7 +269,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "advance.chapters" => "チャプター",
         "advance.download_range" => "ダウンロード範囲",
         "advance.always_show_download_range" => "範囲選択を常に表示",
-        "advance.chapter_download_compatibility_mode" => "チャプター互換モード",
+        "advance.chapter_download_compatibility_mode" => "正確な切り出し（再エンコード・低速）",
         "advance.file_time" => "ファイル日時",
         "advance.file_time.none" => "変更しない",
         "advance.file_time.upload_date" => "動画のアップロード日を使う",

@@ -33,6 +33,10 @@ mod browser_gallery_zip;
 mod browser_native_analysis_unified;
 #[path = "browser_native_gallery_download.rs"]
 mod browser_native_gallery_download;
+#[path = "browser_native_track_export.rs"]
+mod browser_native_track_export;
+#[path = "browser_native_post_process.rs"]
+mod browser_native_post_process;
 
 pub const HOST_NAME: &str = "kannagi0303.yt_dlp_gui";
 
@@ -44,7 +48,7 @@ const MAX_URL_BYTES: usize = 8192;
 const DEFAULT_MULTI_ITEMS: usize = 32;
 const MAX_MULTI_ITEMS: usize = 100;
 const MAX_FORMATS_PER_ITEM: usize = 300;
-const MAX_SUBTITLES_PER_ITEM: usize = 100;
+const MAX_SUBTITLES_PER_ITEM: usize = 300;
 const MAX_CHAPTERS_PER_ITEM: usize = 300;
 const BROWSER_YOUTUBE_PLAYER_CLIENTS: &str = "player_client=default,android_vr";
 const NATIVE_WIRE_VERSION: u32 = 1;
@@ -60,10 +64,13 @@ const NATIVE_CAPABILITIES: &[&str] = &[
     "analysis.multi-backend.v1",
     "analysis.v2-owned-routing.v1",
     "analysis.unified-result.v1",
+    "analysis.no-media.v1",
     "analysis.tool-selection.v1",
     "analysis.source-scope.v1",
     "analysis.suitability.v1",
     "download.stream.v1",
+    "download.track-export.v1",
+    "download.managed-postprocess.v1",
     "download.gallery-post.v1",
     "download.gallery-zip.v1",
     "download.cancel.v1",
@@ -82,6 +89,7 @@ const NATIVE_CAPABILITIES: &[&str] = &[
     "postprocess.chapter-mode.v1",
     "directory.choose.v1",
     "directory.open.v1",
+    "output.file-action.v1",
     "settings.shared.v1",
     "settings.watch.v1",
     "settings.postprocess.v1",
@@ -316,39 +324,23 @@ fn json_number_as_u64(value: &Value) -> Option<u64> {
 }
 
 fn compact_subtitles(value: &Value) -> Vec<Value> {
-    let mut result = Vec::new();
-    for (key, automatic) in [("subtitles", false), ("automatic_captions", true)] {
-        let Some(languages) = value.get(key).and_then(Value::as_object) else {
-            continue;
-        };
-        for (language, tracks) in languages {
-            if language.eq_ignore_ascii_case("live_chat") {
-                continue;
-            }
-            if result
-                .iter()
-                .any(|item: &Value| item["language"].as_str() == Some(language.as_str()))
-            {
-                continue;
-            }
-            let label = tracks
-                .as_array()
-                .and_then(|tracks| tracks.first())
-                .and_then(|track| track.get("name"))
-                .and_then(Value::as_str)
-                .filter(|label| !label.trim().is_empty())
-                .unwrap_or(language);
-            result.push(json!({
-                "language": language,
-                "label": label,
-                "automatic": automatic
-            }));
-            if result.len() >= MAX_SUBTITLES_PER_ITEM {
-                return result;
-            }
-        }
-    }
-    result
+    use crate::domain::SubtitleSource;
+    super::subtitle_metadata::extract_subtitle_tracks(value)
+        .into_iter()
+        .filter(|track| !track.download_language_code.eq_ignore_ascii_case("live_chat"))
+        .take(MAX_SUBTITLES_PER_ITEM)
+        .map(|track| json!({
+            "language": track.download_language_code,
+            "label": track.target_language_label.as_deref().unwrap_or(&track.source_language_label),
+            "automatic": track.source == SubtitleSource::Automatic,
+            "autoTranslated": track.source == SubtitleSource::Automatic && track.target_language_code.is_some(),
+            "sourceLanguage": track.source_language_code,
+            "sourceLabel": track.source_language_label,
+            "targetLanguage": track.target_language_code,
+            "targetLabel": track.target_language_label,
+            "ext": track.ext,
+        }))
+        .collect()
 }
 
 fn non_negative_seconds_as_millis(value: Option<&Value>) -> Option<u64> {
@@ -459,6 +451,8 @@ fn compact_item(value: &Value, fallback_url: &str) -> Value {
         "title": string_field(value, "title"),
         "creator": creator,
         "duration": string_field(value, "duration_string"),
+        "durationMillis": non_negative_seconds_as_millis(value.get("duration")),
+        "uploadDate": string_field(value, "upload_date"),
         "thumbnail": string_field(value, "thumbnail"),
         "formats": formats,
         "subtitles": subtitles,
@@ -590,9 +584,6 @@ fn stream_gallery_analysis(
     if cancelled.load(Ordering::Acquire) {
         return Ok(json!({ "event": "stopped", "backend": "g" }));
     }
-    if gallery.media.is_empty() && !reading {
-        return Err("gallery-dl found no downloadable images or videos for this URL.".to_owned());
-    }
     // Keep extractor totals separate from the UI's per-post grouping. If a
     // carousel looks incomplete, this distinguishes missing extractor URLs
     // from a browser-side delivery or grouping error without exposing media URLs.
@@ -694,6 +685,7 @@ fn stream_analysis_inner(
                 "thumbnailMode": config.thumbnail_mode,
                 "subtitleMode": config.subtitle_mode,
                 "chapterMode": config.chapter_mode,
+                "alwaysShowDownloadRange": config.always_show_download_range,
                 "useAria2": config.use_aria2,
                 "aria2Available": tools.aria2_is_available()
             })),
@@ -784,6 +776,12 @@ fn stream_analysis_inner(
         if cancelled.load(Ordering::Acquire) {
             return Ok(json!({ "event": "stopped", "backend": "y" }));
         }
+        let Some(output) = output else {
+            // Absence is a successful empty enumeration, not an extractor
+            // failure. The unified transaction derives notFound from count=0.
+            return Ok(json!({ "event": "complete", "backend": "y", "sourceScope": "single",
+                "itemCount": 0, "reason": "noMedia", "itemLimit": item_limit }));
+        };
         let output = match output {
             super::yt_dlp_source_analysis::DesktopSourceAnalysis::Single(output) => output,
             super::yt_dlp_source_analysis::DesktopSourceAnalysis::Playlist => {
@@ -831,6 +829,7 @@ fn stream_analysis_inner(
         "thumbnailMode": config.thumbnail_mode,
         "subtitleMode": config.subtitle_mode,
         "chapterMode": config.chapter_mode,
+        "alwaysShowDownloadRange": config.always_show_download_range,
         "useAria2": config.use_aria2,
         "aria2Available": tools.aria2_is_available()
     }))
@@ -844,7 +843,7 @@ fn analyze_current_source(
     url: &str,
     use_cookies: bool,
     scope: super::yt_dlp_source_analysis::YtSourceScope,
-) -> Result<super::yt_dlp_source_analysis::DesktopSourceAnalysis, String> {
+) -> Result<Option<super::yt_dlp_source_analysis::DesktopSourceAnalysis>, String> {
     // Mixed YouTube URL: preserve explicit current-video intent, not feed routing.
     let single = super::youtube_url_has_video_and_playlist(url)
         .then(|| super::youtube_url_force_single_video(url))
@@ -855,7 +854,15 @@ fn analyze_current_source(
         use_cookies,
         if single.is_some() { super::yt_dlp_source_analysis::YtSourceScope::Unknown } else { scope },
     )
-    .map_err(|error| error.message)
+    .map(Some)
+    .or_else(|error| {
+        if browser_native_analysis_unified::explicit_yt_no_media(&error.message) {
+            super::operation_diagnostics::record("analysis.no-media", json!({"backend": "y", "reason": "noVideo"}));
+            Ok(None)
+        } else {
+            Err(error.message)
+        }
+    })
 }
 
 fn stream_combined_analysis(
@@ -1041,34 +1048,29 @@ fn forward_process_lines(
     if !bytes.is_empty() { send(&bytes)?; }
     Ok(())
 }
-fn progress_event(line: &str) -> Option<Value> {
-    // A tool can finish downloading before the workspace publishes its files.
-    const MAX_UNPUBLISHED_PROGRESS: f32 = 99.0;
-    if let Some(progress) = super::aria2_progress::parse_aria2_progress(line) {
-        return Some(json!({
-            "event": "progress", "percent": progress.percent.min(MAX_UNPUBLISHED_PROGRESS),
-            "downloaded": progress.downloaded, "total": progress.total,
-            "speed": progress.speed, "connections": progress.connections,
-            "eta": progress.eta.unwrap_or_default()
-        }));
-    }
-    let payload = line.trim().strip_prefix("[yt-dlp],")?;
-    let fields = payload.split(',').map(str::trim).collect::<Vec<_>>();
-    let percent_index = if fields.first()?.contains('%') { 0 } else { 1 };
-    let percent = fields
-        .get(percent_index)?
-        .trim_end_matches('%')
-        .trim()
-        .parse::<f32>()
-        .ok()?
-        .clamp(0.0, MAX_UNPUBLISHED_PROGRESS);
+fn browser_transfer_progress_event(
+    slot: super::download_transfer_progress::DownloadProgressSlot,
+    percent: f32,
+    detail: Option<super::download_transfer_progress::DownloadProgressDetail>,
+) -> Option<Value> {
+    use super::download_transfer_progress::DownloadProgressSlot;
+    if !percent.is_finite() { return None; }
+    let stream = match slot {
+        DownloadProgressSlot::Video => "video",
+        DownloadProgressSlot::Audio => "audio",
+        DownloadProgressSlot::Both => "both",
+        DownloadProgressSlot::Subtitle => "subtitle",
+    };
+    let percent = percent.clamp(0.0, 100.0);
+    let detail = detail.unwrap_or_default();
     Some(json!({
-        "event": "progress",
-        "percent": percent,
-        "eta": fields.get(percent_index + 1).copied().unwrap_or_default(),
-        "downloaded": fields.get(percent_index + 2).copied().unwrap_or_default(),
-        "total": fields.get(percent_index + 3).copied().unwrap_or_default(),
-        "speed": super::download_progress_format::normalize_progress_speed(fields.get(percent_index + 4).copied().unwrap_or_default()).unwrap_or_default()
+        "event": "progress", "percent": percent.min(99.0),
+        "stream": stream, "streamPercent": percent,
+        "downloaded": detail.downloaded.unwrap_or_default(),
+        "total": detail.total.unwrap_or_default(),
+        "speed": detail.speed.unwrap_or_default(),
+        "eta": detail.eta.or(detail.eta_display).unwrap_or_default(),
+        "connections": detail.connections.unwrap_or_default(),
     }))
 }
 
@@ -1145,10 +1147,10 @@ fn validated_browser_download_section_args(request: &Value) -> Result<Vec<String
         return Ok(Vec::new());
     };
     if chapter_ranges.len() > MAX_CHAPTERS_PER_ITEM {
-        return Err("Too many chapter ranges were selected.".to_owned());
+        return Err("Too many download ranges were selected.".to_owned());
     }
     let mut result = Vec::with_capacity(chapter_ranges.len());
-    let mut previous_end = 0;
+    let mut previous_start = 0;
     for range in chapter_ranges {
         let start_millis = range
             .get("startMillis")
@@ -1158,11 +1160,14 @@ fn validated_browser_download_section_args(request: &Value) -> Result<Vec<String
             .get("endMillis")
             .and_then(Value::as_u64)
             .ok_or_else(|| "A chapter range end time is invalid.".to_owned())?;
-        if !result.is_empty() && start_millis < previous_end {
-            return Err("Chapter ranges must be ordered and cannot overlap.".to_owned());
+        // Desktop permits overlapping custom ranges as separate outputs.
+        // The existing chapter-range wire field now carries all resolved sections.
+        if !result.is_empty() && start_millis < previous_start {
+            return Err("Download ranges must be ordered by start time.".to_owned());
         }
-        result.push(range_argument(start_millis, end_millis)?);
-        previous_end = end_millis;
+        let argument = range_argument(start_millis, end_millis)?;
+        if !result.contains(&argument) { result.push(argument); }
+        previous_start = start_millis;
     }
     Ok(result)
 }
@@ -1457,8 +1462,8 @@ fn stream_gallery_post_download(
     )?;
     // Wait for the actual process and completed/skipped image XMP work before
     // announcing completion or publishing a ZIP. Cancellation remains host-owned.
-    let reported = browser_native_gallery_download::run_gallery_download(
-        prepared, cancelled, Some(download_destination),
+    let reported = browser_native_gallery_download::stream_gallery_download(
+        prepared, cancelled, download_destination, writer,
     )?;
     if cancelled.load(Ordering::Acquire) {
         return Ok(json!({ "event": "stopped" }));
@@ -1489,19 +1494,56 @@ fn stream_gallery_post_download(
             "outputPath": archive.to_string_lossy(),
         }));
     }
+    let mut common_folder: Option<PathBuf> = None;
+    let mut media_count = 0usize;
     let output = match files_staging.as_ref().ok_or("Missing gallery files workspace.")?
-        .deliver(&reported, cancelled, |_, _| {}) {
+        .deliver(&reported, cancelled, |source, target| {
+            if !reported.iter().any(|path| path == source) { return; }
+            media_count += 1;
+            if let Some(parent) = target.parent() {
+                if let Some(folder) = common_folder.as_mut() {
+                    while !parent.starts_with(&*folder) {
+                        let Some(ancestor) = folder.parent() else { break; };
+                        *folder = ancestor.to_path_buf();
+                    }
+                } else {
+                    common_folder = Some(parent.to_path_buf());
+                }
+            }
+        }) {
         Ok(path) => path,
         Err(error) if error == DELIVERY_CANCELLED => return Ok(json!({ "event": "stopped" })),
         Err(error) => return Err(error),
     };
-    Ok(json!({ "event": "complete", "backend": "g", "outputPath": output }))
+    Ok(json!({ "event": "complete", "backend": "g", "outputPath": output,
+        "galleryFolder": common_folder.map(|path| path.to_string_lossy().into_owned()),
+        "galleryMediaCount": media_count }))
+}
+
+// yt-dlp normally reports only FFmpeg's last error line. Section attempts
+// enable verbose capture so a failure can include a bounded, non-secret hint.
+// Never publish the debug command, signed media URLs, or raw FFmpeg dump.
+fn section_ffmpeg_failure_hint(line: &str) -> Option<&'static str> {
+    if line.contains("Only VP8 or VP9 or AV1 video")
+        || line.contains("codec not currently supported in container")
+        || line.contains("not supported in the official specification")
+    {
+        Some("FFmpeg: incompatible codec and output container")
+    } else if line.contains("Non-monotonous DTS") || line.contains("non monotonically increasing dts")
+        || line.contains("Timestamps are unset in a packet")
+    {
+        Some("FFmpeg: invalid or missing packet timestamps")
+    } else if line.contains("Invalid data found when processing input") {
+        Some("FFmpeg: invalid input media data")
+    } else if line.contains("No space left on device") {
+        Some("FFmpeg: insufficient disk space")
+    } else { None }
 }
 
 fn stream_download(
     request: &Value,
     writer: &mut impl Write,
-    cancelled: &AtomicBool,
+    cancelled: &Arc<AtomicBool>,
 ) -> Result<Value, String> {
     if request.get("backend").and_then(Value::as_str) == Some("g") {
         return stream_gallery_post_download(request, writer, cancelled);
@@ -1520,6 +1562,8 @@ fn stream_download(
     let format_selector = browser_format_selector(request)?;
     let download_section_args = validated_browser_download_section_args(request)?;
     let (config, mut tools) = AppConfig::load_runtime_with_cache()?;
+    let conversion = (config.post_download_conversion_enabled
+        && config.transcode_intent.requires_output_conversion()).then_some(&config.transcode_intent);
     let output_dir = configured_download_directory(&config)?;
     let allow_anonymous_clients =
         super::browser_native_cookies::shared_source_allows_anonymous_youtube_clients(
@@ -1546,7 +1590,8 @@ fn stream_download(
         !matches!(request.get("thumbnailMode"), None | Some(Value::Null));
     let thumbnail_mode = browser_thumbnail_mode(request, config.thumbnail_mode)?;
     let (use_aria2, use_aria2_is_explicit) = browser_use_aria2(request, config.use_aria2)?;
-    if use_aria2_is_explicit && use_aria2 && !tools.aria2_is_available() {
+    if use_aria2_is_explicit && use_aria2 && !tools.aria2_is_available()
+        && (download_section_args.is_empty() || tools.has_explicit_config()) {
         return Err(
             "Aria2 is enabled for this browser item, but aria2c is not installed.".to_owned(),
         );
@@ -1573,6 +1618,16 @@ fn stream_download(
     let subtitle_mode = browser_subtitle_mode(request, subtitle_language.is_some())?;
     let chapter_mode_is_explicit = !matches!(request.get("chapterMode"), None | Some(Value::Null));
     let chapter_mode = browser_chapter_mode(request)?;
+    // Match the desktop's explicit merge-container contract for range downloads.
+    // The selected compatible A/V pair must be merged directly into the chosen
+    // container, not replaced with an arbitrary muxed stream then remuxed.
+    let section_merge_container = if !download_section_args.is_empty()
+        && target_kind == DownloadTargetKind::Normal
+        && !video_muxed && !video_id.is_empty() && !audio_id.is_empty()
+        && format_selector == format!("{video_id}+{audio_id}")
+    {
+        output_format.clone()
+    } else { None };
     let download = DownloadRequest {
         target_kind,
         url,
@@ -1589,7 +1644,7 @@ fn stream_download(
         } else {
             string_field(request, "audioExt")
         },
-        merge_output_container: None,
+        merge_output_container: section_merge_container,
         output_extension_override: (target_kind == DownloadTargetKind::Normal)
             .then_some(output_format)
             .flatten(),
@@ -1599,7 +1654,7 @@ fn stream_download(
         subtitle_source_ext: String::new(),
         subtitle_url: None,
         write_auto_subs: subtitle_automatic,
-        subtitle_is_auto_translated: false,
+        subtitle_is_auto_translated: subtitle_automatic && request["subtitleAutoTranslated"].as_bool().unwrap_or(false),
         write_subtitles: subtitle_mode.writes(),
         embed_subtitles: subtitle_mode.embeds(),
         // The browser override below owns chapter arguments, avoiding duplicate print events.
@@ -1615,24 +1670,15 @@ fn stream_download(
         file_name,
         download_section_args,
     };
-    let preserve_prepared_section_format = !download.download_section_args.is_empty()
-        && tools.chapter_compatibility_mode
-        && !tools.has_explicit_config()
-        && download.format_selector.contains('+');
+    let managed_item_sections = tools.uses_managed_item_sections(&download);
+    let precise_item_sections = tools.uses_precise_item_sections(&download);
     let whole_playlist = browser_playlist_scope(request)? == "playlist";
     // All admitted downloads use the shared delivery path. Whole playlists
     // retain the per-video workspace stem for repeated titles and IDs.
     let workspace = DownloadWorkspace::create_media(&tools.effective_cache_root(), &output_dir)?;
     let mut prepared = tools.prepare_media_workspace_download(&download, &workspace, false)?;
-    // Browser choices take precedence over yt-dlp config format/output defaults.
-    // The shared range compatibility path intentionally replaces a separate
-    // video+audio pair with a muxed selector so FFmpeg can seek reliably.
-    if !preserve_prepared_section_format {
-        prepared
-            .command
-            .arg("--format")
-            .arg(&download.format_selector);
-    }
+    // Browser format choices still take precedence over config defaults.
+    prepared.command.arg("--format").arg(&download.format_selector);
     // Do not expand a user name as a yt-dlp template. The browser name
     // has already been sanitized; apply it only at final publication.
     prepared.command.arg("--output").arg(browser_workspace_output_template(
@@ -1653,10 +1699,13 @@ fn stream_download(
         chapter_mode,
         chapter_mode_is_explicit,
     );
+    if tools.has_explicit_config() && subtitle_mode.writes() && download.subtitle_is_auto_translated {
+        prepared.command.arg("--sleep-subtitles").arg("1");
+    }
     if thumbnail_mode_is_explicit {
         apply_browser_thumbnail_mode(&mut prepared.command, thumbnail_mode);
     }
-    if use_aria2_is_explicit {
+    if use_aria2_is_explicit && !managed_item_sections {
         if use_aria2 {
             if !tools.append_aria2_downloader_args(&mut prepared.command) {
                 return Err("Aria2 became unavailable before the download started.".to_owned());
@@ -1666,6 +1715,11 @@ fn stream_download(
         }
     }
     apply_browser_playlist_scope(&mut prepared.command, request)?;
+    let section_attempt = !download.download_section_args.is_empty();
+    if section_attempt {
+        // FFmpeg details from yt-dlp are debug-only on some failure paths.
+        prepared.command.arg("--verbose");
+    }
     prepared
         .command
         .stdin(Stdio::null())
@@ -1726,7 +1780,10 @@ fn stream_download(
     let mut primary_lines = Vec::new();
     let mut removal_warnings = Vec::new();
     let mut last_error = String::new();
-    let mut last_percent = None;
+    let mut section_failure_hint = None;
+    let progress_context = super::download_transfer_progress::DownloadProgressContext::new(&download);
+    let mut current_slot = progress_context.initial_slot();
+    let mut last_progress = None;
     let mut chapter_lines = Vec::new();
     for (is_stderr, line) in line_rx {
         if response_error.is_some() { continue; }
@@ -1742,31 +1799,48 @@ fn stream_download(
             continue;
         }
         if is_stderr && !line.trim().is_empty() {
-            last_error = line.clone();
+            if section_attempt {
+                // Verbose output includes a traceback and private command
+                // arguments. Keep the user-facing error and static hints only.
+                if line.trim_start().starts_with("ERROR:") {
+                    last_error = line.clone();
+                }
+                if let Some(hint) = section_ffmpeg_failure_hint(&line) {
+                    section_failure_hint = Some(hint);
+                }
+            } else {
+                last_error = line.clone();
+            }
         }
         if !is_stderr && line.trim().starts_with(FINAL_OUTPUT_PATH_PREFIX) {
             primary_lines.push(line.clone());
         }
-        let Some(event) = progress_event(&line) else {
-            continue;
-        };
-        let percent = event["percent"].as_f64().map(|value| value.floor() as u8);
-        if percent == last_percent {
-            continue;
-        }
-        last_percent = percent;
-        if let Err(error) = write_response(
-            &mut *writer,
-            &NativeResponse {
-                ok: true,
-                message: "Downloading",
-                data: Some(event),
-            },
-        ) {
-            response_error = Some(error);
-            super::force_cleanup_tracked_processes();
-            crate::infrastructure::terminate_process_tree(child.id());
-            let _ = child.kill();
+        // Use exactly the desktop parser, including destination lines and external downloaders.
+        let mut events = Vec::new();
+        progress_context.parse_line(line.trim(), &mut current_slot, |slot, percent, detail| {
+            if let Some(event) = browser_transfer_progress_event(slot, percent, detail) {
+                events.push(event);
+            }
+        });
+        for event in events {
+            let progress = (event["stream"].as_str().unwrap_or_default().to_owned(),
+                event["streamPercent"].as_f64().map(|value| value.floor() as u8));
+            if last_progress.as_ref() == Some(&progress) { continue; }
+            last_progress = Some(progress);
+            if let Err(error) = write_response(
+                &mut *writer,
+                &NativeResponse {
+                    ok: true,
+                    message: "Downloading",
+                    data: Some(event),
+                },
+            ) {
+                response_error = Some(error);
+                super::force_cleanup_tracked_processes();
+                crate::infrastructure::terminate_process_tree(child.id());
+                let _ = child.kill();
+                break;
+            }
         }
     }
     // The channel closes only after both reader senders have been dropped.
@@ -1799,14 +1873,28 @@ fn stream_download(
         } else {
             last_error.chars().take(4096).collect()
         };
+        if section_attempt {
+            super::operation_diagnostics::record("download.section.failed", json!({
+                "sectionCount": download.download_section_args.len(),
+                "outputContainer": download.output_extension_override.as_deref(),
+                "mergeContainer": download.merge_output_container.as_deref(),
+                "managedSections": managed_item_sections,
+                "preciseCut": precise_item_sections,
+                "ffmpegHint": section_failure_hint,
+            }));
+            if let Some(hint) = section_failure_hint {
+                return Err(format!("yt-dlp download failed: {detail} ({hint})"));
+            }
+        }
         return Err(format!("yt-dlp download failed: {detail}"));
     }
     primary_lines.extend(chapter_lines);
     let result = (|| {
         let primaries = workspace.confirm_yt_dlp_media_outputs(&primary_lines, &removal_warnings)?;
         let sections = download.download_section_args.len() > 1;
-        let actual = workspace.discover_media_artifacts(&primaries, sections)?;
-        workspace.record_media_inventory("media_ready", &primaries, &actual, None)?;
+        let (primaries, actual) = browser_native_post_process::prepare_browser_media_delivery(
+            &tools, conversion, &workspace, primaries, sections, writer, cancelled,
+        )?;
         workspace.deliver_media_artifacts_keep_both(&primaries, &actual, sections, cancelled, |source| {
             browser_workspace_artifact_name(source, workspace.id(), &download.file_name, whole_playlist)
         })
@@ -1818,8 +1906,53 @@ fn stream_download(
     };
     Ok(json!({ "event": "complete", "outputPath": final_path }))
 }
+// The extension background resolves this path from a committed normal item,
+// never from an editable filename or a page-supplied path. Use the same shell
+// helpers and current shared output-action mode as the desktop.
+fn browser_output_file_action(request: &Value) -> Result<Value, String> {
+    use super::{OutputFileActionMode, open_output_file, output_file_exists, output_parent_folder_exists};
+    let path = string_field(request, "outputPath");
+    if path.is_empty() || path.contains('\0') || !Path::new(&path).is_absolute() {
+        return Err("Invalid committed output path.".to_owned());
+    }
+    let operation = string_field(request, "operation");
+    let mode = match operation.as_str() {
+        "prepare" => AppConfig::load_runtime()?.0.output_file_action_mode,
+        "file" => OutputFileActionMode::OpenFile,
+        "folder" => OutputFileActionMode::OpenFolder,
+        _ => return Err("Invalid output action.".to_owned()),
+    };
+    match mode {
+        OutputFileActionMode::Menu => Ok(json!({"menu": true,
+            "fileExists": output_file_exists(&path), "folderExists": output_parent_folder_exists(&path)})),
+        OutputFileActionMode::OpenFolder => {
+            open_output_folder(&path)?;
+            Ok(json!({"openedFolder": true}))
+        }
+        OutputFileActionMode::OpenFile => {
+            // Normal queue outputs are media, not executables or shell links.
+            // Check the actual path, including symlink targets, before shell open.
+            if output_file_exists(&path) {
+                let canonical = std::fs::canonicalize(&path).map_err(|error| error.to_string())?;
+                let ext = canonical.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+                if !matches!(ext.as_str(), "mp4" | "mkv" | "webm" | "m4a" | "mp3" | "flac" | "opus" | "aac" | "ogg" | "vorbis" | "alac" | "wav" | "mka" | "weba" | "aiff" | "mov" | "avi" | "flv" | "ts" | "m4v" | "3gp" | "wma" | "wmv" | "mpg" | "mpeg" | "m4b" | "oga" | "ac3" | "eac3" | "dts" | "aif" | "m2ts") {
+                    return Err("Unsupported media file type. Open its folder instead.".to_owned());
+                }
+            }
+            match open_output_file(&path) {
+                Ok(()) => Ok(json!({"openedFile": true})),
+                Err(file_error) => {
+                    open_output_folder(&path).map_err(|folder_error| format!("{file_error}; {folder_error}"))?;
+                    Ok(json!({"openedFolder": true}))
+                }
+            }
+        }
+    }
+}
+
 fn handle_request(request: &Value) -> Result<(&'static str, Value), String> {
     match request.get("action").and_then(Value::as_str) {
+        Some("outputFileAction") => Ok(("Output action", browser_output_file_action(request)?)),
         Some("chooseDirectory") => {
             let (mut config, _) = AppConfig::load_runtime()?;
             let mut dialog = rfd::FileDialog::new();
@@ -2052,7 +2185,7 @@ pub fn run_native_host_if_requested() -> bool {
         }
         let _instance_guard = super::register_app_instance()
             .map_err(|error| format!("Could not register Native Messaging instance: {error}"))?;
-        let _maintenance = (action == Some("download")).then(|| DownloadMaintenanceOnExit);
+        let _maintenance = (matches!(action, Some("download" | "exportTrack"))).then(|| DownloadMaintenanceOnExit);
         let trace = request
             .get("traceId")
             .and_then(Value::as_str)
@@ -2062,7 +2195,7 @@ pub fn run_native_host_if_requested() -> bool {
         request_trace = Some(super::operation_diagnostics::current_trace());
         super::operation_diagnostics::record(
             "host.request",
-            json!({"cookieCount": request["browserCookies"].as_array().map(Vec::len).unwrap_or(0), "analysis": matches!(action, Some("analyze" | "analyzeSelected" | "analyzeSources" | "analyzeIndexedSources")), "timeline": action == Some("galleryRead"), "download": action == Some("download")}),
+            json!({"cookieCount": request["browserCookies"].as_array().map(Vec::len).unwrap_or(0), "analysis": matches!(action, Some("analyze" | "analyzeSelected" | "analyzeSources" | "analyzeIndexedSources")), "timeline": action == Some("galleryRead"), "download": matches!(action, Some("download" | "exportTrack"))}),
         );
         // Save once, then remove live credentials before any analyzer/download
         // worker can override the shared v2-configured Cookie source.
@@ -2072,7 +2205,7 @@ pub fn run_native_host_if_requested() -> bool {
             super::operation_diagnostics::record("cookies.save.failed", json!({"automatic": true}));
             return Err(format!("Could not refresh saved website Cookies: {error}"));
         }
-        if action == Some("download") {
+        if matches!(action, Some("download" | "exportTrack")) {
             let cancelled = Arc::new(AtomicBool::new(false));
             let cancellation = Arc::clone(&cancelled);
             let terminal = Arc::new(AtomicBool::new(false));
@@ -2080,7 +2213,11 @@ pub fn run_native_host_if_requested() -> bool {
             thread::spawn(move || listen_for_native_cancellation("cancelDownload", cancellation, terminal_for_listener));
             let owner = NativeUseOwner::default();
             let scope = UseScope::begin();
-            let data = stream_download(&request, &mut writer, &cancelled)?;
+            let data = if action == Some("exportTrack") {
+                browser_native_track_export::stream_track_export(&request, &mut writer, &cancelled, &owner)?
+            } else {
+                stream_download(&request, &mut writer, &cancelled)?
+            };
             owner.record(scope.complete_native(data["event"] == "complete"
                 && !cancelled.load(Ordering::Acquire), false));
             super::passive_use_events::begin_native_terminal(&terminal);

@@ -277,7 +277,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "advance.chapters" => "Розділи",
         "advance.download_range" => "Діапазон завантаження",
         "advance.always_show_download_range" => "Завжди показувати вибір діапазону",
-        "advance.chapter_download_compatibility_mode" => "Режим сумісності завантаження розділів",
+        "advance.chapter_download_compatibility_mode" => "Точне обрізання (перекодування, повільніше)",
         "advance.file_time" => "Час файлу",
         "advance.file_time.none" => "Не змінювати",
         "advance.file_time.upload_date" => "Використовувати дату завантаження відео",

@@ -22,11 +22,12 @@
   let received = 0;
   let closed = false;
   let queuedSave = Promise.resolve();
+  let conversionSaving = false;
 
   const advancedFields = [
     'ytDlpConfigPath', 'forceAnalysis', 'proxyEnabled', 'proxyUrl', 'noCheckCertificates',
     'impersonate', 'concurrentFragments', 'liveFromStart', 'limitRate', 'chapterCompatibilityMode',
-    'fileTimeMode', 'useAria2', 'thumbnailMode', 'subtitleMode', 'chapterMode',
+    'fileTimeMode', 'useAria2', 'thumbnailMode', 'subtitleMode', 'chapterMode', 'alwaysShowDownloadRange',
   ];
   const optionFields = ['cacheMode', 'cacheDirectory', 'autoUpdateDependencies'];
   const editableFields = [...advancedFields, ...optionFields];
@@ -54,6 +55,9 @@
       chrome.storage.local.set({ v2DownloadDirectory: value.downloadDirectory }).catch(console.warn);
     }
     settings = value;
+    void chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_TOOL_STATUS', data: {
+      dependencies: value.dependencies,
+    } }).catch(console.warn);
     const next = Object.fromEntries(editableFields.filter(key => key in value).map(key => [key, value[key]]));
     draft = Object.fromEntries(Object.entries(next).map(([key, incoming]) => [
       key, !(key in draft) || incoming === null || draft[key] === baseline[key] || draft[key] === submitted[key]
@@ -146,6 +150,36 @@
     });
   }
 
+  // Conversion choices are dependent: only a single Host-validated edit may
+  // be pending. Render the authoritative complete snapshot, not optimistic
+  // individual fields that could overwrite automatic compatibility changes.
+  function saveConversion(changes) {
+    if (closed || busy || conversionSaving || !settings?.downloadConversion) return;
+    conversionSaving = true;
+    notice = '';
+    failed = false;
+    queuedSave = queuedSave.then(async () => {
+      try {
+        if (closed) return;
+        const observed = received;
+        const value = await request('updateSharedSettings', { settings: changes });
+        if (closed) return;
+        if (observed === received) acceptSettings({
+          ...value,
+          protocol: value.protocol ?? settings.protocol,
+          applicationVersion: value.applicationVersion ?? settings.applicationVersion,
+        });
+        // If a watch snapshot arrived meanwhile, the watch remains authoritative.
+        notice = t('sharedSettingsSaved');
+        failed = false;
+      } catch (error) {
+        if (!closed) showError(error);
+      } finally {
+        conversionSaving = false;
+      }
+    });
+  }
+
   function saveSettings(keys) {
     const fields = Object.fromEntries(keys.map(key => [key, draft[key]]));
     queuedSave = queuedSave.then(async () => {
@@ -180,7 +214,8 @@
 
 {#if settings}
   {#if section === 'advanced'}
-    <AdvancedSettings {settings} {draft} {busy} onEdit={edit} onCommit={key => saveSettings([key])} />
+    <AdvancedSettings {settings} {draft} {busy} {conversionSaving} onEdit={edit}
+      onCommit={key => saveSettings([key])} onConversionEdit={saveConversion} />
   {/if}
   <div hidden={section !== 'options'}>
     <Block inset class="tool-settings">
@@ -244,6 +279,6 @@
   <Block inset><Button small outline onClick={loadSettings}>{t('sharedReloadSettings')}</Button></Block>
 {/if}
 
-{#if busy}<Block inset role="status">{t('sharedSettingsWorking')}</Block>{/if}
+{#if busy || conversionSaving}<Block inset role="status">{t('sharedSettingsWorking')}</Block>{/if}
 {#if watchUnavailable}<Block inset class="tool-settings-hint">{t('sharedSettingsWatchUnavailable')}</Block>{/if}
 {#if notice}<Block inset role="status" class={failed ? 'error-message' : ''}>{notice}</Block>{/if}

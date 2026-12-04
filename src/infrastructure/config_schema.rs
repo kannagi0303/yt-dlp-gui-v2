@@ -154,8 +154,8 @@ pub(super) const FIELDS: &[Field] = &[
     },
     Field {
         source: "chapter_compatibility_mode",
-        path: "download.range.chapter_compatibility",
-        comment: "Enable chapter range compatibility handling.",
+        path: "download.range.precise_cuts",
+        comment: "Opt in to yt-dlp --force-keyframes-at-cuts (re-encoding, slower). Default: false.",
     },
     Field {
         source: "thumbnail_mode",

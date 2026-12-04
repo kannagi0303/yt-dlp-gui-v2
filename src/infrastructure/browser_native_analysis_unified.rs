@@ -19,6 +19,34 @@ fn tool_result(status: &str, info: Value) -> Value {
     json!({ "status": status, "info": info, "items": [] })
 }
 
+// Only explicit, single-source extractor answers count as absence. This is
+// called before recovery and before any item is emitted. Warnings can precede
+// the terminal error; do not accept an additional error or ambiguous output.
+pub(super) fn explicit_yt_no_media(message: &str) -> bool {
+    let Some(detail) = message.trim().strip_prefix("yt-dlp source probe failed: ")
+        .or_else(|| message.trim().strip_prefix("yt-dlp analysis failed: ")) else { return false; };
+    let mut found = false;
+    for line in detail.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        if let Some(warning) = line.strip_prefix("WARNING:") {
+            let lower = warning.to_ascii_lowercase();
+            if ["cookie", "sign in", "sign-in", "log in", "login", "authentication", "http error",
+                "http status", "403 forbidden", "429 too many requests", "rate limit", "unable to", "failed", "timeout", "timed out",
+                "network", "proxy", "certificate", "private", "unavailable", "forbidden", "restricted",
+                "access denied", "captcha", "password", "permission", "not a bot"]
+                .iter().any(|marker| lower.contains(*marker)) { return false; }
+            continue;
+        }
+        let Some(detail) = line.strip_prefix("ERROR: [twitter] ") else { return false; };
+        let Some((id, reason)) = detail.split_once(": ") else { return false; };
+        if found || id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit())
+            || !matches!(reason, "No video could be found in this tweet" | "No video could be found in this tweet.") {
+            return false;
+        }
+        found = true;
+    }
+    found
+}
+
 fn overall_status(y: &str, g: &str, cancelled: bool) -> &'static str {
     if cancelled || y == "stopped" || g == "stopped" {
         return "stopped";
@@ -36,6 +64,8 @@ fn overall_status(y: &str, g: &str, cancelled: bool) -> &'static str {
     if y == "failed" || g == "failed" {
         return "failed";
     }
+    if y == "notFound" || g == "notFound" { return "notFound"; }
+    if y == "unavailable" || g == "unavailable" { return "unavailable"; }
     "notFound"
 }
 
@@ -97,8 +127,10 @@ pub(super) fn stream_unified_analysis(
     };
     matched.yt_dlp &= allowed.yt_dlp;
     matched.gallery_dl &= allowed.gallery_dl;
+    let yt_available = tool_paths.validate_yt_dlp_available().is_ok();
+    let gallery_available = GalleryDlBackend::from_tool_paths(&tool_paths).is_available();
     let skip_broken_yt = broken_yt && matched.yt_dlp && matched.gallery_dl
-        && GalleryDlBackend::from_tool_paths(&tool_paths).is_available();
+        && gallery_available;
     if skip_broken_yt {
         matched.yt_dlp = false;
     }
@@ -107,18 +139,18 @@ pub(super) fn stream_unified_analysis(
         json!({"ytSelected": matched.yt_dlp, "gallerySelected": matched.gallery_dl, "skipBrokenYt": skip_broken_yt, "forceAnalysis": config.force_analysis}),
     );
     let mut result = json!({
-        "request": { "url": url, "status": "analyzing", "forceAnalysis": config.force_analysis },
+        "request": { "url": url, "status": "analyzing", "forceAnalysis": config.force_analysis, "toolAvailability": { "ytDlpAvailable": yt_available, "galleryDlAvailable": gallery_available } },
         "yt-dlp": tool_result(if !allowed.yt_dlp || skip_broken_yt { "disabled" } else if matched.yt_dlp { "pending" } else { "notMatched" },
             if skip_broken_yt { json!({ "reason": "upstreamNotWorking", "working": false }) } else { json!({}) }),
         "gallery-dl": tool_result(if !allowed.gallery_dl { "disabled" } else if matched.gallery_dl { "pending" } else { "notMatched" }, json!({})),
     });
     for (selected, available, tool) in [
-        (&mut matched.yt_dlp, tool_paths.validate_yt_dlp_available().is_ok(), "yt-dlp"),
-        (&mut matched.gallery_dl, GalleryDlBackend::from_tool_paths(&tool_paths).is_available(), "gallery-dl"),
+        (&mut matched.yt_dlp, yt_available, "yt-dlp"),
+        (&mut matched.gallery_dl, gallery_available, "gallery-dl"),
     ] {
         if *selected && !available {
             *selected = false;
-            result[tool] = tool_result("failed", json!({
+            result[tool] = tool_result("unavailable", json!({
                 "reason": "dependencyMissing",
                 "message": format!("{tool} is unavailable. Install it or select its path in the extension settings under About."),
             }));
@@ -198,9 +230,14 @@ pub(super) fn stream_unified_analysis(
                     );
                 }
                 Err(message) => {
-                    result[tool_name] = tool_result("failed", json!({ "message": message }));
+                    result[tool_name] = tool_result("failed",
+                        json!({ "message": message, "reason": "analysisFailed" }));
                 }
             }
+            operation_diagnostics::record("analysis.backend.outcome", json!({
+                "backend": backend, "status": result[tool_name]["status"],
+                "reason": result[tool_name]["info"]["reason"],
+            }));
             if let Err(error) = write_response(
                 &mut *writer,
                 &NativeResponse {

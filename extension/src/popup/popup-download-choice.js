@@ -1,19 +1,13 @@
 import { selectedChapterIndicesFromChoice } from '../shared/download-chapter-range.js';
-import { downloadTimeRangeFromChoice } from '../shared/download-time-range.js';
+import { customRangesFromChoice } from '../shared/download-sections.js';
 import { formatsForContent, outputFormatsForChoice, subtitleChoices } from '../shared/media-download-options.js';
+import { selectedSubtitleTrack, subtitleTrackKey } from './subtitle-picker-model.js';
 import { pageCacheUrl } from '../shared/page-cache-key.js';
 
 const postProcessModes = ['off', 'download', 'embed'];
 
 function postProcessMode(value, fallback = 'off') {
   return postProcessModes.includes(value) ? value : fallback;
-}
-
-function savedChapterMode(saved, fallback) {
-  if (postProcessModes.includes(saved.chapterMode)) return saved.chapterMode;
-  if (saved.chapters === 'split') return 'download';
-  if (saved.chapters === 'full') return 'off';
-  return postProcessMode(fallback);
 }
 
 function effectiveFormatId(formats, savedId, defaultId) {
@@ -39,8 +33,9 @@ export function resolvePopupDownloadChoice(item, saved = {}, analysis) {
   saved = savedChoiceForPopupItem(item, saved);
   const videoFormats = formatsForContent(item, 'video');
   const audioFormats = formatsForContent(item, 'audio');
-  const contentKind = saved.contentKind === 'audio' && audioFormats.length
-    ? 'audio' : videoFormats.length ? 'video' : audioFormats.length ? 'audio' : '';
+  // Like the GUI, a video item uses its normal video selection; audio-only
+  // export is a separate operation, not a persistent item content switch.
+  const contentKind = videoFormats.length ? 'video' : audioFormats.length ? 'audio' : '';
   const choice = {
     contentKind,
     videoFormatId: contentKind === 'video'
@@ -49,27 +44,43 @@ export function resolvePopupDownloadChoice(item, saved = {}, analysis) {
       : audioFormats.filter(format => format.kind === 'audio'), saved.audioFormat, item.defaultAudio),
   };
   const chapterIndices = selectedChapterIndicesFromChoice(item, saved);
-  const timeRange = chapterIndices.length ? null : downloadTimeRangeFromChoice(saved);
-  const thumbnailMode = postProcessMode(saved.thumbnailMode ?? analysis?.thumbnailMode);
+  const customTimeRanges = customRangesFromChoice(item, saved);
+  const configuredThumbnailMode = postProcessMode(analysis?.thumbnailMode);
   const subtitle = contentKind === 'video'
-    ? subtitleChoices(item).find(option => option.language === saved.subtitleLanguage) : null;
-  const chapterMode = !timeRange && !chapterIndices.length && item.chapterCount > 0
-    ? savedChapterMode(saved, analysis?.chapterMode) : 'off';
+    ? selectedSubtitleTrack(subtitleChoices(item), saved) : null;
+  const chapterMode = !customTimeRanges.length && !chapterIndices.length && item.chapterCount > 0
+    ? postProcessMode(analysis?.chapterMode) : 'off';
   const outputs = contentKind ? outputFormatsForChoice(item, choice) : [];
   const output = outputs.includes(saved.outputFormat) ? saved.outputFormat : outputs[0] || '';
+  const thumbnailMode = configuredThumbnailMode === 'embed' && output === 'webm'
+    && saved.outputFormat === 'webm' ? 'download' : configuredThumbnailMode;
 
   return {
     ...choice,
     fileName: typeof saved.fileName === 'string' ? saved.fileName : item.title || '',
-    rangeStartSeconds: timeRange?.startSeconds ?? null,
-    rangeEndSeconds: timeRange?.endSeconds ?? null,
+    rangeStartSeconds: null,
+    rangeEndSeconds: null,
+    customTimeRanges,
     chapterIndices,
+    subtitleTrackKey: subtitleTrackKey(subtitle),
     subtitleLanguage: subtitle?.language || '',
     subtitleAutomatic: Boolean(subtitle?.automatic),
-    subtitleMode: subtitle ? postProcessMode(saved.subtitleMode, 'download') : 'off',
+    subtitleAutoTranslated: Boolean(subtitle?.automatic && subtitle?.autoTranslated),
+    subtitleMode: subtitle ? postProcessMode(analysis?.subtitleMode) : 'off',
     chapterMode,
     splitChapters: chapterMode !== 'off',
     thumbnailMode,
     outputFormat: thumbnailMode === 'embed' && output === 'webm' ? 'mkv' : output,
   };
+}
+
+// Compare the actual selection, not just the item index. Store only non-secret
+// selection data; source identity and analysis scope are checked separately.
+export function popupDownloadSelectionKey(item, choice) {
+  return JSON.stringify([popupChoiceItemIdentity(item), choice.contentKind,
+    choice.videoFormatId, choice.audioFormatId, choice.subtitleLanguage,
+    choice.subtitleAutomatic, choice.fileName, choice.outputFormat,
+    choice.rangeStartSeconds, choice.rangeEndSeconds, choice.chapterIndices,
+    choice.thumbnailMode, choice.subtitleMode, choice.chapterMode,
+    ...(choice.customTimeRanges?.length ? [choice.customTimeRanges] : [])]);
 }

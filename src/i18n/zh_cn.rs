@@ -252,7 +252,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "advance.chapters" => "章节",
         "advance.download_range" => "下载范围",
         "advance.always_show_download_range" => "始终显示范围选择",
-        "advance.chapter_download_compatibility_mode" => "章节下载兼容模式",
+        "advance.chapter_download_compatibility_mode" => "精确裁切（重新编码，较慢）",
         "advance.file_time" => "文件时间",
         "advance.file_time.none" => "不更改",
         "advance.file_time.upload_date" => "使用视频上传日期",

@@ -1,10 +1,10 @@
-export function installDependencyToolPort(host) {
+export function installDependencyToolPort(host, publishToolStatus) {
   installUpdatePort(host, 'yt-dlp-gui-dependency-tools', 'dependency',
-    ['checkDependencyTools', 'installDependencyTool', 'updateDependencyTool']);
+    ['checkDependencyTools', 'installDependencyTool', 'updateDependencyTool'], publishToolStatus);
   installUpdatePort(host, 'yt-dlp-gui-app-update', 'appUpdate', ['checkAppUpdate', 'stageAppUpdate']);
 }
 
-function installUpdatePort(host, name, event, actions) {
+function installUpdatePort(host, name, event, actions, publishToolStatus) {
   const observers = new Set();
   let active;
   const send = (port, response) => {
@@ -41,6 +41,9 @@ function installUpdatePort(host, name, event, actions) {
         };
         native.onMessage.addListener(response => {
           if (!response.ok || response.data?.event === event + 'Complete') {
+            if (response.ok && response.data?.event === 'dependencyComplete') {
+              void publishToolStatus?.(response.data).catch(console.warn);
+            }
             finish(response);
             native.disconnect();
           } else if (response.data?.event === event + 'Progress') {

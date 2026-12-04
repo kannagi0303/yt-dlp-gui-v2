@@ -12,13 +12,15 @@ export function enabledAnalysisTools(value) {
 }
 
 export function detectedAnalysisTools(data, checkedAt = Date.now()) {
+  const rows = Array.isArray(data?.dependencies) ? data.dependencies : [];
+  const available = (field, id) => {
+    const value = typeof data?.[field] === 'boolean' ? data[field]
+      : rows.find(row => row.id === id)?.available;
+    return typeof value === 'boolean' ? value : null;
+  };
   return {
-    y: typeof data?.ytDlpAvailable === 'boolean' ? data.ytDlpAvailable : null,
-    g: typeof data?.galleryDlAvailable === 'boolean' ? data.galleryDlAvailable : null,
+    y: available('ytDlpAvailable', 'yt-dlp'),
+    g: available('galleryDlAvailable', 'gallery-dl'),
     checkedAt,
   };
-}
-
-export function initialToolsFromDetection(detection) {
-  return { y: detection.y !== false, g: detection.g !== false };
 }

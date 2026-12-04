@@ -263,7 +263,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "advance.chapters" => "챕터",
         "advance.download_range" => "다운로드 범위",
         "advance.always_show_download_range" => "범위 선택 항상 표시",
-        "advance.chapter_download_compatibility_mode" => "챕터 다운로드 호환 모드",
+        "advance.chapter_download_compatibility_mode" => "정확한 자르기 (재인코딩, 느림)",
         "advance.file_time" => "파일 시간",
         "advance.file_time.none" => "변경하지 않음",
         "advance.file_time.upload_date" => "동영상 업로드 날짜 사용",

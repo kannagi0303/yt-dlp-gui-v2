@@ -8,6 +8,15 @@
 mod app;
 #[cfg(feature = "desktop")]
 mod desktop_main;
+// UI-independent download/export engine, used by both executable editions.
+#[path = "app/download_worker.rs"]
+pub(crate) mod download_worker;
+#[path = "app/download_resilience.rs"]
+pub(crate) mod download_resilience;
+#[path = "app/post_process_worker.rs"]
+pub(crate) mod post_process_worker;
+#[path = "app/media_probe.rs"]
+pub(crate) mod media_probe;
 mod domain;
 mod i18n;
 mod infrastructure;

@@ -254,6 +254,11 @@ pub struct ComponentUpdateEntry {
     pub status: ComponentUpdateStatus,
     pub local_version: Option<String>,
     pub latest_version: Option<String>,
+    /// True only for release metadata obtained from the remote provider.
+    /// Historical snapshots without this field and unversioned direct assets
+    /// must not be presented as a verified current release. Not a checksum proof.
+    #[serde(default)]
+    pub remote_metadata_known: bool,
     pub latest_url: Option<String>,
     pub release_notes_markdown: Option<String>,
     pub progress: Option<u8>,
@@ -271,6 +276,7 @@ impl ComponentUpdateEntry {
             status: ComponentUpdateStatus::Unknown,
             local_version: None,
             latest_version: None,
+            remote_metadata_known: false,
             latest_url: None,
             release_notes_markdown: None,
             progress: None,
@@ -457,6 +463,8 @@ struct GithubReleaseAsset {
 #[derive(Clone, Debug)]
 struct RemoteRelease {
     tag: String,
+    // Only an explicitly requested manual download may use this route.
+    unversioned_fallback: bool,
     name: Option<String>,
     url: Option<String>,
     notes_markdown: Option<String>,
@@ -521,6 +529,11 @@ fn reset_cached_remote_check_state_for_session(snapshot: &mut ComponentUpdateSna
 }
 
 fn reset_cached_entry_remote_check_state_for_session(entry: &mut ComponentUpdateEntry) {
+    // Old snapshots could contain an inferred local version masquerading as
+    // remote metadata. Keep only provenance-aware dependency history.
+    if entry.id.as_dependency_tool().is_some() && !entry.remote_metadata_known {
+        entry.latest_version = None;
+    }
     // Keep the last checked remote version as *informational* cached data;
     // reset its status and URL so an old check never authorizes an update.
     entry.latest_url = None;
@@ -1104,7 +1117,7 @@ fn update_component_to_entry_with_progress(
     cache_root: &Path,
     mut progress: impl FnMut(ComponentUpdateEntry),
 ) -> ComponentUpdateEntry {
-    let (mut entry, checked_release) = check_component_with_release(id, proxy_url, cache_root);
+    let (mut entry, checked_release) = check_component_with_release(id, proxy_url, cache_root, true);
     progress(entry.clone());
     if matches!(
         entry.ownership,
@@ -1132,7 +1145,8 @@ fn update_component_to_entry_with_progress(
                 ));
             }
         }
-        entry.latest_version = Some(remote_release_display_version(id, &remote));
+        entry.latest_version = known_remote_display_version(id, &remote);
+        entry.remote_metadata_known = !remote.unversioned_fallback;
         entry.latest_url = remote.url.clone();
         let asset = remote
             .asset
@@ -1178,10 +1192,8 @@ fn update_component_to_entry_with_progress(
                     if !asset.name.eq_ignore_ascii_case(YT_DLP_ASSET_NAME) {
                         return Err("Unexpected yt-dlp release asset".to_owned());
                     }
-                    // Direct-latest fallback can carry an inferred *local*
-                    // tag. Only a concrete release asset has an expected tag.
-                    let expected_tag = (asset.url != YT_DLP_DIRECT_ASSET_URL)
-                        .then_some(remote.tag.as_str());
+                    // Only concrete remote metadata provides an expected tag.
+                    let expected_tag = (!remote.unversioned_fallback).then_some(remote.tag.as_str());
                     let candidate = super::yt_dlp_publication::StagedYtDlp::prepare(
                         &downloaded.path, cache_root, asset.checksum_sha256.as_deref(), expected_tag,
                     )?;
@@ -1200,9 +1212,6 @@ fn update_component_to_entry_with_progress(
                 let verified_version = published.as_ref().map(|published| published.version.as_str());
                 if let Some(version) = verified_version {
                     entry.local_version = Some(version.to_owned());
-                    if asset.url == YT_DLP_DIRECT_ASSET_URL {
-                        entry.latest_version = Some(version.to_owned());
-                    }
                 }
                 write_installed_component_record(id, &remote, &asset, cache_root, verified_version)
                     .map_err(|error| if published.is_some() {
@@ -1255,10 +1264,10 @@ fn update_one_component(
 }
 
 fn check_component(id: ManagedComponentId, proxy_url: Option<&str>, cache_root: &Path) -> ComponentUpdateEntry {
-    check_component_with_release(id, proxy_url, cache_root).0
+    check_component_with_release(id, proxy_url, cache_root, false).0
 }
 
-fn check_component_with_release(id: ManagedComponentId, proxy_url: Option<&str>, cache_root: &Path)
+fn check_component_with_release(id: ManagedComponentId, proxy_url: Option<&str>, cache_root: &Path, allow_direct_asset: bool)
     -> (ComponentUpdateEntry, Option<RemoteRelease>)
 {
     if id == ManagedComponentId::App && app_self_update_disabled() {
@@ -1287,7 +1296,27 @@ fn check_component_with_release(id: ManagedComponentId, proxy_url: Option<&str>,
         entry.status = ComponentUpdateStatus::Missing;
     }
 
-    match resolve_remote_release(id, proxy_url, cache_root) {
+    // An explicit installation (or FFmpeg pair repair) can use the existing
+    // fixed official download URL. Do not overwrite an installed executable
+    // with an unknown-version asset when an update check failed.
+    let allow_unversioned_install = allow_direct_asset
+        && (entry.ownership == ComponentOwnership::Missing || ffmpeg_repair);
+    match resolve_remote_release(id, proxy_url, allow_unversioned_install) {
+        Ok(remote) if remote.unversioned_fallback => {
+            // This is a manual download route, not a successful version check.
+            // Never compare against an inferred tag or re-anchor installed identity.
+            entry.status = if entry.ownership == ComponentOwnership::Missing {
+                ComponentUpdateStatus::Missing
+            } else {
+                ComponentUpdateStatus::UpdateAvailable
+            };
+            entry.message = "Remote version unknown; explicitly requested latest asset".to_owned();
+            if id == ManagedComponentId::GalleryDl {
+                super::operation_diagnostics::record("dependency.gallery.release_lookup", serde_json::json!({"status": "manualFallback"}));
+            }
+            entry.latest_url = remote.url.clone();
+            checked_release = Some(remote);
+        }
         Ok(remote) => {
             let initial_release_identity = installed_release_identity(id);
             let reanchored_external_change = try_reanchor_external_component(
@@ -1305,7 +1334,8 @@ fn check_component_with_release(id: ManagedComponentId, proxy_url: Option<&str>,
                 entry.local_version.as_deref(),
                 &release_identity,
             );
-            entry.latest_version = Some(remote_release_display_version(id, &remote));
+            entry.latest_version = known_remote_display_version(id, &remote);
+            entry.remote_metadata_known = true;
             entry.latest_url = remote.url.clone();
             entry.total_size_bytes = remote.asset.as_ref().and_then(|asset| asset.size);
             entry.release_notes_markdown =
@@ -1371,7 +1401,16 @@ fn check_component_with_release(id: ManagedComponentId, proxy_url: Option<&str>,
             checked_release = Some(remote);
         }
         Err(error) => {
-            entry.status = ComponentUpdateStatus::Failed;
+            if id == ManagedComponentId::GalleryDl {
+                super::operation_diagnostics::record("dependency.gallery.release_lookup", serde_json::json!({"status": "failed"}));
+            }
+            // Installation remains a deliberate manual action even if release
+            // metadata could not be read. An existing tool is NOT up to date.
+            entry.status = if !allow_direct_asset && entry.ownership == ComponentOwnership::Missing {
+                ComponentUpdateStatus::Missing
+            } else {
+                ComponentUpdateStatus::Failed
+            };
             entry.message = error;
         }
     }
@@ -1619,7 +1658,7 @@ pub(super) fn install_passive_yt_dlp_release<T>(
     )?;
     let published = candidate.publish_classified(before_publish)?;
     let release = RemoteRelease {
-        tag: remote.tag.clone(), name: None,
+        tag: remote.tag.clone(), unversioned_fallback: false, name: None,
         url: Some(format!("https://github.com/yt-dlp/yt-dlp/releases/tag/{}", remote.tag)),
         notes_markdown: None, asset: Some(asset.clone()),
     };
@@ -1640,6 +1679,7 @@ pub(super) fn install_passive_yt_dlp_release<T>(
             entry.ownership = ComponentOwnership::ManagedPortable;
             entry.local_version = Some(published.version.clone());
             entry.latest_version = Some(remote.tag.clone());
+            entry.remote_metadata_known = true;
             entry.status = ComponentUpdateStatus::Installed;
             entry.latest_url = None;
             entry.release_notes_markdown = None;
@@ -1656,56 +1696,54 @@ pub(super) fn install_passive_yt_dlp_release<T>(
 fn resolve_remote_release(
     id: ManagedComponentId,
     proxy_url: Option<&str>,
-    cache_root: &Path,
+    allow_direct_asset: bool,
 ) -> Result<RemoteRelease, String> {
-    match id {
+    let release = match id {
         ManagedComponentId::App => {
             github_latest_release(id, APP_OWNER, APP_REPO, proxy_url, select_app_asset)
         }
-        ManagedComponentId::YtDlp => resolve_release_with_direct_asset_fallback(id, cache_root, || {
+        ManagedComponentId::YtDlp => {
             github_latest_release(id, "yt-dlp", "yt-dlp", proxy_url, |asset| {
                 asset.name.eq_ignore_ascii_case(YT_DLP_ASSET_NAME)
             })
-        }),
-        ManagedComponentId::GalleryDl => resolve_release_with_direct_asset_fallback(id, cache_root, || {
+        }
+        ManagedComponentId::GalleryDl => {
             codeberg_latest_release(id, "mikf", "gallery-dl", proxy_url, |asset| {
                 asset.name.eq_ignore_ascii_case(GALLERY_DL_ASSET_NAME)
             })
-        }),
-        ManagedComponentId::Ffmpeg => resolve_release_with_direct_asset_fallback(id, cache_root, || {
+        }
+        ManagedComponentId::Ffmpeg => {
             github_latest_release_required_asset(id, "BtbN", "FFmpeg-Builds", proxy_url, |asset| {
                 asset.name.eq_ignore_ascii_case(FFMPEG_ASSET_NAME)
             })
-        }),
-        ManagedComponentId::Deno => resolve_release_with_direct_asset_fallback(id, cache_root, || {
+        }
+        ManagedComponentId::Deno => {
             github_latest_release(id, "denoland", "deno", proxy_url, |asset| {
                 asset.name.eq_ignore_ascii_case(DENO_ASSET_NAME)
             })
-        }),
+        }
         ManagedComponentId::Aria2c => {
             github_latest_release(id, "aria2", "aria2", proxy_url, |asset| {
                 let name = asset.name.to_ascii_lowercase();
                 name.contains("win-64bit") && name.ends_with(".zip")
             })
         }
+    };
+    if allow_direct_asset {
+        release.or_else(|error| direct_latest_asset_release(id).ok_or(error))
+    } else {
+        release
     }
 }
 
-fn resolve_release_with_direct_asset_fallback(
-    id: ManagedComponentId,
-    cache_root: &Path,
-    resolve: impl FnOnce() -> Result<RemoteRelease, String>,
-) -> Result<RemoteRelease, String> {
-    resolve().or_else(|error| direct_latest_asset_release(id, cache_root).ok_or(error))
-}
-
-fn direct_latest_asset_release(id: ManagedComponentId, cache_root: &Path) -> Option<RemoteRelease> {
+fn direct_latest_asset_release(id: ManagedComponentId) -> Option<RemoteRelease> {
     let provider = component_update_provider(id);
     let release_url = provider.direct_release_url?;
     let asset_name = provider.asset_name?;
     let asset_url = provider.direct_asset_url?;
     Some(RemoteRelease {
-        tag: direct_latest_release_tag(id, cache_root),
+        tag: "latest".to_owned(),
+        unversioned_fallback: true,
         name: Some(format!("{} latest", id.label())),
         url: Some(release_url.to_owned()),
         notes_markdown: None,
@@ -1720,16 +1758,10 @@ fn direct_latest_asset_release(id: ManagedComponentId, cache_root: &Path) -> Opt
     })
 }
 
-fn direct_latest_release_tag(id: ManagedComponentId, cache_root: &Path) -> String {
-    if component_release_tag_can_be_inferred_from_local_version(id) {
-        if let Some(version) =
-            local_component_version(id, cache_root).filter(|version| !version.trim().is_empty())
-        {
-            return version;
-        }
-    }
-
-    "latest".to_owned()
+fn known_remote_display_version(id: ManagedComponentId, remote: &RemoteRelease) -> Option<String> {
+    if remote.unversioned_fallback { return None; }
+    let version = remote_release_display_version(id, remote);
+    (!version.trim().is_empty() && version != "-").then_some(version)
 }
 
 fn remote_release_display_version(id: ManagedComponentId, remote: &RemoteRelease) -> String {
@@ -1822,6 +1854,7 @@ fn latest_release_from_api(
     select_asset: impl Fn(&GithubReleaseAsset) -> bool,
 ) -> Result<RemoteRelease, String> {
     let release: GithubRelease = request_json(&url, proxy_url)?;
+    if release.tag_name.trim().is_empty() { return Err("Remote release has no version tag".into()); }
     let asset = release
         .assets
         .iter()
@@ -1832,8 +1865,30 @@ fn latest_release_from_api(
         // missing release metadata; never install a different OS/architecture.
         return Err(format!("No compatible release asset found for {}", id.label()));
     }
+    if id == ManagedComponentId::GalleryDl {
+        // This is an observation for passive-update development and support,
+        // NOT proof that a candidate or the installed EXE is authenticated.
+        // Never expose raw release asset URLs, digests, cookies or proxy data.
+        if let Some(asset) = &asset {
+            let expected_url = format!("https://codeberg.org/mikf/gallery-dl/releases/download/{}/{}",
+                release.tag_name, GALLERY_DL_ASSET_NAME);
+            let exact_count = release.assets.iter().filter(|item| item.name == GALLERY_DL_ASSET_NAME).count();
+            let numeric_tag = gallery_stable_version(&release.tag_name).is_some();
+            super::operation_diagnostics::record("dependency.gallery.release_metadata", serde_json::json!({
+                "stableNumericTag": numeric_tag,
+                "explicitStableRelease": release.draft == Some(false) && release.prerelease == Some(false),
+                "exactAsset": exact_count == 1 && asset.name == GALLERY_DL_ASSET_NAME && asset.url == expected_url,
+                "hasAssetId": asset.id.is_some_and(|id| id != 0),
+                "hasAssetSize": asset.size.is_some_and(|size| size != 0),
+                "hasAssetUpdateTime": asset.updated_at.as_ref().is_some_and(|time| !time.is_empty()),
+                "hasResolvedSha256": asset.checksum_sha256.as_deref().is_some_and(is_sha256_hex),
+                "hasApiSha256": release.assets.iter().any(|item| item.name == GALLERY_DL_ASSET_NAME && item.digest.as_deref().and_then(|digest| digest.strip_prefix("sha256:")).is_some_and(is_sha256_hex)),
+            }));
+        }
+    }
     Ok(RemoteRelease {
         tag: release.tag_name,
+        unversioned_fallback: false,
         name: release.name,
         url: release.html_url,
         notes_markdown: release.body,
@@ -1850,6 +1905,7 @@ fn github_latest_release_required_asset(
 ) -> Result<RemoteRelease, String> {
     let url = format!("https://api.github.com/repos/{owner}/{repo}/releases/latest");
     let release: GithubRelease = request_json(&url, proxy_url)?;
+    if release.tag_name.trim().is_empty() { return Err("Remote release has no version tag".into()); }
     let asset = release
         .assets
         .iter()
@@ -1859,6 +1915,7 @@ fn github_latest_release_required_asset(
 
     Ok(RemoteRelease {
         tag: release.tag_name,
+        unversioned_fallback: false,
         name: release.name,
         url: release.html_url,
         notes_markdown: release.body,
@@ -2415,6 +2472,21 @@ fn versions_equal(local: Option<&str>, remote: Option<&str>) -> bool {
         return false;
     };
     !local.is_empty() && local == remote
+}
+
+/// gallery-dl stable tags are numeric major.minor.patch, optionally prefixed
+/// by v. Development builds and arbitrary labels are not stable evidence.
+fn gallery_stable_version(tag: &str) -> Option<(u32, u32, u32)> {
+    let tag = tag.strip_prefix('v').unwrap_or(tag);
+    let mut parts = tag.split('.');
+    let mut number = || -> Option<u32> {
+        let part = parts.next()?;
+        if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit())
+            || (part.len() > 1 && part.starts_with('0')) { return None; }
+        part.parse().ok()
+    };
+    let version = (number()?, number()?, number()?);
+    parts.next().is_none().then_some(version)
 }
 
 fn normalize_version(value: &str) -> String {

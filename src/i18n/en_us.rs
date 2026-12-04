@@ -267,7 +267,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "advance.chapters" => "Chapters",
         "advance.download_range" => "Download range",
         "advance.always_show_download_range" => "Always show range selection",
-        "advance.chapter_download_compatibility_mode" => "Chapter download compatibility mode",
+        "advance.chapter_download_compatibility_mode" => "Precise cuts (re-encoding, slower)",
         "advance.file_time" => "File time",
         "advance.file_time.none" => "Do not change",
         "advance.file_time.upload_date" => "Use video upload date",

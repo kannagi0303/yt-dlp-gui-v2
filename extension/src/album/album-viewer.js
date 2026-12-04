@@ -7,6 +7,7 @@ function escapeSvgText(value) {
 import { isVideo } from './album-data.js';
 import { albumSpotlightSlides } from './album-spotlight-slides.js';
 import { installAlbumViewerWheel } from './album-viewer-wheel.js';
+import { installAlbumViewerOverlay } from './album-viewer-overlay.js';
 import { installAlbumVideoFallback } from './album-video-sources.js';
 
 /** Use Spotlight's own gallery navigation and fit/original-size toggle.
@@ -32,6 +33,7 @@ export function openAlbumViewer(media, index, gallery = {}, postByMediaIndex = [
   let generation = 0;
   let activeUrl = '';
   let releaseVideo = () => {};
+  let releaseOverlay = () => {};
   async function prepareSlide(oneBasedIndex) {
     const next = oneBasedIndex - 1;
     const requestGeneration = ++generation;
@@ -39,6 +41,7 @@ export function openAlbumViewer(media, index, gallery = {}, postByMediaIndex = [
     releaseVideo();
     releaseVideo = () => {};
     if (isVideo(media[next])) {
+      document.getElementById('spotlight')?.removeAttribute('data-album-overlays-hidden');
       const video = document.querySelectorAll('#spotlight .spl-pane')[next]?.querySelector('video');
       if (video) releaseVideo = installAlbumVideoFallback(video, media[next]);
       return;
@@ -60,17 +63,30 @@ export function openAlbumViewer(media, index, gallery = {}, postByMediaIndex = [
   }
   // Must precede show(): Spotlight registers its own capturing wheel listener there.
   const releaseWheel = installAlbumViewerWheel(Spotlight, wheelMode);
-  try { Spotlight.show(slides, {
-    index: index + 1, // Spotlight uses a 1-based gallery index.
-    preload: false,
-    autohide: false,
-    // Keep native previous/next navigation enabled in the control whitelist.
-    // autofit toggles fitted images to natural-pixel size inside the same viewer.
-    control: ['page', 'prev', 'next', 'autofit', 'zoom', 'fullscreen', 'close'],
-    theme: 'dark',
-    onchange: prepareSlide,
-    onclose: () => { closed = true; releaseVideo(); releaseWheel(); if (activeUrl) URL.revokeObjectURL(activeUrl); },
-  }); } catch (error) { releaseVideo(); releaseWheel(); throw error; }
+  try {
+    Spotlight.show(slides, {
+      index: index + 1, // Spotlight uses a 1-based gallery index.
+      preload: false,
+      autohide: false,
+      // Keep native previous/next and the natural-pixel-size toggle.
+      control: ['page', 'prev', 'next', 'autofit', 'zoom', 'fullscreen', 'close'],
+      theme: 'dark',
+      onchange: prepareSlide,
+      onclose: () => {
+        closed = true;
+        releaseVideo();
+        releaseWheel();
+        releaseOverlay();
+        if (activeUrl) URL.revokeObjectURL(activeUrl);
+      },
+    });
+    releaseOverlay = installAlbumViewerOverlay(document.getElementById('spotlight'), () => current >= 0 && !isVideo(media[current]));
+  } catch (error) {
+    releaseVideo();
+    releaseWheel();
+    releaseOverlay();
+    throw error;
+  }
 }
 
 export function closeAlbumViewer() { Spotlight.close(); }

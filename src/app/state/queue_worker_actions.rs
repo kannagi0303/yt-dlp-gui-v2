@@ -513,7 +513,7 @@ impl AppState {
 
         // The conversion and queue choices were frozen above, before admission.
         thread::spawn(move || {
-            run_download_worker(
+            let _ = run_download_worker(
                 tool_paths,
                 request,
                 item_id,
@@ -525,6 +525,7 @@ impl AppState {
                 tx,
                 child_handle,
                 cancel_requested,
+                false,
             );
         });
 
@@ -817,7 +818,7 @@ impl AppState {
             cancel_requested.clone(),
         );
         thread::spawn(move || {
-            run_download_worker(
+            let _ = run_download_worker(
                 tool_paths,
                 request,
                 item_id,
@@ -829,6 +830,7 @@ impl AppState {
                 tx,
                 child_handle,
                 cancel_requested,
+                false,
             );
         });
         Ok(())

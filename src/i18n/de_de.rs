@@ -279,9 +279,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "advance.chapters" => "Kapitel",
         "advance.download_range" => "Downloadbereich",
         "advance.always_show_download_range" => "Bereichsauswahl immer anzeigen",
-        "advance.chapter_download_compatibility_mode" => {
-            "Kompatibilitätsmodus für Kapitel-Download"
-        }
+        "advance.chapter_download_compatibility_mode" => "Präziser Schnitt (Neucodierung, langsamer)",
         "advance.file_time" => "Dateizeit",
         "advance.file_time.none" => "Nicht ändern",
         "advance.file_time.upload_date" => "Upload-Datum des Videos verwenden",

@@ -9,7 +9,7 @@ use std::thread;
 use super::download_worker::{request_download_stop, wait_download_child};
 use crate::infrastructure::download_workspace::{DownloadWorkspace, DELIVERY_CANCELLED};
 
-use crate::app::media_probe::{
+use crate::media_probe::{
     MediaProbeInfo, ffprobe_companion_path_for_ffmpeg, probe_media_with_ffprobe,
 };
 use crate::domain::{QueueItemId, WorkflowRunId};
@@ -913,8 +913,9 @@ fn run_ffmpeg_output_conversion(
         temp_output,
         media_probe,
     );
-    println!("[post-process] output encoder: {}", encoder.label());
-    println!("[post-process] output command: {command_line}");
+    // Shared Native Host stdout is reserved for binary Native Messaging.
+    eprintln!("[post-process] output encoder: {}", encoder.label());
+    eprintln!("[post-process] output command: {command_line}");
 
     let (mut child, mut process_guard) = crate::infrastructure::process_guard::spawn_tracked_child_for_task(&mut command, "ffmpeg post-process", workspace)
         .map_err(|error| format!("Could not start FFmpeg: {error}"))?;
@@ -927,7 +928,7 @@ fn run_ffmpeg_output_conversion(
     }
 
     let stdout_handle =
-        stdout.map(|stdout| thread::spawn(move || read_plain_process_stream(stdout, false)));
+        stdout.map(|stdout| thread::spawn(move || read_plain_process_stream(stdout)));
     let stderr_handle = stderr.map(|stderr| {
         let tx = tx.clone();
         thread::spawn(move || read_ffmpeg_progress_stream(stderr, item_id, workflow_id, tx))
@@ -1365,14 +1366,11 @@ fn is_generic_ffmpeg_failure_tail(line: &str) -> bool {
 // i18n-exempt:
 // Preserve raw stdout/stderr lines from external tools. The UI may summarize a
 // failure in the selected language, but raw details must stay copy/search-safe.
-fn read_plain_process_stream(stream: impl std::io::Read, is_stderr: bool) -> std::io::Result<Vec<String>> {
+fn read_plain_process_stream(stream: impl std::io::Read) -> std::io::Result<Vec<String>> {
     let mut lines = Vec::new();
     read_process_stream_lines(stream, |line| {
-        if is_stderr {
-            eprintln!("{line}");
-        } else {
-            println!("{line}");
-        }
+        // Preserve raw diagnostics without writing into the Native frame stream.
+        eprintln!("{line}");
         lines.push(line.to_owned());
     })?;
     Ok(lines)

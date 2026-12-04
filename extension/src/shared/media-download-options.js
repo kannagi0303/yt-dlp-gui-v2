@@ -1,6 +1,5 @@
 import { t } from './i18n.js';
-import { downloadTimeRangeFromChoice } from './download-time-range.js';
-import { chapterDownloadRangesFromChoice } from './download-chapter-range.js';
+import { resolvedDownloadSections } from './download-sections.js';
 
 function resolutionPixels(format) {
   const match = String(format.resolution || '').match(/(\d+)\s*x\s*(\d+)/i);
@@ -73,13 +72,6 @@ export function itemAudioPresence(item) {
   const states = (item.formats || []).map(formatAudioPresence);
   if (states.includes('present')) return 'present';
   return states.includes('unknown') ? 'unknown' : 'absent';
-}
-
-export function audioFormatSelectorVisible(contentKind, audioFormats, selectedVideo) {
-  if (contentKind === 'video') {
-    return selectedVideo?.kind !== 'muxed' && audioFormats.length > 0;
-  }
-  return !(audioFormats.length === 1 && audioFormats[0].kind === 'muxed');
 }
 
 function codecStartsWith(codec, prefixes) {
@@ -167,8 +159,8 @@ export function buildDownloadRequest(item, choice) {
     throw new Error(t('selectMergeAudioFormat'));
   }
   const muxed = !audioOnly && video.kind === 'muxed';
-  const downloadTimeRange = downloadTimeRangeFromChoice(choice);
-  const downloadChapterRanges = chapterDownloadRangesFromChoice(item, choice);
+  const downloadTimeRange = null;
+  const downloadChapterRanges = resolvedDownloadSections(item, choice);
   const chapterMode = ['off', 'download', 'embed'].includes(choice.chapterMode)
     ? choice.chapterMode
     : Boolean(choice.splitChapters) ? 'download' : 'off';
@@ -188,6 +180,7 @@ export function buildDownloadRequest(item, choice) {
     audioExt: audioOnly ? audio.audioExt || audio.ext || '' : muxed ? '' : audio?.ext || '',
     subtitleLanguage: audioOnly ? '' : choice.subtitleLanguage || '',
     subtitleAutomatic: !audioOnly && Boolean(choice.subtitleAutomatic),
+    subtitleAutoTranslated: !audioOnly && Boolean(choice.subtitleAutomatic && choice.subtitleAutoTranslated),
     subtitleMode: !audioOnly
       && choice.subtitleLanguage
       && ['download', 'embed'].includes(choice.subtitleMode)

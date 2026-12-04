@@ -31,6 +31,9 @@
   --egui-text-muted: #707070;
   --egui-button-text: #484848;
   --egui-link: #007da9;
+  --queue-accent-blue: #005ce6;
+  --queue-accent-green: #008020;
+  --queue-accent-red: #d20020;
   --egui-link-rgb: 0, 125, 169;
   --egui-selection: #90d1ff;
   --egui-selection-text: #00537d;
@@ -65,6 +68,9 @@
   --egui-text-muted: #8c8c8c;
   --egui-button-text: #b4b4b4;
   --egui-link: #00b5ff;
+  --queue-accent-blue: #2eabfe;
+  --queue-accent-green: #9acd32;
+  --queue-accent-red: #c44040;
   --egui-link-rgb: 0, 181, 255;
   --egui-selection: #005c80;
   --egui-selection-text: #c0deff;
@@ -177,18 +183,10 @@ body, .page, .page-content, .navbar, .toolbar { background-color: var(--egui-win
 .result-format-summary { min-width: 0; font-size: 12px; line-height: 1.5; color: var(--egui-text); overflow-wrap: anywhere; }
 .result-field, .container-label { box-sizing: border-box; min-width: 0; height: var(--ui-control-height); display: block; padding: 3px 5px; border: 1px solid var(--egui-border); border-radius: var(--ui-radius); background: var(--egui-extreme); color: var(--egui-text); text-align: left; font: inherit; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(a, button).result-field:hover:not(:disabled):not(.disabled):not([disabled]), .result-field:focus-visible { border-color: var(--egui-text-muted); cursor: pointer; }
-.result-options { display: flex; flex-wrap: wrap; gap: var(--ui-space) calc(2 * var(--ui-space)); margin: 4px 0 0; font-size: 12px; }
-.result-options > div { display: grid; gap: 2px; min-width: 0; }
-.result-options dt { color: var(--egui-text-muted); font-size: 11px; }
-.result-options dd { color: var(--egui-text); margin: 0; overflow-wrap: anywhere; }
 .container-label { background: var(--egui-widget); }
 .cover-count, .cover-status { position: absolute; padding: 2px 4px; background: rgb(0 0 0 / 85%); color: #fff; border-radius: 3px; font-size: 10px; }
 .cover-count { bottom: 3px; right: 3px; }
 .cover-status { top: 3px; right: 3px; }
 .result-task { color: var(--egui-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.result-content progress { width: 100%; height: 4px; accent-color: var(--egui-selection); }
 .download-toolbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--ui-space); width: 100%; }
 .home-navbar .navbar-inner, .download-toolbar-shell .toolbar-inner { padding-inline: var(--shadow-action-inset); }
-.home-navbar .preloader { width: 14px; height: 14px; }
-.analysis-status { display: flex; align-items: center; gap: var(--ui-space); color: var(--egui-text-muted); }
-.analysis-status .preloader { width: 16px; height: 16px; flex: none; }
