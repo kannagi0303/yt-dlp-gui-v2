@@ -17,7 +17,7 @@
   $: gallery = result.backend === 'g';
   $: locked = state.busy || state.analysisRunning || state.downloadRunning;
   $: task = itemTaskState(state, result.index, result.key);
-  $: settings = gallery ? [] : itemSettingsSummary(state, result.index, controller.storedDownloadChoice);
+  $: settings = gallery ? [] : itemSettingsSummary(state, result.index);
   $: selected = popupResultSelected(state, result, count);
   $: route = gallery ? `/gallery/${result.index}/` : `/item/${result.index}/`;
   $: mode = gallery ? controller.galleryModeForGroup(item, state) : '';
@@ -28,7 +28,6 @@
     if (gallery) controller.toggleGalleryGroup(result.index, event.currentTarget.checked);
     else controller.toggleSelection(result.index, event.currentTarget.checked);
   }
-  function prepare() { if (!gallery) controller.prepareDetail(result.index); }
 </script>
 
 {#snippet titleText(withSiteIcon)}
@@ -69,8 +68,8 @@
       </div>
     {:else}
       <Link href={route} class="queue-title-link" disabled={locked ? true : undefined} tabindex={locked ? -1 : undefined}
-        onClick={prepare} aria-label={`${t('downloadContent')} · ${title}`}>{@render titleText(false)}</Link>
-      <VideoQueueFields {item} index={result.index} saved={state.choices[result.index] || {}} {locked} />
+        aria-label={`${t('downloadContent')} · ${title}`}>{@render titleText(false)}</Link>
+      <VideoQueueFields {item} index={result.index} saved={state.choices[result.index]} analysis={state.analysis} {locked} />
     {/if}
     {#if settings.length}
       <dl class="result-options">

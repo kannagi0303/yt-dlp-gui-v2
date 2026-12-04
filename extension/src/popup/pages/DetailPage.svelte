@@ -43,7 +43,7 @@
   function setFileName(event) {
     const fileName = event.currentTarget.value.replace(/[\r\n]+/g, ' ');
     if (fileName !== event.currentTarget.value) event.currentTarget.value = fileName;
-    controller.setChoice(index, { fileName }, false);
+    controller.setChoice(index, { fileName });
   }
 
   function fileNameKeyDown(event) {
@@ -51,7 +51,7 @@
   }
 
   function clearFileName() {
-    controller.setChoice(index, { fileName: '' }, false);
+    controller.setChoice(index, { fileName: '' });
     fileNameInput?.focus();
   }
 
@@ -74,7 +74,7 @@
       ...(subtitleMode === 'off'
         ? { subtitleLanguage: '', subtitleAutomatic: false }
         : {}),
-    }, false);
+    });
   }
 
   function setChapters(event) {
@@ -93,7 +93,7 @@
 <Page name="detail">
   <Navbar title={t('downloadContent')} backLink={true} />
 
-  {#if vm}
+  {#if vm?.choice.contentKind}
     <article class="source-card">
       <SourcePreview sources={[vm.item.thumbnail].filter(Boolean)} siteIcon={state.sourceSiteIconUrl} />
       <div class="source-card-content"><div class="source-card-title">{vm.item.title || vm.item.url}</div><span class="result-date">{durationLabel(vm.item.duration)}</span></div>

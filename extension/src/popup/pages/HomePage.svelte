@@ -100,7 +100,8 @@
       <button class="download-location result-field" disabled={state.busy || state.analysisRunning || state.downloadRunning || download.browserOnly || !state.outputDirectory} aria-label={t('openDownloadFolder')} onclick={() => controller.openDirectory()}>{download.browserOnly ? t('browserDownloadDestination') : state.outputDirectory || t('downloadLocation')}</button>
       {#if state.downloadRunning}
         <Button small fill disabled={state.busy || state.currentTask?.state === 'stopping'} onClick={() => controller.stopDownload()}>{state.currentTask?.state === 'stopping' ? t('stopping') : t('stop')}</Button>
-      {:else}<Button small fill class="primary-action" disabled={download.disabled} onClick={() => controller.downloadSelected()}>{t('download')}</Button>{/if}
+      {:else}<button type="button" class="button button-small button-fill primary-action" disabled={download.disabled}
+        onclick={() => controller.downloadSelected()}>{t('download')}</button>{/if}
     </div>
   </Toolbar>
 </Page>

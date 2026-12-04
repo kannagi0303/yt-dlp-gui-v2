@@ -56,13 +56,13 @@
       rangeEndSeconds: null,
       chapterMode: 'off',
       chapters: 'full',
-    }, false);
+    });
   }
 
   function useFullVideo() {
     controller.setChoice(index, {
       chapterIndices: [],
-    }, false);
+    });
   }
 </script>
 

@@ -103,6 +103,7 @@ export function formatSummary(format, audio) {
   return [
     format.kind === 'muxed' ? 'V+A' : '',
     format.resolution,
+    format.dynamicRange,
     format.fps ? `${format.fps} fps` : '',
     codecs,
     filesizeLabel(format.filesize, format.filesizeApproximate),

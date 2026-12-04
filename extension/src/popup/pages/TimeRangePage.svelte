@@ -61,14 +61,14 @@
       chapterIndices: [],
       chapterMode: 'off',
       chapters: 'full',
-    }, false);
+    });
   }
 
   function clearRange() {
     controller.setChoice(index, {
       rangeStartSeconds: null,
       rangeEndSeconds: null,
-    }, false);
+    });
   }
 </script>
 

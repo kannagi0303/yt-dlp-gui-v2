@@ -13,6 +13,7 @@ import {
 import { selectedChapterIndicesFromChoice } from '../shared/download-chapter-range.js';
 import { t } from '../shared/i18n.js';
 import { protocolSupports } from '../shared/native-protocol.js';
+import { audioFormatsForChoice, resolvePopupDownloadChoice } from './popup-download-choice.js';
 
 export function analysisStatusText(state) {
   const key = {
@@ -60,20 +61,18 @@ export function pageSnapshotSummary(state) {
 export function detailViewModel(state, index) {
   const item = state.analysis?.items?.[index];
   if (!item) return null;
-  const choice = state.choices[index] || {};
-  const contentKind = choice.contentKind || 'video';
+  const requestChoice = resolvePopupDownloadChoice(item, state.choices[index], state.analysis);
+  const choice = {
+    ...requestChoice,
+    videoFormat: requestChoice.videoFormatId,
+    audioFormat: requestChoice.audioFormatId,
+    chapters: requestChoice.splitChapters ? 'split' : 'full',
+  };
+  const { contentKind } = choice;
   const videoFormats = formatsForContent(item, 'video');
-  const audioFormats = contentKind === 'audio'
-    ? formatsForContent(item, 'audio')
-    : formatsForContent(item, 'audio').filter(format => format.kind === 'audio');
+  const audioFormats = audioFormatsForChoice(item, contentKind);
   const selectedVideo = videoFormats.find(format => format.id === choice.videoFormat);
   const selectedAudio = audioFormats.find(format => format.id === choice.audioFormat);
-  const requestChoice = {
-    contentKind,
-    videoFormatId: choice.videoFormat || '',
-    audioFormatId: choice.audioFormat || '',
-    outputFormat: choice.outputFormat || '',
-  };
   const timeRange = downloadTimeRangeFromChoice(choice);
   const chapterIndices = selectedChapterIndicesFromChoice(item, choice);
   return {
@@ -85,7 +84,7 @@ export function detailViewModel(state, index) {
     selectedVideo,
     selectedAudio,
     showAudioFormat: audioFormatSelectorVisible(contentKind, audioFormats, selectedVideo),
-    outputs: outputFormatsForChoice(item, requestChoice),
+    outputs: contentKind ? outputFormatsForChoice(item, requestChoice) : [],
     subtitles: subtitleChoices(item),
     timeRange,
     timeRangeSummary: timeRange
@@ -101,10 +100,10 @@ export function detailViewModel(state, index) {
 }
 
 /** Main cards only expose active extras; off/full-file defaults stay in Detail. */
-export function itemSettingsSummary(state, index, storedChoice) {
+export function itemSettingsSummary(state, index) {
   const vm = detailViewModel(state, index);
-  if (!vm) return [];
-  const choice = storedChoice(vm.item, vm.choice);
+  if (!vm?.choice.contentKind) return [];
+  const { choice } = vm;
   const host = state.analysis?.host;
   const rows = [];
   const modeLabel = (prefix, mode) => t(`${prefix}${mode === 'embed' ? 'Embed' : mode === 'download' ? 'Download' : 'Off'}`);

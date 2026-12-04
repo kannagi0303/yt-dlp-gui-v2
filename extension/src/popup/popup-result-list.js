@@ -1,5 +1,6 @@
 import { galleryPostGroups } from '../shared/gallery-post-groups.js';
 import { isBrowserGalleryDownload, normalizeGalleryDownloadMode } from '../shared/gallery-download-mode.js';
+import { resolvePopupDownloadChoice } from './popup-download-choice.js';
 
 /** One visible list, with backend-local indexes retained for settings and selection. */
 export function popupResultItems(state) {
@@ -34,6 +35,8 @@ export function popupDownloadPresentation(state) {
     browserOnly: selected.length > 0 && selected.every(result => result.backend === 'g'
       && isBrowserGalleryDownload(galleryResultMode(state, result.item))),
     disabled: !selected.length || state.busy || state.analysisRunning || state.downloadRunning
+      || selected.some(result => result.backend === 'y'
+        && !resolvePopupDownloadChoice(result.item, state.choices[result.index], state.analysis).contentKind)
       || selected.some(result => result.backend === 'g'
         && !isBrowserGalleryDownload(galleryResultMode(state, result.item)) && !result.item.downloadUrl),
   };

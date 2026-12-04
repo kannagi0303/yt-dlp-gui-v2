@@ -42,12 +42,6 @@ export function formatsForContent(item, contentKind) {
     .sort(compareVideoQuality);
 }
 
-export function defaultFormatId(item, contentKind) {
-  const formats = formatsForContent(item, contentKind);
-  const preferred = contentKind === 'audio' ? item.defaultAudio : item.defaultVideo;
-  return formats.some(format => format.id === preferred) ? preferred : formats.at(0)?.id || '';
-}
-
 export function availableContentKinds(item) {
   return ['video', 'audio'].filter(kind => formatsForContent(item, kind).length > 0);
 }
@@ -143,25 +137,6 @@ export function resolvedOutputFormat(item, choice) {
     (choice.contentKind === 'audio' ? 'm4a' : 'mkv');
 }
 
-export function recommendedDownloadChoice(item, contentKind) {
-  const choice = {
-    contentKind,
-    videoFormatId: contentKind === 'video' ? defaultFormatId(item, 'video') : '',
-    audioFormatId: defaultFormatId(item, 'audio'),
-    subtitleLanguage: '',
-    subtitleAutomatic: false,
-    subtitleMode: 'off',
-    chapterMode: 'off',
-    splitChapters: false,
-    rangeStartSeconds: null,
-    rangeEndSeconds: null,
-    chapterIndices: [],
-    outputFormat: '',
-  };
-  choice.outputFormat = resolvedOutputFormat(item, choice);
-  return choice;
-}
-
 export function pageDownloadScope(url, sourceScope = 'unknown') {
   const parsed = new URL(url);
   const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
@@ -178,6 +153,7 @@ export function pageDownloadScope(url, sourceScope = 'unknown') {
 }
 
 export function buildDownloadRequest(item, choice) {
+  if (!choice.contentKind) throw new Error(t('noFormats'));
   const audioOnly = choice.contentKind === 'audio';
   const formats = item.formats || [];
   const video = audioOnly ? null : formats.find(value => value.id === choice.videoFormatId);

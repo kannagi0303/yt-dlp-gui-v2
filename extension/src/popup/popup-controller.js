@@ -14,20 +14,13 @@ import {
 import { normalizeRecognitionForAnalysis } from '../shared/analysis-backend-routing.js';
 import { completeBackendFailure, pendingBackendAnalyses, shouldAcceptBackendUpdate } from '../shared/analysis-state.js';
 import {
-  availableContentKinds,
   buildDownloadRequest,
-  defaultFormatId,
-  formatsForContent,
-  outputFormatsForChoice,
   pageDownloadScope,
-  recommendedDownloadChoice,
-  resolvedOutputFormat,
   subtitleChoices,
 } from '../shared/media-download-options.js';
 import { capturePagePreview } from '../shared/capture-page-preview.js';
+import { popupChoiceItemIdentity, resolvePopupDownloadChoice, savedChoiceForPopupItem } from './popup-download-choice.js';
 import { createPopupPageSource } from './popup-page-source.js';
-import { downloadTimeRangeFromChoice } from '../shared/download-time-range.js';
-import { selectedChapterIndicesFromChoice } from '../shared/download-chapter-range.js';
 import { NATIVE_HOST_HELP_URL } from '../shared/native-host-errors.js';
 import { protocolSupports } from '../shared/native-protocol.js';
 import { t } from '../shared/i18n.js';
@@ -98,17 +91,6 @@ function initialState() {
 
 function normalizedPlaylistItemLimit(value) {
   return Math.max(1, Math.min(100, Math.round(Number(value) || 32)));
-}
-
-function normalizedPostProcessMode(value, fallback = 'off') {
-  return ['off', 'download', 'embed'].includes(value) ? value : fallback;
-}
-
-function savedChapterMode(saved, fallback = 'off') {
-  if (['off', 'download', 'embed'].includes(saved.chapterMode)) return saved.chapterMode;
-  if (saved.chapters === 'split') return 'download';
-  if (saved.chapters === 'full') return 'off';
-  return normalizedPostProcessMode(fallback);
 }
 
 function nativeRequest(request) {
@@ -199,122 +181,6 @@ export function createPopupController() {
   const scopedStorageKey = (prefix, current = get(state)) =>
     `${prefix}:tab:${current.sourceTabId}:${current.analysisStorageScope ?? current.playlistScope}:${pageCacheUrl(current.sourceUrl)}`;
 
-  function subtitleIsAutomatic(item, language) {
-    return Boolean(language && (item.subtitles || []).find(
-      subtitle => subtitle.language === language,
-    )?.automatic);
-  }
-
-  function storedDownloadChoice(item, saved = {}) {
-    const contentKind = saved.contentKind === 'audio' && formatsForContent(item, 'audio').length
-      ? 'audio'
-      : 'video';
-    const recommended = recommendedDownloadChoice(item, contentKind);
-    const chapterIndices = selectedChapterIndicesFromChoice(item, saved);
-    const timeRange = chapterIndices.length ? null : downloadTimeRangeFromChoice(saved);
-    const thumbnailMode = normalizedPostProcessMode(
-      saved.thumbnailMode ?? get(state).analysis?.thumbnailMode,
-    );
-    const subtitleLanguage = contentKind === 'video' ? saved.subtitleLanguage || '' : '';
-    const subtitleMode = subtitleLanguage
-      ? normalizedPostProcessMode(
-          saved.subtitleMode,
-          saved.subtitleLanguage ? 'download' : 'off',
-        )
-      : 'off';
-    const chapterMode = !timeRange && chapterIndices.length === 0 && item.chapterCount > 0
-      ? savedChapterMode(saved, get(state).analysis?.chapterMode)
-      : 'off';
-    const requestedOutputFormat = saved.outputFormat || recommended.outputFormat;
-    return {
-      ...recommended,
-      fileName: typeof saved.fileName === 'string' ? saved.fileName : item.title || '',
-      rangeStartSeconds: timeRange?.startSeconds ?? null,
-      rangeEndSeconds: timeRange?.endSeconds ?? null,
-      chapterIndices,
-      videoFormatId: contentKind === 'video'
-        ? saved.videoFormat || recommended.videoFormatId
-        : '',
-      audioFormatId: saved.audioFormat || recommended.audioFormatId,
-      subtitleLanguage,
-      subtitleAutomatic: contentKind === 'video'
-        && subtitleIsAutomatic(item, saved.subtitleLanguage),
-      subtitleMode,
-      chapterMode,
-      splitChapters: ['download', 'embed'].includes(chapterMode),
-      thumbnailMode,
-      outputFormat: thumbnailMode === 'embed' && requestedOutputFormat === 'webm'
-        ? 'mkv'
-        : requestedOutputFormat,
-    };
-  }
-
-  function normalizeChoice(index, requestedKind) {
-    const current = get(state);
-    const item = current.analysis?.items?.[index];
-    if (!item) return null;
-    const saved = current.choices[index] || {};
-    const chapterIndices = selectedChapterIndicesFromChoice(item, saved);
-    const timeRange = chapterIndices.length ? null : downloadTimeRangeFromChoice(saved);
-    const kinds = availableContentKinds(item);
-    const contentKind = requestedKind && kinds.includes(requestedKind)
-      ? requestedKind
-      : saved.contentKind === 'audio' && kinds.includes('audio') ? 'audio' : 'video';
-    const videoFormats = formatsForContent(item, 'video');
-    const audioFormats = contentKind === 'audio'
-      ? formatsForContent(item, 'audio')
-      : formatsForContent(item, 'audio').filter(format => format.kind === 'audio');
-    const videoFormat = videoFormats.some(format => format.id === saved.videoFormat)
-      ? saved.videoFormat
-      : defaultFormatId(item, 'video');
-    const audioFormat = audioFormats.some(format => format.id === saved.audioFormat)
-      ? saved.audioFormat
-      : defaultFormatId(item, 'audio');
-    const requestChoice = {
-      ...storedDownloadChoice(item, saved),
-      contentKind,
-      videoFormatId: contentKind === 'video' ? videoFormat : '',
-      audioFormatId: audioFormat,
-    };
-    const outputs = outputFormatsForChoice(item, requestChoice);
-    const derivedOutput = resolvedOutputFormat(item, requestChoice);
-    let outputFormat = outputs.includes(saved.outputFormat)
-      ? saved.outputFormat
-      : outputs.includes(derivedOutput) ? derivedOutput : outputs[0] || '';
-    const thumbnailMode = normalizedPostProcessMode(
-      saved.thumbnailMode ?? current.analysis?.thumbnailMode,
-    );
-    const subtitleLanguage = contentKind === 'video' ? saved.subtitleLanguage || '' : '';
-    const subtitleMode = subtitleLanguage
-      ? normalizedPostProcessMode(
-          saved.subtitleMode,
-          saved.subtitleLanguage ? 'download' : 'off',
-        )
-      : 'off';
-    const chapterMode = !timeRange && chapterIndices.length === 0 && item.chapterCount > 0
-      ? savedChapterMode(saved, current.analysis?.chapterMode)
-      : 'off';
-    if (thumbnailMode === 'embed' && outputFormat === 'webm') outputFormat = 'mkv';
-    return {
-      ...saved,
-      fileName: typeof saved.fileName === 'string' ? saved.fileName : item.title || '',
-      rangeStartSeconds: timeRange?.startSeconds ?? null,
-      rangeEndSeconds: timeRange?.endSeconds ?? null,
-      chapterIndices,
-      contentKind,
-      videoFormat,
-      audioFormat,
-      subtitleLanguage,
-      subtitleAutomatic: contentKind === 'video'
-        && subtitleIsAutomatic(item, saved.subtitleLanguage),
-      subtitleMode,
-      chapterMode,
-      chapters: ['download', 'embed'].includes(chapterMode) ? 'split' : 'full',
-      thumbnailMode,
-      outputFormat,
-    };
-  }
-
   function persistChoices(choices) {
     patch({ choices });
     chrome.storage.session.set({ [scopedStorageKey('choices')]: choices });
@@ -327,19 +193,21 @@ export function createPopupController() {
     const subtitle = subtitleChoices(item).find(option => option.language === language);
     const modes = ['download', 'embed'];
     const configured = current.analysis?.subtitleMode;
-    const saved = current.choices[index]?.subtitleMode;
+    const saved = savedChoiceForPopupItem(item, current.choices[index]).subtitleMode;
     const defaultMode = protocolSupports(current.analysis?.host, 'postprocess.subtitle-mode.v1')
       && modes.includes(configured) ? configured : 'download';
     setChoice(index, {
       subtitleLanguage: subtitle?.language || '',
       subtitleAutomatic: Boolean(subtitle?.automatic),
       subtitleMode: subtitle ? (modes.includes(saved) ? saved : defaultMode) : 'off',
-    }, false);
+    });
   }
 
-  function setChoice(index, values, normalize = true) {
+  function setChoice(index, values) {
     const current = get(state);
-    const existing = current.choices[index] || {};
+    const item = current.analysis?.items?.[index];
+    if (!item) return;
+    const existing = savedChoiceForPopupItem(item, current.choices[index]);
     const requested = { ...values };
     if (['off', 'download', 'embed'].includes(requested.chapterMode)) {
       requested.chapters = requested.chapterMode === 'off' ? 'full' : 'split';
@@ -349,33 +217,21 @@ export function createPopupController() {
         requested.chapterIndices = [];
       }
     }
-    if (requested.thumbnailMode === 'embed'
-        && (requested.outputFormat ?? existing.outputFormat) === 'webm') {
-      requested.outputFormat = 'mkv';
-    } else if (requested.outputFormat === 'webm'
-        && (requested.thumbnailMode ?? existing.thumbnailMode) === 'embed') {
-      requested.thumbnailMode = 'download';
+    if (requested.thumbnailMode === 'embed' || requested.outputFormat === 'webm') {
+      const effective = resolvePopupDownloadChoice(item, existing, current.analysis);
+      if (requested.thumbnailMode === 'embed'
+          && (requested.outputFormat ?? effective.outputFormat) === 'webm') {
+        requested.outputFormat = 'mkv';
+      } else if (requested.outputFormat === 'webm'
+          && (requested.thumbnailMode ?? effective.thumbnailMode) === 'embed') {
+        requested.thumbnailMode = 'download';
+      }
     }
     const choices = {
       ...current.choices,
-      [index]: { ...existing, ...requested },
+      [index]: { ...existing, ...requested, sourceItemIdentity: popupChoiceItemIdentity(item) },
     };
-    patch({ choices });
-    if (normalize) {
-      const normalized = normalizeChoice(index, choices[index].contentKind);
-      if (normalized) choices[index] = normalized;
-    }
-    persistChoices({ ...choices });
-  }
-
-  function downloadChoiceAvailable(item, saved) {
-    if (!item) return false;
-    try {
-      buildDownloadRequest(item, storedDownloadChoice(item, saved));
-      return true;
-    } catch {
-      return false;
-    }
+    persistChoices(choices);
   }
 
   function toggleGalleryGroup(index, selected) {
@@ -851,6 +707,18 @@ export function createPopupController() {
     const requestScope = retryBackend
       ? current.analysisStorageScope ?? current.playlistScope : current.playlistScope;
     restoreRevision += 1; // A new command supersedes any in-flight initial snapshot.
+    // Choices saved by earlier releases were keyed by result index only.
+    // Bind them to the old results before a new analysis can reorder the list.
+    if (analysisTools.includes('y')) {
+      const choices = { ...latest.choices };
+      for (const [index, choice] of Object.entries(choices)) {
+        if (choice.sourceItemIdentity) continue;
+        const item = latest.analysis?.items?.[index];
+        if (item) choices[index] = { ...choice, sourceItemIdentity: popupChoiceItemIdentity(item) };
+        else delete choices[index];
+      }
+      persistChoices(choices);
+    }
     const pending = pendingBackendAnalyses(analysisTools, current.playlistItemLimit);
     const analysisByBackend = retryBackend
       ? { ...current.analysisByBackend, [retryBackend]: pending[retryBackend] } : pending;
@@ -946,7 +814,7 @@ export function createPopupController() {
         return;
       }
       const videoRequests = selected.filter(result => result.backend === 'y').map(result => ({
-        ...buildDownloadRequest(result.item, storedDownloadChoice(result.item, current.choices[result.index])),
+        ...buildDownloadRequest(result.item, resolvePopupDownloadChoice(result.item, current.choices[result.index], current.analysis)),
         sourcePageUrl: current.sourceUrl,
         sourceTabId: current.sourceTabId,
         sourceItemIndex: result.index,
@@ -1094,13 +962,6 @@ export function createPopupController() {
     });
   }
 
-  function prepareDetail(index) {
-    const choice = normalizeChoice(index);
-    if (!choice) return;
-    persistChoices({ ...get(state).choices, [index]: choice });
-  }
-
-
   async function saveSiteCookies(source) {
     const current = get(state);
     if (current.busy || current.analysisRunning || current.downloadRunning || current.cookieSaveRunning) return;
@@ -1210,7 +1071,6 @@ export function createPopupController() {
     setPlaylistScope,
     setPlaylistItemLimit,
     toggleSelection,
-    prepareDetail,
     setChoice,
     setSubtitle,
     chooseDirectory,
@@ -1219,7 +1079,5 @@ export function createPopupController() {
     setAnalysisTool,
     setAlbumWheelMode,
     detectAnalysisTools,
-    storedDownloadChoice,
-    downloadChoiceAvailable,
   };
 }

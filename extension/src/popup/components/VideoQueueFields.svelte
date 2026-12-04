@@ -1,35 +1,40 @@
 <script>
   import { Link } from 'framework7-svelte';
   import { popupController as controller } from '../popup-runtime.js';
-  import { audioFormatSelectorVisible, formatsForContent, outputFormatsForChoice, subtitleChoices } from '../../shared/media-download-options.js';
+  import { audioFormatSelectorVisible, outputFormatsForChoice, subtitleChoices } from '../../shared/media-download-options.js';
+  import { audioFormatsForChoice, resolvePopupDownloadChoice } from '../popup-download-choice.js';
   import { formatSummary } from '../../shared/format-display.js';
   import { t } from '../../shared/i18n.js';
 
   export let item;
   export let index;
   export let saved;
+  export let analysis;
   export let locked;
 
-  $: choice = controller.storedDownloadChoice(item, saved);
+  $: choice = resolvePopupDownloadChoice(item, saved, analysis);
   $: video = item.formats?.find(format => format.id === choice.videoFormatId);
   $: audio = item.formats?.find(format => format.id === choice.audioFormatId);
-  $: separateAudio = formatsForContent(item, 'audio').filter(format => format.kind === 'audio');
-  $: showAudio = choice.contentKind === 'audio' || audioFormatSelectorVisible(choice.contentKind, separateAudio, video);
+  $: audioFormats = audioFormatsForChoice(item, choice.contentKind);
+  $: showAudio = choice.contentKind === 'audio' || audioFormatSelectorVisible(choice.contentKind, audioFormats, video);
   $: subtitles = subtitleChoices(item);
-  $: outputs = [...new Set([choice.outputFormat, ...outputFormatsForChoice(item, choice)].filter(Boolean))];
+  $: outputs = outputFormatsForChoice(item, choice);
   $: formatRows = [
     ...(choice.contentKind === 'video' ? [{ kind: 'video', label: t('summaryVideo'), format: video }] : []),
     ...(showAudio ? [{ kind: 'audio', label: t('summaryAudio'), format: audio }] : []),
   ];
 </script>
 
+{#if !choice.contentKind}
+  <div class="result-task">{t('noFormats')}</div>
+{:else}
 <div class="result-fields">
   {#each formatRows as row (row.kind)}
     {@const summary = formatSummary(row.format, row.kind === 'audio')}
     <span class="queue-label">{row.label}</span>
     <Link href={`/item/${index}/format/${row.kind}/`} class="result-field queue-format"
       disabled={locked ? true : undefined} tabindex={locked ? -1 : undefined} title={summary}
-      aria-label={`${row.label} · ${summary}`} onClick={() => controller.prepareDetail(index)}>
+      aria-label={`${row.label} · ${summary}`}>
       <span class="field-value">{summary}</span>
     </Link>
   {/each}
@@ -49,13 +54,14 @@
   <div class="queue-file">
     <input id={`queue-file-${index}`} type="text" class="shared-text-field" maxlength="200" spellcheck="false"
       value={choice.fileName} placeholder={item.title || ''} disabled={locked}
-      oninput={event => controller.setChoice(index, { fileName: event.currentTarget.value }, false)} />
+      oninput={event => controller.setChoice(index, { fileName: event.currentTarget.value })} />
     <select class="shared-select-field" aria-label={t('output')} value={choice.outputFormat} disabled={locked}
       onchange={event => controller.setChoice(index, { outputFormat: event.currentTarget.value })}>
       {#each outputs as output (output)}<option value={output}>.{output}</option>{/each}
     </select>
   </div>
 </div>
+{/if}
 
 <style>
   .result-fields { grid-template-columns: auto minmax(0, 1fr); }
