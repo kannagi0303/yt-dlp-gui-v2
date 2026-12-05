@@ -1147,7 +1147,7 @@ impl AppConfig {
         adopt_fields!(
             download_dir, cache_location_mode, cache_dir, yt_dlp_config_path, force_analysis,
             proxy_enabled, proxy_url, no_check_certificates, impersonate, concurrent_fragments,
-            live_from_start, limit_rate, chapter_compatibility_mode, file_time_mode, use_aria2,
+            live_from_start, limit_rate, chapter_compatibility_mode, always_show_download_range, file_time_mode, use_aria2,
             auto_update_dependencies, batch_limit_enabled, batch_limit_count, unknown_filesize_format_policy,
             thumbnail_mode, subtitle_mode, chapter_mode,
             post_download_conversion_enabled,

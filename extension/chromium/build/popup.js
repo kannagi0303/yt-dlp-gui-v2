@@ -2298,12 +2298,7 @@ function or() {
 					sourceItemKey: e.key,
 					sourceAnalysisStartedAt: n.unifiedAnalysis?.request?.startedAt
 				};
-			}), l = [...s, ...o];
-			if (l.length > 100) {
-				d(Q("downloadListInvalid"), !0);
-				return;
-			}
-			let u = i.map(({ group: e }) => e), f = [.../* @__PURE__ */ new Set([...pt(u), ...s.map((e) => `${new URL(e.url).origin}/*`)])];
+			}), l = [...s, ...o], u = i.map(({ group: e }) => e), f = [.../* @__PURE__ */ new Set([...pt(u), ...s.map((e) => `${new URL(e.url).origin}/*`)])];
 			if (!await ze(f)) {
 				d(Q("permissionRequired"), !0);
 				return;

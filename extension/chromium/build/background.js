@@ -1429,7 +1429,7 @@ async function dt(t) {
 		ok: !1,
 		message: e("downloadAlreadyRunning")
 	};
-	if (!Array.isArray(t) || !t.length || t.length > 100 || t.some((e) => !["download", "exportTrack"].includes(e?.action) || !e.url) || t.some((e) => e.action === "exportTrack") && (t.length !== 1 || ![
+	if (!Array.isArray(t) || !t.length || t.some((e) => !["download", "exportTrack"].includes(e?.action) || !e.url) || t.some((e) => e.action === "exportTrack") && (t.length !== 1 || ![
 		"video",
 		"audio",
 		"subtitle"
