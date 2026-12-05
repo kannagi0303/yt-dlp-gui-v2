@@ -29,6 +29,7 @@ const TASK_EVENT = 'YT_DLP_GUI_TASK_EVENT';
 const ANALYSIS_EVENT = 'YT_DLP_GUI_ANALYSIS_EVENT';
 const ENABLED_ICONS = { 16: '/icons/app-enabled-16.png', 32: '/icons/app-enabled-32.png' };
 const GRAY_ICONS = { 16: '/icons/app-disabled-16.png', 32: '/icons/app-disabled-32.png' };
+const actionUpdates = new Map();
 const ACTION_STATES = {
   analyzing: { badge: '', color: '#1f5fbf', label: t('analyzingFormats') },
   analyzed: { badge: '', color: '#1f5fbf', label: t('formatsAnalyzed') },
@@ -65,7 +66,19 @@ function reportActionStateError(error) {
   console.error('[toolbar-state]', error);
 }
 
-async function updateActionForTab(tabId, url) {
+function queueActionUpdate(tabId, update) {
+  const previous = actionUpdates.get(tabId) || Promise.resolve();
+  const operation = previous.catch(() => {}).then(update);
+  actionUpdates.set(tabId, operation);
+  const release = () => {
+    if (actionUpdates.get(tabId) === operation) actionUpdates.delete(tabId);
+  };
+  operation.then(release, release);
+  return operation;
+}
+
+async function renderActionForTab(tabId) {
+  const { url } = await chrome.tabs.get(tabId);
   let eligible = false;
   let known = false;
   try {
@@ -96,17 +109,21 @@ async function updateActionForTab(tabId, url) {
   await (eligible ? chrome.action.enable(tabId) : chrome.action.disable(tabId));
 }
 
+function updateActionForTab(tabId) {
+  return queueActionUpdate(tabId, () => renderActionForTab(tabId));
+}
+
+function clearActionState(tabId) {
+  return queueActionUpdate(tabId, () => chrome.storage.session.remove(`actionState:tab:${tabId}`));
+}
+
 async function setActionState(tabId, state, count = 0) {
   if (!Number.isInteger(tabId)) return;
   const key = `actionState:tab:${tabId}`;
-  if (state) await chrome.storage.session.set({ [key]: { operation: state, count } });
-  else await chrome.storage.session.remove(key);
-  try {
-    const tab = await chrome.tabs.get(tabId);
-    await updateActionForTab(tabId, tab.url);
-  } catch (error) {
-    reportActionStateError(error);
-  }
+  await queueActionUpdate(tabId, async () => {
+    await chrome.storage.session.set({ [key]: { operation: state, count } });
+    await renderActionForTab(tabId);
+  });
 }
 
 function tabScopedStoragePrefixes(tabId) {
@@ -171,10 +188,9 @@ async function clearTabDocumentState(tabId) {
   await waitTabAnalysisWrites(tabId);
   const prefixes = tabScopedStoragePrefixes(tabId);
   const saved = await chrome.storage.session.get(null);
-  const keys = Object.keys(saved).filter(key =>
-    key === `actionState:tab:${tabId}`
-    || prefixes.some(prefix => key.startsWith(prefix)));
+  const keys = Object.keys(saved).filter(key => prefixes.some(prefix => key.startsWith(prefix)));
   if (keys.length) await chrome.storage.session.remove(keys);
+  await clearActionState(tabId);
 }
 
 // SPA tracking-query changes keep the same source; a full reload clears all
@@ -187,16 +203,19 @@ async function clearOtherTabPageState(tabId, keepPageUrl) {
   const keys = Object.keys(saved).filter(key =>
     prefixes.some(prefix => key.startsWith(prefix))
     && !belongsToPage(key, keepPageUrl));
-  if (keys.length) await chrome.storage.session.remove([...keys, `actionState:tab:${tabId}`]);
+  if (keys.length) {
+    await chrome.storage.session.remove(keys);
+    await clearActionState(tabId);
+  }
 }
 
 async function updateActiveAction() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id != null) await updateActionForTab(tab.id, tab.url);
+  if (tab?.id != null) await updateActionForTab(tab.id);
 }
 
 const tabDocumentResets = createTabDocumentResetState();
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   const documentChanged = Boolean(changeInfo.url);
   const reloading = changeInfo.status === 'loading';
   let reset = null;
@@ -211,7 +230,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   const update = async () => {
     if (reset) await reset;
     if (reloading || changeInfo.url || changeInfo.status === 'complete') {
-      await updateActionForTab(tabId, changeInfo.url || tab.url);
+      await updateActionForTab(tabId);
     }
   };
   update().catch(reportActionStateError);
@@ -221,7 +240,7 @@ chrome.tabs.onRemoved.addListener(tabId => {
   tabDocumentResets.reset(tabId, () => clearTabDocumentState(tabId)).catch(reportActionStateError);
 });
 chrome.tabs.onActivated.addListener(({ tabId }) => {
-  chrome.tabs.get(tabId).then(tab => updateActionForTab(tabId, tab.url)).catch(reportActionStateError);
+  updateActionForTab(tabId).catch(reportActionStateError);
 });
 chrome.windows?.onFocusChanged?.addListener(() => updateActiveAction().catch(reportActionStateError));
 chrome.runtime.onInstalled.addListener(() => {

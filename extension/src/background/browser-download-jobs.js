@@ -49,9 +49,9 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
     task = { ...task, ...update, revision: (task.revision || 0) + 1 };
     const snapshot = task;
     if (!requireSaved) chrome.runtime.sendMessage({ type: BROWSER_DOWNLOAD_EVENT, task: snapshot }).catch(() => {});
-    const pending = { snapshot };
     // Admission precedes browser side effects. Every later snapshot keeps all
-    // observed download IDs, and startup never replays an interrupted batch.
+    // observed download IDs. A coalesced snapshot also keeps any queued admission.
+    const pending = { ...pendingWrite, snapshot };
     const saved = requireSaved ? new Promise((resolve, reject) => Object.assign(pending, { resolve, reject })) : undefined;
     pendingWrite = pending;
     if (!writing) void writeSnapshots();
@@ -183,7 +183,8 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
       try { await publish({}, true); }
       catch (error) {
         aborter = null;
-        task = previous;
+        task = { ...previous, revision: task.revision };
+        publish({});
         throw Error(t('browserJobStateFailed'), { cause: error });
       }
       const accepted = { ...task };
