@@ -6,29 +6,53 @@
 
 A graphical frontend for media downloaders.
 
+### Desktop Application (yt-dlp-gui)
+
 <img src="./screenshot01.png" width="633" alt="yt-dlp-gui screenshot">
 
-### Overview
+#### Overview
 
 - Newly rebuilt version of [yt-dlp-gui](https://github.com/kannagi0303/yt-dlp-gui).
 - Windows portable application. No app installation needed.
-- Install required tools in the app: [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org/), and [Deno](https://deno.com/) for YouTube.
+- In-app installation and automatic updates for required tools (e.g. [yt-dlp](https://github.com/yt-dlp/yt-dlp)).
+- Supports [gallery-dl](https://github.com/mikf/gallery-dl) (Experimental).
 - Localized interface.
+
+### Browser Extension (yt-dlp-host)
+
+#### Overview
+
+- **No need to download or run `yt-dlp-gui.exe`.**
+- Same downloading features as the desktop application.
+- Designed specifically for the browser extension.
+- Lightweight standalone executable.
+- Shares settings, tools, and cache with yt-dlp-gui when placed in the same folder.
+- Manage settings and required tools directly from the browser extension.
+- Windows portable application. No app installation needed.
 
 ### Installation
 
-#### Main app
+#### Desktop Application (yt-dlp-gui)
 
 1. Download `yt-dlp-gui.exe` from [Releases](https://github.com/kannagi0303/yt-dlp-gui-v2/releases/latest).
 2. Run `yt-dlp-gui.exe`.
+3. To use the browser extension, enable **Native Messaging** in **Options**.
 
-#### Browser extension
+#### Standalone Host (yt-dlp-host)
 
-1. Choose which executable will handle the extension:
-   - **Desktop GUI**. Run `yt-dlp-gui.exe` and enable **Native Messaging** in **Options**.
-   - **Standalone Host**. For releases that include `yt-dlp-host.exe`, place it in a portable folder and run it once to register it. If you also use the GUI, keep both executables in the same folder to share settings and tools.
-2. Extract `extension.zip` to a folder you will keep. Open `chrome://extensions` in Chrome or Brave, or `edge://extensions` in Edge.
-3. Turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. For a source checkout, select `extension/chromium`.
+1. Download `yt-dlp-host.exe` from [Releases](https://github.com/kannagi0303/yt-dlp-gui-v2/releases/latest).
+2. Place it in a folder you will keep.
+3. Run `yt-dlp-host.exe` once to register it with your browser.
+
+If you also use the desktop application, keep both executables in the same folder to share settings, tools, and cache.
+
+#### Browser Extension
+
+1. Complete either the Desktop Application or Standalone Host setup above.
+2. Download and extract `extension.zip` to a folder you will keep.
+3. Open `chrome://extensions` in Chrome or Brave, or `edge://extensions` in Edge.
+4. Turn on **Developer mode**.
+5. Click **Load unpacked** and select the folder containing `manifest.json`.
 
 If another desktop installation already handles the extension, disable Native Messaging there before registering a Host from a different folder.
 
