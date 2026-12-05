@@ -24,11 +24,13 @@ A graphical frontend for media downloaders.
 
 #### Browser extension
 
-1. Start `yt-dlp-gui.exe` once. In **Options**, make sure **Native Messaging** is enabled.
-2. Open `chrome://extensions` in Chrome or Brave, or `edge://extensions` in Edge.
-3. Turn on **Developer mode**, click **Load unpacked**, and select the `extension/chromium` folder.
+1. Choose which executable will handle the extension:
+   - **Desktop GUI**. Run `yt-dlp-gui.exe` and enable **Native Messaging** in **Options**.
+   - **Standalone Host**. For releases that include `yt-dlp-host.exe`, place it in a portable folder and run it once to register it. If you also use the GUI, keep both executables in the same folder to share settings and tools.
+2. Extract `extension.zip` to a folder you will keep. Open `chrome://extensions` in Chrome or Brave, or `edge://extensions` in Edge.
+3. Turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. For a source checkout, select `extension/chromium`.
 
-If the extension is in a ZIP file, unzip it first.
+If another desktop installation already handles the extension, disable Native Messaging there before registering a Host from a different folder.
 
 ### Authors
 

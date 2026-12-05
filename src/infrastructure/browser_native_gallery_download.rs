@@ -16,12 +16,18 @@ use crate::{
     infrastructure::gallery_canonical_metadata::map_gallery_artifact_metadata,
     infrastructure::{
         gallery_dl::{
-            GalleryDlMetadataEvent, PreparedGalleryDlDownload, parse_gallery_dl_download_event,
+            GALLERY_POST_COMPLETED_MARKER, GalleryDlMetadataEvent, PreparedGalleryDlDownload,
+            parse_gallery_dl_download_event,
         },
         gallery_xmp::write_gallery_xmp,
         spawn_tracked_child,
     },
 };
+
+enum GalleryProducerEvent {
+    Media(GalleryDlMetadataEvent),
+    PostCompleted,
+}
 
 // Keep framed stdout on its owning thread while the existing producer and
 // XMP worker report verified media counts. No estimated percentage.
@@ -30,7 +36,7 @@ pub(super) fn stream_gallery_download(
     cancelled: &AtomicBool,
     private_root: &Path,
     writer: &mut impl Write,
-) -> Result<Vec<PathBuf>, String> {
+) -> Result<(Vec<PathBuf>, usize), String> {
     let (tx, rx) = mpsc::channel();
     let trace = crate::infrastructure::operation_diagnostics::current_trace();
     thread::scope(|scope| {
@@ -39,12 +45,12 @@ pub(super) fn stream_gallery_download(
             run_gallery_download(prepared, cancelled, Some(private_root), tx)
         });
         let mut response_error = None;
-        for (count, date) in rx {
+        for (count, posts, date) in rx {
             if response_error.is_some() || cancelled.load(Ordering::Acquire) { continue; }
             if let Err(error) = super::write_response(&mut *writer, &super::NativeResponse {
                 ok: true, message: "gallery-dl media downloaded",
                 data: Some(serde_json::json!({"event":"progress", "backend":"g",
-                    "galleryMediaCount": count, "galleryDate": date})),
+                    "galleryMediaCount": count, "galleryPostCount": posts, "galleryDate": date})),
             }) {
                 response_error = Some(error);
                 cancelled.store(true, Ordering::Release);
@@ -61,8 +67,8 @@ fn run_gallery_download(
     mut prepared: PreparedGalleryDlDownload,
     cancelled: &AtomicBool,
     private_root: Option<&Path>,
-    progress: mpsc::Sender<(usize, Option<String>)>,
-) -> Result<Vec<PathBuf>, String> {
+    progress: mpsc::Sender<(usize, usize, Option<String>)>,
+) -> Result<(Vec<PathBuf>, usize), String> {
     let mut diagnostic = crate::infrastructure::operation_diagnostics::OperationSpan::start(
         "host.gallery.download",
         serde_json::json!({"command": crate::infrastructure::operation_diagnostics::command_context(&prepared.command)}),
@@ -84,17 +90,27 @@ fn run_gallery_download(
     let (status, stdout_result, metadata_result, stderr_result) = thread::scope(|scope| {
         // Keep pipe reads independent of XMP writes without retaining the whole
         // gallery in memory. On errors/cancellation still drain the process pipes.
-        let (tx, rx) = mpsc::sync_channel::<GalleryDlMetadataEvent>(16);
+        let (tx, rx) = mpsc::sync_channel::<GalleryProducerEvent>(16);
         let trace = crate::infrastructure::operation_diagnostics::current_trace();
-        let metadata_worker = scope.spawn(move || -> Result<Vec<PathBuf>, String> {
+        let metadata_worker = scope.spawn(move || -> Result<(Vec<PathBuf>, usize), String> {
             let _scope = crate::infrastructure::operation_diagnostics::enter(&trace);
             let mut paths = Vec::new();
             let mut observed = std::collections::HashMap::new();
             let mut first_error = None;
-            for mut event in rx {
+            let mut posts = 0;
+            let mut date = None;
+            for event in rx {
                 if cancelled.load(Ordering::Acquire) {
                     break;
                 }
+                let mut event = match event {
+                    GalleryProducerEvent::Media(event) => event,
+                    GalleryProducerEvent::PostCompleted => {
+                        posts += 1;
+                        let _ = progress.send((paths.len(), posts, date.clone()));
+                        continue;
+                    }
+                };
                 if let Some(root) = private_root {
                     match crate::infrastructure::gallery_workspace::verified_gallery_media(root, &event.artifact.path) {
                         Ok(path) => {
@@ -123,11 +139,12 @@ fn run_gallery_download(
                         event.artifact.path.display()
                     );
                 }
-                let date = event.artifact.date.as_deref()
-                    .map(|value| value.chars().take(10).collect::<String>());
-                let _ = progress.send((paths.len(), date));
+                if let Some(value) = fields.created_at.as_deref() {
+                    date = Some(value.chars().take(10).collect::<String>());
+                }
+                let _ = progress.send((paths.len(), posts, date.clone()));
             }
-            first_error.map_or(Ok(paths), Err)
+            first_error.map_or(Ok((paths, posts)), Err)
         });
         let stdout_reader = scope.spawn(move || -> Result<(), String> {
             let mut reader = BufReader::new(stdout);
@@ -143,7 +160,12 @@ fn run_gallery_download(
                     break;
                 }
                 let line = String::from_utf8_lossy(&raw_line);
-                match parse_gallery_dl_download_event(&line) {
+                let event = if line.trim() == GALLERY_POST_COMPLETED_MARKER {
+                    Some(Ok(GalleryProducerEvent::PostCompleted))
+                } else {
+                    parse_gallery_dl_download_event(&line).map(|event| event.map(GalleryProducerEvent::Media))
+                };
+                match event {
                     Some(Ok(event)) => {
                         if tx.send(event).is_err()
                             && !cancelled.load(Ordering::Acquire)
@@ -193,7 +215,7 @@ fn run_gallery_download(
     let tree_complete = tracked.finish();
     if cancelled.load(Ordering::Acquire) {
         diagnostic.finish("cancelled", serde_json::json!({}));
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     }
     if !tree_complete { return Err("Could not confirm gallery-dl download process tree completion".into()); }
     let status = status.map_err(|error| format!("Could not wait for gallery-dl: {error}"))?;

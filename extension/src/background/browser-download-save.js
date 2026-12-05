@@ -12,7 +12,7 @@ export async function blobDataUrl(blob, signal) {
   return `data:${mime};base64,${chunks.join('')}`;
 }
 
-/** Persist Chrome's ID before waiting, so restart can reconcile instead of replaying. */
+/** Record Chrome's ID before observing completion. The batch is never replayed on restart. */
 export async function saveBrowserDownload(blob, filename, signal, recordId) {
   signal?.throwIfAborted();
   const url = await blobDataUrl(blob, signal);

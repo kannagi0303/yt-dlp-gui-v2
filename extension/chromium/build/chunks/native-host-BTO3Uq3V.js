@@ -1,4 +1,4 @@
-import { n as e } from "./i18n-DEvEGLkr.js";
+import { n as e } from "./i18n-BntAeK70.js";
 // src/shared/page-cache-key.js
 function t(e) {
 	try {
@@ -277,8 +277,8 @@ function D(e, t, n) {
 	return Object.values(e?.normalItemCompletions || {}).find((e) => e.taskId === t && e.sourceItemKey === n)?.path || null;
 }
 // src/shared/gallery-item-completion.js
-function O(e, t) {
-	return typeof t == "string" && t.startsWith("g:") ? S(e, t) : null;
+function O(e, t, n) {
+	return typeof t == "string" && t.startsWith("g:") ? S(e, n ? [t, "zip"] : t) : null;
 }
 function k(e) {
 	if (!e) return "";
@@ -292,8 +292,18 @@ function A(e, t, n) {
 	let r = O(t, n);
 	return r && e?.galleryItemCompletions?.[r] || null;
 }
-function j(e, t, n, r, i) {
-	let a = e.galleryItemCompletions || {}, o = O(t, n);
+function j(e, t, n, r) {
+	let i = O(t, n, r), a = i ? e?.[i] : null;
+	return a ? {
+		...e,
+		[i]: {
+			...a,
+			superseded: !0
+		}
+	} : e;
+}
+function M(e, t, n, r, i) {
+	let a = e.galleryItemCompletions || {}, o = O(t, n, i.archive);
 	if (!o || !i.folder && !Number.isInteger(i.lastId)) return a;
 	let s = { ...a };
 	return delete s[o], s[o] = {
@@ -303,9 +313,9 @@ function j(e, t, n, r, i) {
 		rangeKey: k(r)
 	}, Object.fromEntries(Object.entries(s).slice(-512));
 }
-function M(e, t, n) {
-	return Object.values(e?.galleryItemCompletions || {}).find((e) => e.taskId === t && e.sourceItemKey === n)?.folder || null;
+function N(e, t, n, r = !1) {
+	return Object.values(e?.galleryItemCompletions || {}).find((e) => e.taskId === t && e.sourceItemKey === n && !!e.archive === r)?.folder || null;
 }
 // src/shared/native-host.js
-var N = "kannagi0303.yt_dlp_gui";
-export { n as C, i as S, l as _, k as a, a as b, D as c, _ as d, x as f, g, h, A as i, w as l, y as m, j as n, T as o, b as p, M as r, E as s, N as t, v as u, s as v, t as w, o as x, c as y };
+var P = "kannagi0303.yt_dlp_gui";
+export { i as C, o as S, t as T, g as _, k as a, c as b, E as c, v as d, _ as f, h as g, y as h, A as i, D as l, b as m, M as n, j as o, x as p, N as r, T as s, P as t, w as u, l as v, n as w, a as x, s as y };

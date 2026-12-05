@@ -1462,7 +1462,7 @@ fn stream_gallery_post_download(
     )?;
     // Wait for the actual process and completed/skipped image XMP work before
     // announcing completion or publishing a ZIP. Cancellation remains host-owned.
-    let reported = browser_native_gallery_download::stream_gallery_download(
+    let (reported, posts) = browser_native_gallery_download::stream_gallery_download(
         prepared, cancelled, download_destination, writer,
     )?;
     if cancelled.load(Ordering::Acquire) {
@@ -1492,6 +1492,9 @@ fn stream_gallery_post_download(
         return Ok(json!({
             "event": "complete", "backend": "g",
             "outputPath": archive.to_string_lossy(),
+            "galleryFolder": archive.parent().map(|path| path.to_string_lossy().into_owned()),
+            "galleryMediaCount": reported.len(),
+            "galleryPostCount": posts,
         }));
     }
     let mut common_folder: Option<PathBuf> = None;
@@ -1517,7 +1520,7 @@ fn stream_gallery_post_download(
     };
     Ok(json!({ "event": "complete", "backend": "g", "outputPath": output,
         "galleryFolder": common_folder.map(|path| path.to_string_lossy().into_owned()),
-        "galleryMediaCount": media_count }))
+        "galleryMediaCount": media_count, "galleryPostCount": posts }))
 }
 
 // yt-dlp normally reports only FFmpeg's last error line. Section attempts

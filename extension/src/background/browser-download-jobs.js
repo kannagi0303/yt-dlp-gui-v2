@@ -7,7 +7,7 @@ import { prepareGalleryImage } from '../image/gallery-image-processor.js';
 import { instantiateXmp } from '../image/xmp-wasm-runtime.js';
 import { saveBrowserDownload } from './browser-download-save.js';
 import { appendTimelinePage, timelineReadRequest } from '../shared/gallery-timeline-session.js';
-import { commitGalleryItemCompletion } from '../shared/gallery-item-completion.js';
+import { commitGalleryItemCompletion, markGalleryItemPending } from '../shared/gallery-item-completion.js';
 
 const KEY = 'browserDownloadTask';
 export const BROWSER_DOWNLOAD_EVENT = 'YT_DLP_GUI_BROWSER_DOWNLOAD_EVENT';
@@ -20,24 +20,42 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
   let currentItemAbort;
   let starting = false;
   let runtime;
-  let writes = Promise.resolve();
-  const ready = chrome.storage.session.get(KEY).then(async saved => {
+  let writing = false;
+  let pendingWrite;
+  const ready = chrome.storage.session.get(KEY).then(saved => {
     task = saved[KEY] || task;
     if (active(task)) {
       // No automatic replay: Chrome may already have saved the current file.
-      await publish({ state: 'failed', message: t('browserJobInterrupted') });
+      publish({ state: 'failed', message: t('browserJobInterrupted') });
     }
   });
-  async function publish(update) {
+  async function writeSnapshots() {
+    writing = true;
+    while (pendingWrite) {
+      const { snapshot, resolve, reject } = pendingWrite;
+      pendingWrite = null;
+      try {
+        await chrome.storage.session.set({ [KEY]: snapshot });
+        resolve?.();
+      } catch (error) {
+        recordDiagnostic('browser-download.snapshot', { traceId: snapshot.traceId, status: 'write-failed' });
+        reject?.(error);
+      }
+    }
+    writing = false;
+  }
+  function publish(update, requireSaved = false) {
     if (update.state && update.state !== task.state) recordDiagnostic('browser-download.state', { traceId: task.traceId, status: update.state, completedItems: task.completedItems || 0 });
     task = { ...task, ...update, revision: (task.revision || 0) + 1 };
-    const snapshot = { ...task };
-    const write = writes.catch(() => {}).then(async () => {
-      await chrome.storage.session.set({ [KEY]: snapshot });
-      await chrome.runtime.sendMessage({ type: BROWSER_DOWNLOAD_EVENT, task: snapshot }).catch(() => {});
-    });
-    writes = write;
-    await write;
+    const snapshot = task;
+    if (!requireSaved) chrome.runtime.sendMessage({ type: BROWSER_DOWNLOAD_EVENT, task: snapshot }).catch(() => {});
+    const pending = { snapshot };
+    // Admission precedes browser side effects. Every later snapshot keeps all
+    // observed download IDs, and startup never replays an interrupted batch.
+    const saved = requireSaved ? new Promise((resolve, reject) => Object.assign(pending, { resolve, reject })) : undefined;
+    pendingWrite = pending;
+    if (!writing) void writeSnapshots();
+    return saved;
   }
   async function writer() {
     runtime ||= fetch(chrome.runtime.getURL('resources/gallery-xmp.wasm'))
@@ -52,15 +70,27 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
       if (!readTimeline) throw Error('Timeline reader unavailable.');
       while (gallery.timeline.hasMore) {
         signal.throwIfAborted();
-        await publish({ message: t('timelineReadProgress', { number: gallery.timeline.postStart }) });
+        publish({ message: t('timelineReadProgress', { number: gallery.timeline.postStart }) });
         gallery = appendTimelinePage(gallery, await readTimeline(timelineReadRequest(gallery), signal));
       }
     }
     const media = albumGalleryMedia(gallery);
     if (!media?.length) throw Error(t('browserDownloadNoMedia'));
     let mediaCount = 0;
+    let postCount = 0;
+    let date = '';
+    let postEnd = 0;
+    const postEnds = new Map();
+    if (gallery.timeline) {
+      for (const post of gallery.posts || []) {
+        if (!post.media?.length) continue;
+        postEnd += post.media.length;
+        postEnds.set(postEnd, /^\d{4}-\d{2}-\d{2}/.test(post.date) ? post.date.slice(0, 10) : '');
+      }
+    }
     let lastId = null;
-    await publish({ galleryFeedback: { mediaCount, total: media.length } });
+    const feedback = () => ({ mediaCount, total: media.length, ...(gallery.timeline ? { postCount, date } : {}) });
+    publish({ galleryFeedback: feedback() });
     await downloadAlbumSelection({ gallery, media,
       selected: new Set(media.map((_, index) => index)), asZip: job.mode === 'browser-zip',
       permissionsAlreadyGranted: true, signal,
@@ -70,16 +100,26 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
         return { blob: new Blob([result.bytes], { type: result.mime }), xmp: result.xmp };
       } },
       save: async (blob, name, abortSignal) => {
-        await saveBrowserDownload(blob, name, abortSignal, async id => {
+        await saveBrowserDownload(blob, name, abortSignal, id => {
           lastId = id;
-          await publish({ downloadIds: [...task.downloadIds, id] });
+          publish({ downloadIds: [...task.downloadIds, id] });
         });
-        mediaCount += job.mode === 'browser-zip' ? media.length : 1;
-        await publish({ galleryFeedback: { mediaCount, total: media.length } });
+        if (job.mode === 'browser-zip') {
+          mediaCount = media.length;
+          postCount = postEnds.size;
+          date = [...postEnds.values()].findLast(Boolean) || '';
+        } else {
+          mediaCount += 1;
+          if (postEnds.has(mediaCount)) {
+            postCount += 1;
+            date = postEnds.get(mediaCount) || date;
+          }
+        }
+        publish({ galleryFeedback: feedback() });
       },
       progress: message => publish({ message }),
     });
-    return { mediaCount, total: media.length, lastId };
+    return { ...feedback(), lastId, archive: job.mode === 'browser-zip' };
   }
 
   async function run(jobs, signal) {
@@ -91,7 +131,7 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
         if (!task.queuedSourceItemKeys.includes(job.key)) continue;
         const itemAbort = new AbortController();
         currentItemAbort = itemAbort;
-        await publish({ currentSourceItemKey: job.key, title: job.gallery.title || 'gallery-dl',
+        publish({ currentSourceItemKey: job.key, title: job.gallery.title || 'gallery-dl',
           galleryFeedback: { mediaCount: 0 }, message: t('downloadPreparing') });
         let result;
         try {
@@ -105,13 +145,13 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
               completedSourceItemKeys: [...task.completedSourceItemKeys, job.key],
               galleryItemCompletions: commitGalleryItemCompletion(task, task, job.key, job.gallery.timeline?.range, result) }
           : { stoppedSourceItemKeys: [...task.stoppedSourceItemKeys, job.key] };
-        await publish({ ...outcome, queuedSourceItemKeys: task.queuedSourceItemKeys.filter(key => key !== job.key),
+        publish({ ...outcome, queuedSourceItemKeys: task.queuedSourceItemKeys.filter(key => key !== job.key),
           currentSourceItemKey: null, itemStoppingKey: null, galleryFeedback: null });
       }
       signal.throwIfAborted();
-      await publish({ state: task.stoppedSourceItemKeys.length ? 'stopped' : 'completed' });
+      publish({ state: task.stoppedSourceItemKeys.length ? 'stopped' : 'completed' });
     } catch (error) {
-      await publish({ state: signal.aborted ? 'stopped' : 'failed', itemStoppingKey: null,
+      publish({ state: signal.aborted ? 'stopped' : 'failed', itemStoppingKey: null,
         message: signal.aborted ? t('downloadStopped') : String(error?.message || error) });
     } finally { clearInterval(keepAlive); currentItemAbort = null; aborter = null; }
   }
@@ -130,27 +170,33 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
         if (!await chrome.permissions.contains({ origins })) throw Error(t('mediaPermissionRequired'));
       }
       aborter = new AbortController();
+      const previous = task;
       task = { state: 'running', revision: task.revision || 0, sourceTabId: request.sourceTabId, sourcePageUrl: request.sourcePageUrl,
         traceId: operationTraceId(),
         sourceAnalysisStartedAt: request.sourceAnalysisStartedAt, itemCount: jobs.length,
         startedAt: Date.now(), completedItems: 0, completedSourceItemKeys: [], stoppedSourceItemKeys: [],
-        queuedSourceItemKeys: jobs.map(job => job.key), galleryItemCompletions: task.galleryItemCompletions || {},
+        queuedSourceItemKeys: jobs.map(job => job.key),
+        galleryItemCompletions: jobs.reduce((records, job) => markGalleryItemPending(records, request, job.key, job.mode === 'browser-zip'),
+          task.galleryItemCompletions || {}),
         galleryFeedback: null, downloadIds: [], message: t('downloadPreparing') };
       recordDiagnostic('browser-download.start', { traceId: task.traceId, itemCount: jobs.length });
-      try { await publish({}); }
-      catch (error) { aborter = null; task = { ...task, state: 'failed', message: t('browserJobStateFailed') }; throw error; }
+      try { await publish({}, true); }
+      catch (error) {
+        aborter = null;
+        task = previous;
+        throw Error(t('browserJobStateFailed'), { cause: error });
+      }
       const accepted = { ...task };
       // Respond immediately; the user-facing popup is never the job owner.
-      run(jobs, aborter.signal).catch(error => console.error('Browser download state persistence failed:', error.name));
+      run(jobs, aborter.signal).catch(error => console.error('Browser download job failed:', error.name));
       return { ok: true, task: accepted };
     } finally { starting = false; }
   }
   async function stop() {
     await ready;
     if (aborter && task.state === 'running') {
-      const saving = publish({ state: 'stopping' });
+      publish({ state: 'stopping' });
       aborter.abort(new DOMException('Download stopped', 'AbortError'));
-      await saving;
     }
     return { ok: true, task: { ...task } };
   }
@@ -161,11 +207,10 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
     }
     if (operation === 'stop' && key === task.currentSourceItemKey && currentItemAbort) {
       if (task.itemStoppingKey === key) return { ok: true, task: { ...task } };
-      const saving = publish({ itemStoppingKey: key });
+      publish({ itemStoppingKey: key });
       currentItemAbort.abort(new DOMException('Download stopped', 'AbortError'));
-      await saving;
     } else if (operation === 'remove' && key !== task.currentSourceItemKey) {
-      await publish({ itemCount: task.itemCount - 1,
+      publish({ itemCount: task.itemCount - 1,
         queuedSourceItemKeys: task.queuedSourceItemKeys.filter(value => value !== key) });
     } else throw Error(t('downloadItemChanged'));
     return { ok: true, task: { ...task } };

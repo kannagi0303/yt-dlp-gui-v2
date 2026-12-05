@@ -369,6 +369,7 @@
   "showFirstItems": {
     "message": "僅顯示前 {count} 項"
   },
+  "galleryPostCount": { "message": "{count} 篇貼文" },
   "galleryMediaCount": {
     "message": "{count} 個媒體"
   },

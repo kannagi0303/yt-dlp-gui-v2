@@ -369,6 +369,7 @@
   "showFirstItems": {
     "message": "Showing the first {count} items"
   },
+  "galleryPostCount": { "message": "{count} posts" },
   "galleryMediaCount": {
     "message": "{count} media"
   },

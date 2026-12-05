@@ -15,7 +15,7 @@ import { siteDomainFromUrl } from '../shared/site-domain.js';
 import { createBrowserDownloadJobs } from './browser-download-jobs.js';
 import { nativeDownloadProgress } from './native-download-progress.js';
 import { clearAdmittedNormalCompletions, commitNormalItemCompletion, committedNormalItemPath } from '../shared/normal-item-completion.js';
-import { commitGalleryItemCompletion, committedGalleryItemFolder } from '../shared/gallery-item-completion.js';
+import { commitGalleryItemCompletion, committedGalleryItemFolder, markGalleryItemPending } from '../shared/gallery-item-completion.js';
 import { createTimelineReader } from './gallery-timeline-reader.js';
 import { analysisFrameToolNames, retryAnalysisDocument, mergedAnalysisStatus } from './analysis-retry.js';
 import { createTabDocumentResetState } from './tab-document-reset.js';
@@ -137,11 +137,12 @@ function belongsToPage(key, pageUrl) {
 // Otherwise a late progress frame can recreate an evicted document's cache.
 function retireTabAnalyses(tabId, keepPageUrl = null) {
   const ports = new Set();
-  for (const key of new Set([...activeAnalyses.keys(), ...analysisWrites.keys()])) {
+  for (const key of new Set([...activeAnalyses.keys(), ...analysisWrites.keys(), ...analysisSnapshots.keys()])) {
     if (!isTabAnalysisKey(key, tabId)
         || (keepPageUrl !== null && belongsToPage(key, keepPageUrl))) continue;
     retiredAnalyses.add(key);
     activeAnalyses.delete(key);
+    analysisSnapshots.delete(key);
   }
   for (const [key, port] of analysisPorts) {
     if (!isTabAnalysisKey(key, tabId)
@@ -290,21 +291,31 @@ function analysisStorageKey(request) {
 }
 
 const analysisWrites = new Map();
+const analysisSnapshots = new Map();
 const retiredAnalyses = new Set();
-async function publishAnalysis(key, response) {
+function publishAnalysis(key, response) {
+  if (retiredAnalyses.has(key)) return;
   const snapshot = structuredClone(response);
-  const previous = analysisWrites.get(key) || Promise.resolve();
-  const write = previous.catch(() => {}).then(async () => {
-    if (retiredAnalyses.has(key)) return;
-    await chrome.storage.session.set({ [key]: snapshot });
-    if (!retiredAnalyses.has(key)) {
-      chrome.runtime.sendMessage({ type: ANALYSIS_EVENT, key, response: snapshot }).catch(() => {});
+  analysisSnapshots.set(key, snapshot);
+  chrome.runtime.sendMessage({ type: ANALYSIS_EVENT, key, response: snapshot }).catch(() => {});
+  if (analysisWrites.has(key)) return;
+  const write = Promise.resolve().then(async () => {
+    let attempted;
+    while (!retiredAnalyses.has(key)) {
+      const pending = analysisSnapshots.get(key);
+      if (!pending || pending === attempted) break;
+      attempted = pending;
+      try {
+        await chrome.storage.session.set({ [key]: pending });
+        if (analysisSnapshots.get(key) === pending) analysisSnapshots.delete(key);
+      } catch (error) {
+        recordDiagnostic('analysis.snapshot', { traceId: pending.data?.request?.traceId, status: 'write-failed' });
+        reportActionStateError(error);
+      }
     }
+    analysisWrites.delete(key);
   });
   analysisWrites.set(key, write);
-  try { await write; } finally {
-    if (analysisWrites.get(key) === write) analysisWrites.delete(key);
-  }
 }
 
 function emptyTool(status = 'pending') {
@@ -337,10 +348,10 @@ async function analysisSnapshot(request) {
   await tabDocumentResets.wait(request.sourceTabId);
   const pageRevision = tabDocumentResets.revision(request.sourceTabId);
   const key = analysisStorageKey(request);
-  const saved = (await chrome.storage.session.get(key))[key];
+  const saved = activeAnalyses.get(key) || analysisSnapshots.get(key) || (await chrome.storage.session.get(key))[key];
   if (!tabDocumentResets.isCurrent(request.sourceTabId, pageRevision)) return { ok: true, data: null };
   const running = activeAnalyses.get(key);
-  const response = running || saved || null;
+  const response = running || analysisSnapshots.get(key) || saved || null;
   recordDiagnostic('analysis.cache', { traceId: response?.data?.request?.traceId, status: running ? 'running' : saved ? 'hit' : 'miss',
     phase: response ? (protocolSupports(response.data?.request?.host, 'analysis.no-media.v1') ? 'classified' : 'legacy') : undefined });
   if (!running && response?.data?.request?.schemaVersion !== ANALYSIS_CACHE_VERSION) {
@@ -355,7 +366,7 @@ async function analysisSnapshot(request) {
         interrupted.data[tool].status = 'interrupted';
       }
     }
-    await publishAnalysis(key, interrupted);
+    publishAnalysis(key, interrupted);
     if (!tabDocumentResets.isCurrent(request.sourceTabId, pageRevision)) return { ok: true, data: null };
     return { ok: true, data: interrupted };
   }
@@ -463,7 +474,7 @@ async function startAnalysis(request) {
   if (existing) return { ok: true, message: t('analysisAlreadyRunning'), data: structuredClone(existing) };
   // User intent can restrict analyzers, never force a URL match. V2 retains
   // matching/Force ownership; legacy routing fields are still stripped.
-  const old = (await chrome.storage.session.get(key))[key];
+  const old = analysisSnapshots.get(key) || (await chrome.storage.session.get(key))[key];
   requireCurrentPage();
   if (request.retryBackend && old?.ok && old.data?.request?.schemaVersion === ANALYSIS_CACHE_VERSION) {
     const name = toolName(request.retryBackend);
@@ -505,15 +516,14 @@ async function startAnalysis(request) {
     activeAnalyses.delete(key);
     analysisPorts.delete(key);
     if (port) { try { port.disconnect(); } catch {} }
-    await publishAnalysis(key, response);
+    publishAnalysis(key, response);
     if (!activeAnalyses.has(key) && tabDocumentResets.isCurrent(request.sourceTabId, pageRevision)) {
-      await setActionState(request.sourceTabId, analysisState(response.data), analysisItemCount(response.data));
+      void setActionState(request.sourceTabId, analysisState(response.data), analysisItemCount(response.data)).catch(reportActionStateError);
     }
   };
   try {
-    await publishAnalysis(key, response);
-    requireOwnership();
-    await setActionState(request.sourceTabId, 'analyzing');
+    publishAnalysis(key, response);
+    void setActionState(request.sourceTabId, 'analyzing').catch(reportActionStateError);
     requireOwnership();
     port = chrome.runtime.connectNative(HOST);
     analysisPorts.set(key, port);
@@ -533,10 +543,10 @@ async function startAnalysis(request) {
           activeAnalyses.delete(key);
           analysisPorts.delete(key);
         }
-        await publishAnalysis(key, response);
+        publishAnalysis(key, response);
         if (tabDocumentResets.isCurrent(request.sourceTabId, pageRevision) &&
             (activeAnalyses.get(key) === response || (complete && !activeAnalyses.has(key)))) {
-          await setActionState(request.sourceTabId, analysisState(response.data), analysisItemCount(response.data));
+          void setActionState(request.sourceTabId, analysisState(response.data), analysisItemCount(response.data)).catch(reportActionStateError);
         }
         if (complete && !nativeResponse?.ok) port.disconnect();
       }).catch(async error => {
@@ -582,9 +592,9 @@ async function cancelAnalysis(request) {
     try { port.postMessage({ action: 'cancelAnalysis' }); }
     catch { try { port.disconnect(); } catch {} }
   }
-  await publishAnalysis(key, current);
-  if (!activeAnalyses.has(key)) await setActionState(request.sourceTabId, analysisState(current.data),
-    analysisItemCount(current.data));
+  publishAnalysis(key, current);
+  if (!activeAnalyses.has(key)) void setActionState(request.sourceTabId, analysisState(current.data),
+    analysisItemCount(current.data)).catch(reportActionStateError);
   return { ok: true, message: t('analysisStoppedStatus'), data: structuredClone(current) };
 }
 
@@ -625,10 +635,10 @@ async function failTask(failure) {
   downloadQueue = [];
   completedOutputPaths = [];
   if (port) { try { port.disconnect(); } catch {} }
-  await publishTask({ state: 'failed', ...detail, ...(outputPaths.length ? {
+  void publishTask({ state: 'failed', ...detail, ...(outputPaths.length ? {
     outputPaths, outputPath: outputPaths.at(-1),
   } : {}), finishedAt: Date.now() });
-  if (activeTask.id === id) await setActionState(sourceTabId, 'failed');
+  if (activeTask.id === id) void setActionState(sourceTabId, 'failed').catch(reportActionStateError);
 }
 
 async function finishStoppedTask(taskId, dialogDismissed = false) {
@@ -637,7 +647,7 @@ async function finishStoppedTask(taskId, dialogDismissed = false) {
   downloadQueue = [];
   const outputPaths = [...completedOutputPaths];
   completedOutputPaths = [];
-  await publishTask({
+  void publishTask({
     state: 'stopped',
     dialogDismissed,
     outputPath: outputPaths.at(-1) || '',
@@ -645,7 +655,7 @@ async function finishStoppedTask(taskId, dialogDismissed = false) {
     message: t('downloadStopped'),
     finishedAt: Date.now(),
   });
-  if (activeTask.id === taskId) await setActionState(activeTask.sourceTabId, 'analyzed', activeTask.itemCount);
+  if (activeTask.id === taskId) void setActionState(activeTask.sourceTabId, 'analyzed', activeTask.itemCount).catch(reportActionStateError);
 }
 
 async function cancelDownload() {
@@ -656,7 +666,7 @@ async function cancelDownload() {
     const taskId = activeTask.id;
     downloadQueue = [];
     const alreadyStopping = Boolean(activeTask.itemStoppingKey);
-    const saving = publishTask({ state: 'stopping', message: t('downloadStopping') }).catch(reportActionStateError);
+    void publishTask({ state: 'stopping', message: t('downloadStopping') });
     // Update memory synchronously, send cancellation immediately; do not
     // wait for Chrome storage before asking the Host to stop.
     if (nativePort) {
@@ -669,7 +679,6 @@ async function cancelDownload() {
     } else {
       await finishStoppedTask(taskId);
     }
-    await saving;
   }
   return { ok: true, message: t('downloadStopping'), data: { task: activeTask } };
 }
@@ -684,20 +693,19 @@ async function changeDownloadItem(request) {
   }
   if (request.operation === 'stop' && key === activeTask.currentSourceItemKey) {
     if (activeTask.itemStoppingKey === key) return { ok: true, data: { task: activeTask } };
-    const saving = publishTask({ itemStoppingKey: key });
+    void publishTask({ itemStoppingKey: key });
     // If preparing is still awaiting storage, runNextDownload handles the
     // stop before starting the process. Do not clear the remaining queue.
     if (nativePort) {
       try { nativePort.postMessage({ action: 'cancelDownload' }); }
       catch { await failTask(t('nativeDownloadFailed')); }
     }
-    await saving;
   } else if (request.operation === 'remove' && key !== activeTask.currentSourceItemKey) {
     const index = downloadQueue.findIndex(job => job.sourceItemKey === key);
     if (index < 0) return { ok: false, message: t('downloadItemChanged') };
     downloadQueue.splice(index, 1);
     const itemCount = activeTask.itemCount - 1;
-    await publishTask({ itemCount,
+    void publishTask({ itemCount,
       queuedSourceItemKeys: activeTask.queuedSourceItemKeys.filter(value => value !== key),
       percent: batchPercent(activeTask.completedItems, activeTask.stoppedItems, activeTask.itemPercent, itemCount),
     });
@@ -715,7 +723,7 @@ async function finishDownloadBatch(taskId, next = {}) {
   const outputPaths = [...completedOutputPaths];
   completedOutputPaths = [];
   const stopped = Boolean(next.stoppedItems ?? activeTask.stoppedItems);
-  await publishTask({ ...next, state: stopped ? 'stopped' : 'completed',
+  void publishTask({ ...next, state: stopped ? 'stopped' : 'completed',
     percent: stopped ? (next.percent ?? activeTask.percent) : 100,
     outputPath: outputPaths.at(-1) || '', outputPaths,
     itemPercent: stopped ? 0 : 100,
@@ -723,8 +731,8 @@ async function finishDownloadBatch(taskId, next = {}) {
     itemStoppingKey: null, queuedSourceItemKeys: [],
     message: t(stopped ? 'downloadStopped' : 'downloadCompleted'), finishedAt: Date.now(),
   });
-  if (activeTask.id === taskId) await setActionState(activeTask.sourceTabId,
-    stopped ? 'analyzed' : 'completed', stopped ? activeTask.itemCount : activeTask.completedItems);
+  if (activeTask.id === taskId) void setActionState(activeTask.sourceTabId,
+    stopped ? 'analyzed' : 'completed', stopped ? activeTask.itemCount : activeTask.completedItems).catch(reportActionStateError);
 }
 
 function recordNormalCompletion(request, data) {
@@ -741,7 +749,10 @@ function galleryResultAfterCommit(request, data) {
     return activeTask.galleryItemCompletions;
   }
   return commitGalleryItemCompletion(activeTask, request, request.sourceItemKey, request.timelineRange, {
+    archive: request.archiveMode === 'zip',
+    ...(request.archiveMode === 'zip' ? { archivePath: data.outputPath } : {}),
     mediaCount: Number.isInteger(data.galleryMediaCount) ? data.galleryMediaCount : null,
+    postCount: Number.isInteger(data.galleryPostCount) ? data.galleryPostCount : null,
     folder: data.galleryFolder,
     date: activeTask.galleryFeedback?.date || '',
   });
@@ -769,7 +780,7 @@ async function advanceDownloadItem(taskId, request, data, stopped = false) {
     dialogDismissed: Boolean(data.dialogDismissed),
   };
   if (!downloadQueue.length) { await finishDownloadBatch(taskId, next); return; }
-  await publishTask(next);
+  void publishTask(next);
   if (activeTask.id === taskId && activeTask.state === 'running') {
     try { await runNextDownload(taskId); }
     catch (error) {
@@ -786,7 +797,7 @@ async function runNextDownload(taskId) {
   if (!request) { await finishDownloadBatch(taskId); return; }
 
   const itemIndex = activeTask.itemCount - downloadQueue.length;
-  await publishTask({
+  void publishTask({
     title: request.title || request.url,
     traceId: request.traceId,
     url: request.url,
@@ -803,7 +814,7 @@ async function runNextDownload(taskId) {
     message: t('downloadPreparing'),
   });
 
-  // A cancellation can arrive while the preparing state is being saved.
+  // A cancellation can arrive before the first item's admission finishes.
   if (activeTask.id !== taskId || activeTask.state !== 'running') return;
   if (request.sourceItemKey && activeTask.itemStoppingKey === request.sourceItemKey) {
     await advanceDownloadItem(taskId, request, {}, true);
@@ -866,7 +877,7 @@ async function runNextDownload(taskId) {
           // The final item committed before cancellation took effect.
           await finishDownloadBatch(taskId, next);
         } else {
-          await publishTask(next);
+          void publishTask(next);
           await finishStoppedTask(taskId);
         }
         return;
@@ -874,7 +885,8 @@ async function runNextDownload(taskId) {
       if (data.event === 'progress') {
         if (activeTask.itemStoppingKey) return;
         if (request.backend === 'g' && Number.isInteger(data.galleryMediaCount) && data.galleryMediaCount >= 0) {
-          void publishTask({ galleryFeedback: { mediaCount: data.galleryMediaCount, date: data.galleryDate || '' } });
+          void publishTask({ galleryFeedback: { mediaCount: data.galleryMediaCount,
+            postCount: Number.isInteger(data.galleryPostCount) ? data.galleryPostCount : null, date: data.galleryDate || '' } });
           return;
         }
         const { itemPercent, streamProgress } = nativeDownloadProgress(data, request, activeTask.streamProgress, activeTask.itemPercent);
@@ -909,7 +921,7 @@ async function restoreActiveTask() {
   if (activeTask.id != null || !saved?.id) return;
   activeTask = saved;
   if (['running', 'stopping'].includes(saved.state)) {
-    await publishTask({ state: 'failed', message: t('nativeDisconnected'), finishedAt: Date.now() });
+    void publishTask({ state: 'failed', message: t('nativeDisconnected'), finishedAt: Date.now() });
   }
 }
 
@@ -934,6 +946,9 @@ async function startDownloadBatch(requests) {
   const taskId = crypto.randomUUID();
   const first = prepared[0];
   const normalItemCompletions = clearAdmittedNormalCompletions(activeTask, prepared);
+  const galleryItemCompletions = prepared.reduce((records, request) => request.backend === 'g'
+    ? markGalleryItemPending(records, request, request.sourceItemKey, request.archiveMode === 'zip') : records,
+  activeTask.galleryItemCompletions || {});
   activeTask = {
     id: taskId,
     state: 'running',
@@ -950,7 +965,7 @@ async function startDownloadBatch(requests) {
     stoppedItems: 0,
     stoppedSourceItemKeys: [],
     itemStoppingKey: null,
-    completedSourceItemKeys: [], galleryItemCompletions: activeTask.galleryItemCompletions || {},
+    completedSourceItemKeys: [], galleryItemCompletions,
     queuedSourceItemKeys: prepared.map(request => request.sourceItemKey).filter(Boolean),
     currentSourceItemIndex: first.sourceItemIndex,
     currentSourceItemKey: first.sourceItemKey,
@@ -969,7 +984,7 @@ async function startDownloadBatch(requests) {
   try {
     await publishTask(activeTask);
     if (activeTask.id === taskId && activeTask.state === 'running') {
-      await setActionState(activeTask.sourceTabId, 'downloading');
+      void setActionState(activeTask.sourceTabId, 'downloading').catch(reportActionStateError);
       await runNextDownload(taskId);
     }
     return { ok: true, message: t('downloadStarted'), data: { task: activeTask } };
@@ -994,7 +1009,8 @@ async function itemOutputAction(request, sender, sendResponse) {
   await restoreActiveTask();
   const gallery = typeof request.sourceItemKey === 'string' && request.sourceItemKey.startsWith('g:');
   const path = gallery
-    ? (request.operation === 'folder' ? committedGalleryItemFolder(activeTask, request.taskId, request.sourceItemKey) : null)
+    ? (request.operation === 'folder'
+      ? committedGalleryItemFolder(activeTask, request.taskId, request.sourceItemKey, request.archive === true) : null)
     : committedNormalItemPath(activeTask, request.taskId, request.sourceItemKey);
   if (!path) return sendResponse({ ok: false, message: t('downloadItemChanged') });
   oneShotNativeRequest(withClientProtocol({ action: 'outputFileAction', operation: request.operation, outputPath: path }), sendResponse);

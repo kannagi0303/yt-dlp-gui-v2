@@ -1002,20 +1002,22 @@ export function createPopupController() {
 
   async function stopDownload() {
     const current = get(state);
-    if (current.busy || !current.downloadRunning || current.currentTask?.state === 'stopping') return;
+    if (current.busy || !current.downloadRunning) return;
     patch({ busy: true });
     try {
-      if (['running', 'stopping'].includes(current.browserDownloadTask.state)) {
-        const response = await chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_BROWSER_DOWNLOAD_STOP' });
-        if (!response?.ok) throw Error(response?.message || t('downloadStopFailed'));
-        renderBrowserDownloadTask(response.task);
+      const stops = [];
+      if (current.browserDownloadTask.state === 'running') {
+        stops.push(chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_BROWSER_DOWNLOAD_STOP' }).then(response => {
+          if (!response?.ok) throw Error(response?.message || t('downloadStopFailed'));
+          renderBrowserDownloadTask(response.task);
+        }));
       }
-      if (['running', 'stopping'].includes(current.currentTask.state)) {
-        const response = await nativeRequest({ action: 'cancelDownload' });
-        renderTask(response.data.task);
+      if (current.currentTask.state === 'running') {
+        stops.push(nativeRequest({ action: 'cancelDownload' }).then(response => renderTask(response.data.task)));
       }
-    } catch (error) {
-      message(t('downloadStopFailed', { message: error.message }), true);
+      const failures = (await Promise.allSettled(stops))
+        .filter(result => result.status === 'rejected').map(result => String(result.reason?.message || result.reason));
+      if (failures.length) message(t('downloadStopFailed', { message: failures.join(' / ') }), true);
     } finally {
       patch({ busy: false });
     }

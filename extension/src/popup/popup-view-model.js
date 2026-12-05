@@ -130,7 +130,7 @@ export function galleryOutputRecord(state, key, mode) {
 
 export function galleryItemTaskState(state, result, output) {
   const task = itemTaskState(state, result.index, result.key);
-  if (task || !output) return task;
+  if (task || !output || output.superseded) return task;
   const range = result.item.sourceScope === 'timeline' ? rangeForTimeline(result.item, state) : null;
   return output.rangeKey === galleryRangeKey(range)
     ? { state: 'completed', label: t('completed'), galleryFeedback: output } : null;

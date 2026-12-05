@@ -1,7 +1,7 @@
 import { $ as e, A as t, B as n, Ct as r, D as i, Dt as a, E as o, Et as s, F as c, G as l, I as u, J as d, L as f, M as p, N as m, O as h, P as g, Q as _, R as v, S as y, St as b, T as x, Tt as S, U as C, V as w, W as T, X as E, Y as D, Z as O, _ as k, _t as A, a as j, at as M, b as ee, bt as N, c as P, ct as F, d as I, dt as L, et as R, f as z, ft as B, g as V, gt as H, h as te, ht as U, it as ne, j as re, k as W, l as ie, lt as G, m as ae, mt as K, n as oe, nt as q, o as se, ot as J, p as ce, pt as Y, q as X, r as le, rt as ue, s as de, t as fe, tt as pe, u as me, ut as he, v as ge, vt as _e, w as ve, wt as ye, x as be, xt as xe, y as Se, yt as Z, z as Ce } from "./chunks/framework7-interaction-policy-DAAAblpC.js";
-import { C as we, S as Te, _ as Ee, a as De, d as Oe, f as ke, g as Ae, i as je, l as Me, m as Ne, p as Pe, t as Fe, u as Ie, v as Le, w as Re, x as ze, y as Be } from "./chunks/native-host-BdCmNBsX.js";
-import { t as Ve } from "./chunks/url-validation-C4Ys3qXa.js";
-import { n as Q, t as He } from "./chunks/i18n-DEvEGLkr.js";
+import { C as we, S as Te, T as Ee, _ as De, a as Oe, b as ke, d as Ae, f as je, h as Me, i as Ne, m as Pe, p as Fe, t as Ie, u as Le, v as Re, w as ze, y as Be } from "./chunks/native-host-BTO3Uq3V.js";
+import { t as Ve } from "./chunks/url-validation-DQZ5Xl6t.js";
+import { n as Q, t as He } from "./chunks/i18n-BntAeK70.js";
 import { t as Ue } from "./chunks/site-permission-request-Bs_ZK7_e.js";
 // src/popup/popup-host.js
 var We = 480, Ge = 25, Ke = 600;
@@ -73,13 +73,13 @@ function ot(e) {
 	return t ? `/item/${t[1]}/range/` : it.test(e) || rt.test(e) ? e : "/";
 }
 function st(e, t) {
-	return `${nt}:tab:${e}:${Re(t)}`;
+	return `${nt}:tab:${e}:${Ee(t)}`;
 }
 async function ct(e, t, n = async () => {}) {
 	let [r] = await e.query({
 		active: !0,
 		currentWindow: !0
-	}), i = Number.isInteger(r?.id) ? r.id : null, a = Re(r?.url || "");
+	}), i = Number.isInteger(r?.id) ? r.id : null, a = Ee(r?.url || "");
 	if (i === null || !a) return {
 		key: null,
 		route: "/"
@@ -262,7 +262,7 @@ function vt(e, t) {
 		archiveMode: "files",
 		title: e.title,
 		sourcePageUrl: t.sourceUrl,
-		...e.sourceScope === "timeline" ? { timelineRange: Ee(e, t) } : {},
+		...e.sourceScope === "timeline" ? { timelineRange: Re(e, t) } : {},
 		sourceTabId: t.sourceTabId,
 		sourceItemIndex: e.index
 	}));
@@ -1196,7 +1196,7 @@ function An(e, t) {
 	return t === "audio" ? n : n.filter((e) => e.kind === "audio");
 }
 function jn(e) {
-	return JSON.stringify([Re(e.url), String(e.id || "")]);
+	return JSON.stringify([Ee(e.url), String(e.id || "")]);
 }
 function Mn(e, t = {}) {
 	return !t.sourceItemIdentity || t.sourceItemIdentity === jn(e) ? t : {};
@@ -1247,12 +1247,12 @@ function Pn(e, t) {
 }
 // src/popup/popup-page-source.js
 function Fn({ captureSnapshot: e, onPage: t, onSnapshot: n, onError: r }) {
-	let i = 0, a = !1, o = null, s, c, l = (e, t) => e?.id === t?.id && Re(e?.url) === Re(t?.url);
+	let i = 0, a = !1, o = null, s, c, l = (e, t) => e?.id === t?.id && Ee(e?.url) === Ee(t?.url);
 	async function u(t, r) {
 		let o = await e(t.id);
 		if (a || r !== i) return;
 		let s = await chrome.tabs.get(t.id);
-		a || r !== i || (l(t, s) ? o?.url && Re(o.url) !== Re(s.url) || n(s, o) : await d(s));
+		a || r !== i || (l(t, s) ? o?.url && Ee(o.url) !== Ee(s.url) || n(s, o) : await d(s));
 	}
 	async function d(e, n = !1) {
 		if (a) return;
@@ -1313,7 +1313,7 @@ function Ln(e) {
 		index: t,
 		key: `y:${t}`,
 		item: e
-	})).filter((t) => !In(e, t.index)), n = we(e.analysisByBackend.g?.items || [], e.sourceUrl).map((e, t) => ({
+	})).filter((t) => !In(e, t.index)), n = ze(e.analysisByBackend.g?.items || [], e.sourceUrl).map((e, t) => ({
 		backend: "g",
 		index: t,
 		key: `g:${e.key}`,
@@ -1412,7 +1412,7 @@ function Yn(e) {
 	};
 }
 function Xn(e, t) {
-	return !(!e || Number.isInteger(e.sourceTabId) && e.sourceTabId !== t.sourceTabId || Re(e.sourcePageUrl) !== Re(t.sourceUrl) || e.sourceAnalysisStartedAt && e.sourceAnalysisStartedAt !== t.unifiedAnalysis?.request?.startedAt);
+	return !(!e || Number.isInteger(e.sourceTabId) && e.sourceTabId !== t.sourceTabId || Ee(e.sourcePageUrl) !== Ee(t.sourceUrl) || e.sourceAnalysisStartedAt && e.sourceAnalysisStartedAt !== t.unifiedAnalysis?.request?.startedAt);
 }
 function Zn(e, t, n = `y:${t}`) {
 	let r = n.startsWith("y:"), i = e.browserDownloadTask, a = e.currentTask, o = (t) => Xn(t, e) && (n === t.currentSourceItemKey || t.queuedSourceItemKeys?.includes(n) || t.completedSourceItemKeys?.includes(n)), s = (e) => o(e) && ["running", "stopping"].includes(e.state) && (n === e.currentSourceItemKey || e.queuedSourceItemKeys?.includes(n)), c = !r && (s(i) || !s(a) && o(i) && (!o(a) || (i.startedAt || 0) >= (a.startedAt || 0))) ? i : a, l = Xn(c, e), u = l && ["running", "stopping"].includes(c.state), d = c === i ? "browser" : "native";
@@ -1437,7 +1437,7 @@ function Zn(e, t, n = `y:${t}`) {
 		transport: d
 	};
 	if (r) {
-		let r = Me(e.currentTask, Yn(e), n), i = qn(e, t);
+		let r = Le(e.currentTask, Yn(e), n), i = qn(e, t);
 		if (r && i && r.selectionKey === Pn(i.item, i.choice)) return {
 			state: "completed",
 			percent: 100,
@@ -1461,13 +1461,13 @@ function Zn(e, t, n = `y:${t}`) {
 }
 function Qn(e, t, n) {
 	let r = gt(n) ? e.browserDownloadTask : e.currentTask;
-	return je(r, Yn(e), t);
+	return Ne(r, Yn(e), t);
 }
 function $n(e, t, n) {
 	let r = Zn(e, t.index, t.key);
-	if (r || !n) return r;
-	let i = t.item.sourceScope === "timeline" ? Ee(t.item, e) : null;
-	return n.rangeKey === De(i) ? {
+	if (r || !n || n.superseded) return r;
+	let i = t.item.sourceScope === "timeline" ? Re(t.item, e) : null;
+	return n.rangeKey === Oe(i) ? {
 		state: "completed",
 		label: Q("completed"),
 		galleryFeedback: n
@@ -1475,7 +1475,7 @@ function $n(e, t, n) {
 }
 function er(e, t) {
 	if (!e.analysis?.items?.[t] || In(e, t)) return null;
-	let n = Me(e.currentTask, Yn(e), `y:${t}`);
+	let n = Le(e.currentTask, Yn(e), `y:${t}`);
 	return n ? {
 		taskId: n.taskId,
 		path: n.path
@@ -1575,7 +1575,7 @@ function sr() {
 		albumWheelMode: "zoom",
 		albumPreferenceSaving: !1,
 		albumSettingsMessage: "",
-		analysisTools: Ne(),
+		analysisTools: Me(),
 		toolDetection: null,
 		toolDetectionRunning: !1,
 		toolPreferenceSaving: !1,
@@ -1647,7 +1647,7 @@ function ur() {
 	}), f = (e, t = "") => {
 		let n = String(e || "").trim();
 		d(Q("analysisFailed", { message: n }), !0, t);
-	}, p = (t, n = W(e)) => `${t}:tab:${n.sourceTabId}:${n.analysisStorageScope ?? n.playlistScope}:${Re(n.sourceUrl)}`;
+	}, p = (t, n = W(e)) => `${t}:tab:${n.sourceTabId}:${n.analysisStorageScope ?? n.playlistScope}:${Ee(n.sourceUrl)}`;
 	function m(e) {
 		c({ choices: e }), chrome.storage.session.set({ [p("choices")]: e });
 	}
@@ -1698,7 +1698,7 @@ function ur() {
 			ok: !0,
 			data: r.unifiedAnalysis
 		} : null;
-		if (ze(i, t)?.data !== n) return;
+		if (Te(i, t)?.data !== n) return;
 		c({
 			unifiedAnalysis: n,
 			analysisStorageScope: n.request.playlistScope ?? r.analysisStorageScope ?? r.playlistScope
@@ -1792,7 +1792,7 @@ function ur() {
 		}).catch(() => null)]);
 		if (s || t !== i || n !== a) return;
 		let h = W(e);
-		if (h.unifiedAnalysis !== r.unifiedAnalysis || h.sourceTabId !== r.sourceTabId || h.playlistScope !== r.playlistScope || Re(h.sourceUrl) !== Re(r.sourceUrl)) return;
+		if (h.unifiedAnalysis !== r.unifiedAnalysis || h.sourceTabId !== r.sourceTabId || h.playlistScope !== r.playlistScope || Ee(h.sourceUrl) !== Ee(r.sourceUrl)) return;
 		let g = {
 			y: new Set(f[u] || []),
 			g: new Set(f[`${u}:g`] || [])
@@ -1958,15 +1958,15 @@ function ur() {
 			"v2DownloadDirectory",
 			"playlistItemLimit",
 			ft,
-			Oe,
-			Ie,
+			je,
+			Ae,
 			oe
 		]);
 		c({
 			playlistItemLimit: cr(e.playlistItemLimit),
 			outputDirectory: e.v2DownloadDirectory || "",
 			galleryDownloadMode: mt(e[ft]),
-			analysisTools: Ne(e[Oe]),
+			analysisTools: Me(e[je]),
 			albumWheelMode: le(e[oe]),
 			toolDetection: e.analysisToolDetection || null,
 			preferencesLoaded: !0
@@ -2004,7 +2004,7 @@ function ur() {
 			toolPreferenceSaving: !0
 		});
 		try {
-			await chrome.storage.local.set({ [Oe]: i }), c({
+			await chrome.storage.local.set({ [je]: i }), c({
 				analysisTools: i,
 				toolSettingsMessage: "",
 				toolSettingsError: !1
@@ -2049,7 +2049,7 @@ function ur() {
 		if (ar(r, i) || i.item.sourceScope !== "timeline") return;
 		let a = {
 			...r.galleryRanges,
-			[t]: Le(n)
+			[t]: Be(n)
 		};
 		c({ galleryRanges: a });
 		try {
@@ -2059,10 +2059,10 @@ function ur() {
 		}
 	}
 	function P(e, t) {
-		let n = Te([e], t.sourceSiteName, t.sourceUrl);
+		let n = we([e], t.sourceSiteName, t.sourceUrl);
 		return n.timeline &&= {
 			...n.timeline,
-			range: Ee(e, t),
+			range: Re(e, t),
 			sourceTabId: t.sourceTabId
 		}, n;
 	}
@@ -2070,7 +2070,7 @@ function ur() {
 		let r = W(e);
 		if (ar(r, Ln(r).find((e) => e.key === `g:${n}`))) return;
 		let i = mt(t), a = { ...r.galleryModes };
-		for (let e of we(r.analysisByBackend.g?.items, r.sourceUrl)) a[e.key] = ee(e, r);
+		for (let e of ze(r.analysisByBackend.g?.items, r.sourceUrl)) a[e.key] = ee(e, r);
 		a[n] = i, c({
 			galleryDownloadMode: i,
 			galleryModes: a
@@ -2090,7 +2090,7 @@ function ur() {
 	}
 	function z() {
 		return L ||= lr({ action: "status" }).then((e) => {
-			let t = ke(e.data);
+			let t = Fe(e.data);
 			return s || c({ toolDetection: t }), t;
 		}).catch(() => (s || c({ toolDetection: null }), null)).finally(() => {
 			L = null;
@@ -2412,7 +2412,7 @@ function ur() {
 		}
 	}
 	async function G(t) {
-		let n = W(e), r = we(n.analysisByBackend.g?.items, n.sourceUrl)[t];
+		let n = W(e), r = ze(n.analysisByBackend.g?.items, n.sourceUrl)[t];
 		if (r) try {
 			if (r.sourceScope === "timeline" && !n.analysisByBackend.g?.host?.capabilities?.includes("gallery.timeline.v1")) throw Error(Q("galleryTimelineUpgradeRequired"));
 			if (!await Ue(_t([r]))) {
@@ -2429,7 +2429,7 @@ function ur() {
 		}
 	}
 	async function ae() {
-		let t = W(e), n = we(t.analysisByBackend.g?.items, t.sourceUrl);
+		let t = W(e), n = ze(t.analysisByBackend.g?.items, t.sourceUrl);
 		if (!(n.length < 2 || t.busy || t.analysisRunning)) try {
 			if (!await Ue(_t(n))) {
 				d(Q("permissionRequired"), !0);
@@ -2437,7 +2437,7 @@ function ur() {
 			}
 			let e = await chrome.runtime.sendMessage({
 				type: "YT_DLP_GUI_OPEN_GALLERY",
-				gallery: Te(n, t.sourceSiteName, t.sourceUrl)
+				gallery: we(n, t.sourceSiteName, t.sourceUrl)
 			});
 			if (!e?.ok) throw Error(e?.message || Q("galleryAlbumOpenFailed"));
 		} catch (e) {
@@ -2446,17 +2446,16 @@ function ur() {
 	}
 	async function K() {
 		let t = W(e);
-		if (!t.busy && t.downloadRunning && t.currentTask?.state !== "stopping") {
+		if (!t.busy && t.downloadRunning) {
 			c({ busy: !0 });
 			try {
-				if (["running", "stopping"].includes(t.browserDownloadTask.state)) {
-					let e = await chrome.runtime.sendMessage({ type: "YT_DLP_GUI_BROWSER_DOWNLOAD_STOP" });
+				let e = [];
+				t.browserDownloadTask.state === "running" && e.push(chrome.runtime.sendMessage({ type: "YT_DLP_GUI_BROWSER_DOWNLOAD_STOP" }).then((e) => {
 					if (!e?.ok) throw Error(e?.message || Q("downloadStopFailed"));
 					E(e.task);
-				}
-				["running", "stopping"].includes(t.currentTask.state) && S((await lr({ action: "cancelDownload" })).data.task);
-			} catch (e) {
-				d(Q("downloadStopFailed", { message: e.message }), !0);
+				})), t.currentTask.state === "running" && e.push(lr({ action: "cancelDownload" }).then((e) => S(e.data.task)));
+				let n = (await Promise.allSettled(e)).filter((e) => e.status === "rejected").map((e) => String(e.reason?.message || e.reason));
+				n.length && d(Q("downloadStopFailed", { message: n.join(" / ") }), !0);
 			} finally {
 				c({ busy: !1 });
 			}
@@ -2522,7 +2521,7 @@ function ur() {
 					});
 					return;
 				}
-				let n = await Ae(e);
+				let n = await De(e);
 				if (!await Ue(n)) {
 					c({
 						cookieSaveMessage: Q("permissionRequired"),
@@ -3050,12 +3049,12 @@ pe([
 ]);
 // src/popup/gallery-item-view-model.js
 function Xr(e, t, n, r, i) {
-	let a = e.sourceScope === "timeline", o = gt(r), s = n?.state === "running" ? Q("downloading") : n?.state === "stopping" ? Q("stopping") : n?.state === "queued" ? Q("galleryQueueWaiting") : n?.state === "completed" ? Q("completed") : n?.state === "failed" ? Q("downloadFailed") : n?.state === "stopped" ? Q("downloadStopped") : Q("galleryQueueReady"), c = n?.galleryFeedback, l = Number.isInteger(c?.mediaCount) && c.mediaCount >= 0 ? c.mediaCount : null, u = Number.isInteger(c?.total) && c.total >= 0 ? c.total : !a && e.media?.length && l !== null && l <= e.media.length ? e.media.length : null, d = l === null ? "" : a || u === null ? Q("galleryMediaCount", { count: l }) : `${l}/${u}`;
-	return {
+	let a = e.sourceScope === "timeline", o = gt(r), s = n?.state === "running" ? Q("downloading") : n?.state === "stopping" ? Q("stopping") : n?.state === "queued" ? Q("galleryQueueWaiting") : n?.state === "completed" ? Q("completed") : n?.state === "failed" ? Q("downloadFailed") : n?.state === "stopped" ? Q("downloadStopped") : Q("galleryQueueReady"), c = n?.galleryFeedback, l = Number.isInteger(c?.mediaCount) && c.mediaCount >= 0 ? c.mediaCount : null, u = Number.isInteger(c?.total) && c.total >= 0 ? c.total : !a && e.media?.length && l !== null && l <= e.media.length ? e.media.length : null, d = a ? Re(e, t) : null, f = c?.postCount, p = l === null ? "" : a || u === null ? Q("galleryMediaCount", { count: l }) : `${l}/${u}`;
+	return a && Number.isInteger(f) && f >= 0 && (p = d.kind === "posts" && n?.state !== "completed" ? `${f}/${d.count}` : Q("galleryPostCount", { count: f })), {
 		timeline: a,
 		status: c?.date ? `${s} · ${c.date}` : s,
-		range: a ? Be(Ee(e, t)) : "",
-		counter: d,
+		range: d ? ke(d) : "",
+		counter: p,
 		modeLabel: Q(ht(r)),
 		folder: c?.folder || i?.folder || Q(o ? "browserDownloadDestination" : "galleryFolderPending"),
 		canDownload: !t.busy && !t.analysisRunning && !t.downloadRunning && (o || !!e.downloadUrl)
@@ -3451,7 +3450,7 @@ function Ii(e, t) {
 	}), G(() => J(s), () => {
 		Z(f, J(s).sourcePageSnapshot);
 	}), G(() => J(s), () => {
-		Z(p, we(J(s).analysisByBackend.g?.items || [], J(s).sourceUrl));
+		Z(p, ze(J(s).analysisByBackend.g?.items || [], J(s).sourceUrl));
 	}), he(), re(), P(e, {
 		name: "home",
 		class: "home-page",
@@ -3876,7 +3875,7 @@ function Bi(e, t) {
 	}), G(() => n(), () => {
 		Z(c, n());
 	}), G(() => J(c), () => {
-		Z(l, we(J(c).analysisByBackend.g?.items || [], J(c).sourceUrl));
+		Z(l, ze(J(c).analysisByBackend.g?.items || [], J(c).sourceUrl));
 	}), G(() => (J(l), J(s)), () => {
 		Z(u, J(l)[J(s)]);
 	}), G(() => (J(u), J(c)), () => {
@@ -3919,7 +3918,7 @@ function Bi(e, t) {
 							{
 								let t = (e) => {
 									var t = Li(), n = U(t, !0);
-									L((e) => D(n, e), [() => (M(Be), M(Ee), J(u), J(c), F(() => Be(Ee(J(u), J(c)))))]), E(e, t);
+									L((e) => D(n, e), [() => (M(ke), M(Re), J(u), J(c), F(() => ke(Re(J(u), J(c)))))]), E(e, t);
 								}, n = N(() => (M(Q), F(() => Q("downloadRange")))), r = N(() => `/gallery/${J(s)}/range/`), i = N(() => (J(c), F(() => J(c).busy || J(c).downloadRunning || J(c).analysisRunning)));
 								ce(e, {
 									get title() {
@@ -3999,7 +3998,7 @@ function Wi(e, t) {
 	}), G(() => n(), () => {
 		Z(d, n());
 	}), G(() => (J(d), J(s)), () => {
-		Z(p, we(J(d).analysisByBackend.g?.items || [], J(d).sourceUrl)[J(s)]);
+		Z(p, ze(J(d).analysisByBackend.g?.items || [], J(d).sourceUrl)[J(s)]);
 	}), G(() => (J(p), J(d)), () => {
 		Z(m, J(p) ? $.galleryModeForGroup(J(p), J(d)) : "");
 	}), he(), re(), P(e, {
@@ -4070,7 +4069,7 @@ function Yi(e, t) {
 	let n = () => h($, "$controller", a), [a, o] = i(), s = A(), c = A(), u = A(), d = A(), f = x(t, "galleryIndex", 8), p = A(!1), m = A("posts"), g = A(10), _ = A(7), v = A("");
 	function y(e) {
 		try {
-			return Le(e), !0;
+			return Be(e), !0;
 		} catch {
 			return !1;
 		}
@@ -4078,10 +4077,10 @@ function Yi(e, t) {
 	G(() => n(), () => {
 		Z(s, n());
 	}), G(() => (J(s), M(f())), () => {
-		Z(c, we(J(s).analysisByBackend.g?.items || [], J(s).sourceUrl)[Number(f())]);
+		Z(c, ze(J(s).analysisByBackend.g?.items || [], J(s).sourceUrl)[Number(f())]);
 	}), G(() => (J(c), J(p), J(s)), () => {
 		if (J(c) && !J(p)) {
-			let e = Ee(J(c), J(s));
+			let e = Re(J(c), J(s));
 			Z(m, e.kind), Z(g, e.count || 10), Z(_, e.days || 7), Z(v, e.date || ""), Z(p, !0);
 		}
 	}), G(() => (J(m), J(g), J(_), J(v)), () => {
@@ -6278,7 +6277,7 @@ function ds(e, t) {
 	}
 	function ne() {
 		if (w || _) return;
-		let e = chrome.runtime.connectNative(Fe);
+		let e = chrome.runtime.connectNative(Ie);
 		_ = e, e.onMessage.addListener((t) => {
 			if (!w) {
 				if (t.ok) Z(C, J(C) + 1), Z(y, !1), z(t.data);

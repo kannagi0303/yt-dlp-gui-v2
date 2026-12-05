@@ -369,6 +369,7 @@
   "showFirstItems": {
     "message": "先頭 {count} 件のみ表示"
   },
+  "galleryPostCount": { "message": "{count} 件の投稿" },
   "galleryMediaCount": {
     "message": "メディア {count} 件"
   },

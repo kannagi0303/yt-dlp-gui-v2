@@ -6,9 +6,11 @@ import { deflateRawSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflatedZip, storedZip } from '../src/album/zip-store.js';
+import { releaseExtensionVersion } from './release-version.mjs';
 
 const root = fileURLToPath(new URL('../chromium/', import.meta.url));
 const destination = process.argv[2];
+const releaseDate = process.argv[3];
 const output = destination ? path.resolve(destination) : path.join(root, 'extension.zip');
 const temporary = path.join(path.dirname(output), `.extension-${randomUUID()}.tmp`);
 const files = [];
@@ -29,7 +31,12 @@ const include = async relative => {
 };
 for (const relative of ['manifest.json', 'popup.html', 'options.html', 'album.html', 'album.css',
   'THIRD-PARTY-NOTICES.txt', '_locales', 'icons', 'resources', 'build']) await include(relative);
-const manifest = JSON.parse(files.find(file => file.name === 'manifest.json').bytes.toString('utf8'));
+const manifestEntry = files.find(file => file.name === 'manifest.json');
+const manifest = JSON.parse(manifestEntry.bytes.toString('utf8'));
+if (releaseDate) {
+  Object.assign(manifest, releaseExtensionVersion(releaseDate, process.argv[4]));
+  manifestEntry.bytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
+}
 const required = [manifest.background?.service_worker, manifest.action?.default_popup, manifest.options_page,
   ...Object.values(manifest.icons || {}), ...Object.values(manifest.action?.default_icon || {}),
   `_locales/${manifest.default_locale}/messages.json`,
@@ -57,6 +64,7 @@ try {
     if (error.code !== 'ENOENT') throw error;
   }
   await rename(temporary, output);
+  if (releaseDate) console.log(`Extension version: ${manifest.version} (${manifest.version_name})`);
   console.log(`Packaged ${files.length} files: ${output}`);
 } finally {
   await rm(temporary, { force: true });

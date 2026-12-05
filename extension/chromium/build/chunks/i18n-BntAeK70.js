@@ -180,6 +180,7 @@ var e = Object.fromEntries(Object.entries({
 	noSubtitles: { message: "Do not download subtitles" },
 	automatic: { message: "Auto-generated" },
 	showFirstItems: { message: "Showing the first {count} items" },
+	galleryPostCount: { message: "{count} posts" },
 	galleryMediaCount: { message: "{count} media" },
 	mediaCountLimit: { message: "{count} media · limit {limit}" },
 	analyzedCount: { message: "Analyzed {count} / {limit} items" },
