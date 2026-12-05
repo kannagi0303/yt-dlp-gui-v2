@@ -869,10 +869,12 @@ export function createPopupController() {
         };
       });
       const requests = [...videoRequests, ...galleryRequests];
+      /*
       if (requests.length > 100) {
         message(t('downloadListInvalid'), true);
         return;
       }
+      */
       const browserGroups = browserDownloads.map(({ group }) => group);
       const origins = [...new Set([
         ...galleryDownloadOrigins(browserGroups),

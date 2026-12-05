@@ -950,7 +950,7 @@ async function startDownloadBatch(requests) {
   if (['running', 'stopping'].includes(activeTask.state)) {
     return { ok: false, message: t('downloadAlreadyRunning') };
   }
-  if (!Array.isArray(requests) || !requests.length || requests.length > 100
+  if (!Array.isArray(requests) || !requests.length
       || requests.some(request => !['download', 'exportTrack'].includes(request?.action) || !request.url)
       || requests.some(request => request.action === 'exportTrack') && (requests.length !== 1 || !['video', 'audio', 'subtitle'].includes(requests[0].exportKind))) {
     return { ok: false, message: t('downloadListInvalid') };
