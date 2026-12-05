@@ -46,11 +46,13 @@ function pickerSizeBytes(format) {
   return Math.trunc(Number(size || 0) * 1024 ** Math.max(0, ['B', 'KB', 'MB', 'GB', 'TB'].indexOf(unit)));
 }
 
-// Keep the admitted format set; reorder only the picker, not the default
-// selection or download logic. Desktop audio uses metadata order.
-export function pickerOrderedFormats(item, allowed, audio) {
+// Apply the desktop's size visibility rule only inside the picker.
+// Keep all formats available when none have reported sizes.
+export function pickerOrderedFormats(item, allowed, audio, unknownSizePolicy) {
   const admitted = new Set(allowed);
-  const formats = (item?.formats || []).filter(format => admitted.has(format));
+  let formats = (item?.formats || []).filter(format => admitted.has(format));
+  const hasSize = format => pickerFilesize(format) !== '';
+  if (unknownSizePolicy === 'filter' && formats.some(hasSize)) formats = formats.filter(hasSize);
   if (audio) return formats;
   return formats.sort((left, right) =>
     pickerResolutionArea(right.resolution) - pickerResolutionArea(left.resolution)

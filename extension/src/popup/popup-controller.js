@@ -28,8 +28,7 @@ import { t } from '../shared/i18n.js';
 import { sitePermissionOrigins } from '../shared/site-domain.js';
 import { ensureSitePermissions } from '../shared/site-permission-request.js';
 import { popupResultItems, selectedPopupResults, videoItemRemoved } from './popup-result-list.js';
-import { ANALYSIS_TOOLS_KEY, ANALYSIS_DETECTION_KEY, normalizedAnalysisTools,
-  enabledAnalysisTools, detectedAnalysisTools } from '../shared/analysis-tool-preferences.js';
+import { ANALYSIS_DETECTION_KEY } from '../shared/analysis-tool-preferences.js';
 import { ALBUM_WHEEL_KEY, normalizedAlbumWheelMode } from '../shared/album-preferences.js';
 import { rangeForTimeline, timelineRange } from '../shared/gallery-timeline-range.js';
 import { optionsSourceUrl } from '../options/options-source.js';
@@ -37,6 +36,7 @@ import { optionsSourceUrl } from '../options/options-source.js';
 import { galleryItemLocked, galleryOutputRecord, itemOutputRecord, itemTaskState, videoItemLocked } from './popup-view-model.js';
 
 const ANALYSIS_EVENT = 'YT_DLP_GUI_ANALYSIS_EVENT';
+const PLAYLIST_ITEM_LIMIT = 32;
 
 function initialState() {
   return {
@@ -66,7 +66,6 @@ function initialState() {
     removedQueueItems: null,
     playlistScope: 'current',
     playlistSelectable: false,
-    playlistItemLimit: 32,
     outputDirectory: '',
     galleryDownloadMode: 'browser-files',
     galleryModes: {},
@@ -83,17 +82,8 @@ function initialState() {
     albumWheelMode: 'zoom',
     albumPreferenceSaving: false,
     albumSettingsMessage: '',
-    analysisTools: normalizedAnalysisTools(),
     toolDetection: null,
-    toolDetectionRunning: false,
-    toolPreferenceSaving: false,
-    toolSettingsMessage: '',
-    toolSettingsError: false,
   };
-}
-
-function normalizedPlaylistItemLimit(value) {
-  return Math.max(1, Math.min(100, Math.round(Number(value) || 32)));
 }
 
 function nativeRequest(request) {
@@ -533,22 +523,19 @@ export function createPopupController() {
     // misses a runtime message while losing focus or restoring its page.
     if (area === 'session' && changes.activeTask?.newValue) renderTask(changes.activeTask.newValue);
     if (area === 'session' && changes.browserDownloadTask?.newValue) renderBrowserDownloadTask(changes.browserDownloadTask.newValue);
-    if (area === 'local' && (changes.v2DownloadDirectory || changes.playlistItemLimit || changes[GALLERY_DOWNLOAD_STORAGE_KEY]
-        || changes[ANALYSIS_TOOLS_KEY] || changes[ANALYSIS_DETECTION_KEY] || changes[ALBUM_WHEEL_KEY])) {
+    if (area === 'local' && (changes.v2DownloadDirectory || changes[GALLERY_DOWNLOAD_STORAGE_KEY]
+        || changes[ANALYSIS_DETECTION_KEY] || changes[ALBUM_WHEEL_KEY])) {
       loadPreferences();
     }
   };
 
   async function loadPreferences() {
     const saved = await chrome.storage.local.get([
-      'v2DownloadDirectory', 'playlistItemLimit', GALLERY_DOWNLOAD_STORAGE_KEY,
-      ANALYSIS_TOOLS_KEY, ANALYSIS_DETECTION_KEY, ALBUM_WHEEL_KEY,
+      'v2DownloadDirectory', GALLERY_DOWNLOAD_STORAGE_KEY, ANALYSIS_DETECTION_KEY, ALBUM_WHEEL_KEY,
     ]);
     patch({
-      playlistItemLimit: normalizedPlaylistItemLimit(saved.playlistItemLimit),
       outputDirectory: saved.v2DownloadDirectory || '',
       galleryDownloadMode: normalizeGalleryDownloadMode(saved[GALLERY_DOWNLOAD_STORAGE_KEY]),
-      analysisTools: normalizedAnalysisTools(saved[ANALYSIS_TOOLS_KEY]),
       albumWheelMode: normalizedAlbumWheelMode(saved[ALBUM_WHEEL_KEY]),
       toolDetection: saved[ANALYSIS_DETECTION_KEY] || null,
       preferencesLoaded: true,
@@ -564,39 +551,6 @@ export function createPopupController() {
     catch (error) { patch({ albumWheelMode: current.albumWheelMode,
       albumSettingsMessage: t('albumSettingsFailed', { message: error.message }) }); }
     finally { patch({ albumPreferenceSaving: false }); }
-  }
-
-  async function setAnalysisTool(tool, enabled) {
-    const current = get(state);
-    if (!['y', 'g'].includes(tool) || !current.preferencesLoaded || current.busy
-        || current.analysisRunning || current.downloadRunning || current.toolDetectionRunning || current.toolPreferenceSaving) return;
-    const analysisTools = { ...current.analysisTools, [tool]: Boolean(enabled) };
-    patch({ analysisTools, toolPreferenceSaving: true });
-    try {
-      await chrome.storage.local.set({ [ANALYSIS_TOOLS_KEY]: analysisTools });
-      patch({ analysisTools, toolSettingsMessage: '', toolSettingsError: false });
-    } catch (error) {
-      patch({ analysisTools: current.analysisTools, toolSettingsMessage: t('toolSettingsFailed', { message: error.message }), toolSettingsError: true });
-    } finally {
-      patch({ toolPreferenceSaving: false });
-    }
-  }
-
-  async function detectAnalysisTools() {
-    const current = get(state);
-    if (!current.preferencesLoaded || current.busy || current.analysisRunning
-        || current.downloadRunning || current.toolDetectionRunning || current.toolPreferenceSaving) return;
-    patch({ toolDetectionRunning: true, toolSettingsMessage: '', toolSettingsError: false });
-    try {
-      const detection = await refreshToolDetection();
-      if (!detection) throw new Error(t('hostRejected'));
-      // Status observations do not change the user's enabled-tool preferences.
-      patch({ toolSettingsMessage: detection.g == null ? t('toolDetectionLegacy') : t('toolDetectionDone') });
-    } catch (error) {
-      patch({ toolSettingsMessage: t('toolSettingsFailed', { message: error.message }), toolSettingsError: true });
-    } finally {
-      patch({ toolDetectionRunning: false });
-    }
   }
 
   function galleryModeForGroup(group, current = get(state)) {
@@ -649,21 +603,6 @@ export function createPopupController() {
     }
   }
 
-  // Refresh on open/focus, not on a timer or each website URL. The Host
-  // revalidates actual presence in every analysis plan, even if this probe fails.
-  let statusProbe;
-  function refreshToolDetectionOnVisibility() {
-    if (!destroyed && document.visibilityState === 'visible') void refreshToolDetection();
-  }
-  function refreshToolDetection() {
-    if (!statusProbe) statusProbe = nativeRequest({ action: 'status' })
-      .then(response => { const detection = detectedAnalysisTools(response.data);
-        if (!destroyed) patch({ toolDetection: detection }); return detection; })
-      .catch(() => { if (!destroyed) patch({ toolDetection: null }); return null; })
-      .finally(() => { statusProbe = null; });
-    return statusProbe;
-  }
-
   async function restoreTask() {
     await Promise.all([
       chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_TASK_STATUS' })
@@ -676,11 +615,10 @@ export function createPopupController() {
   async function analyze(retryBackend = null) {
     const current = get(state);
     const expectedRevision = recognitionRevision;
-    if (!current.preferencesLoaded || current.toolDetectionRunning || current.toolPreferenceSaving || current.busy
+    if (!current.preferencesLoaded || current.busy
         || current.analysisRunning || current.downloadRunning || current.recognitionPending || !current.recognized) return;
     if (retryBackend != null && (!['y', 'g'].includes(retryBackend) || !current.analysisErrors[retryBackend])) return;
-    const analysisTools = retryBackend ? [retryBackend] : enabledAnalysisTools(current.analysisTools);
-    if (!analysisTools.length) { message(t('selectAnalysisTool'), true); return; }
+    const analysisTools = retryBackend ? [retryBackend] : ['y', 'g'];
     if (!await ensureSitePermissions([new URL(current.sourceUrl).origin + '/*'])) {
       message(t('permissionRequired'), true);
       return;
@@ -693,6 +631,7 @@ export function createPopupController() {
         || (retryBackend && latest.unifiedAnalysis !== current.unifiedAnalysis)) return;
     const requestScope = retryBackend
       ? current.analysisStorageScope ?? current.playlistScope : current.playlistScope;
+    const itemLimit = retryBackend ? current.unifiedAnalysis?.request?.itemLimit ?? PLAYLIST_ITEM_LIMIT : PLAYLIST_ITEM_LIMIT;
     restoreRevision += 1; // A new command supersedes any in-flight initial snapshot.
     // Choices saved by earlier releases were keyed by result index only.
     // Bind them to the old results before a new analysis can reorder the list.
@@ -708,7 +647,7 @@ export function createPopupController() {
       }
       persistChoices(choices);
     }
-    const pending = pendingBackendAnalyses(analysisTools, current.playlistItemLimit);
+    const pending = pendingBackendAnalyses(analysisTools, itemLimit === 'all' ? null : itemLimit);
     const analysisByBackend = retryBackend
       ? { ...current.analysisByBackend, [retryBackend]: pending[retryBackend] } : pending;
     patch({
@@ -733,7 +672,8 @@ export function createPopupController() {
         ...(retryBackend ? { retryBackend, retryStartedAt: current.unifiedAnalysis?.request?.startedAt } : {}),
         url: current.sourceUrl,
         playlistScope: requestScope,
-        itemLimit: current.playlistItemLimit,
+        itemLimit,
+        usePlaylistSettings: requestScope === 'playlist',
         sourceTabId: current.sourceTabId,
       });
       if (!destroyed && expectedRevision === recognitionRevision && current.sourceUrl === get(state).sourceUrl) {
@@ -744,7 +684,13 @@ export function createPopupController() {
         if (retryBackend) {
           const { switchTo: _switchTo, ...failed } = completeBackendFailure(get(state), retryBackend, error.message);
           patch(failed);
-        } else showAnalysisFailure(error.message, error.helpUrl);
+        } else {
+          // An admission failure can occur before the background owns an analysis.
+          if (!get(state).unifiedAnalysis) {
+            patch({ analysisRunning: false, analysisView: 'idle', analysis: null, analysisByBackend: { y: null, g: null } });
+          }
+          showAnalysisFailure(error.message, error.helpUrl);
+        }
       }
     } finally {
       if (!destroyed && expectedRevision === recognitionRevision && current.sourceUrl === get(state).sourceUrl) {
@@ -1045,12 +991,6 @@ export function createPopupController() {
     await restoreScopedPageState();
   }
 
-  async function setPlaylistItemLimit(value) {
-    const playlistItemLimit = normalizedPlaylistItemLimit(value);
-    patch({ playlistItemLimit });
-    await chrome.storage.local.set({ playlistItemLimit });
-  }
-
   function toggleSelection(index, selected) {
     const current = get(state);
     if (videoItemLocked(current, index)) return;
@@ -1143,17 +1083,12 @@ export function createPopupController() {
     chrome.runtime.onMessage.removeListener(runtimeListener);
     chrome.storage.onChanged.removeListener(storageListener);
     window.removeEventListener('focus', refreshTaskOnVisibility);
-    window.removeEventListener('focus', refreshToolDetectionOnVisibility);
-    document.removeEventListener('visibilitychange', refreshToolDetectionOnVisibility);
     document.removeEventListener('visibilitychange', refreshTaskOnVisibility);
   }
 
   async function initOptions() {
     chrome.storage.onChanged.addListener(storageListener);
-    window.addEventListener('focus', refreshToolDetectionOnVisibility);
-    document.addEventListener('visibilitychange', refreshToolDetectionOnVisibility);
-    await loadPreferences().catch(error => patch({ toolSettingsMessage: t('toolSettingsFailed', { message: error.message }), toolSettingsError: true }));
-    await refreshToolDetection();
+    await loadPreferences().catch(error => message(t('toolSettingsFailed', { message: error.message }), true));
   }
 
   async function init() {
@@ -1188,15 +1123,12 @@ export function createPopupController() {
     openGalleryAlbumAll,
     stopDownload,
     setPlaylistScope,
-    setPlaylistItemLimit,
     toggleSelection,
     setChoice,
     setSubtitle,
     chooseDirectory,
     openDirectory,
     saveSiteCookies,
-    setAnalysisTool,
     setAlbumWheelMode,
-    detectAnalysisTools,
   };
 }

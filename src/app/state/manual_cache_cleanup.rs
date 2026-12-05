@@ -10,22 +10,7 @@ use crate::infrastructure::runtime_paths::{
 // temp, download or transcode work here: their consumers still own their lifecycle.
 // Explicitly disposable download workspaces are separately planned and guarded.
 // The installation gate is not a cache payload; its handle owner retires it.
-const REGENERABLE_CACHE_DIRS: &[&str] = &[
-    "audio",
-    crate::infrastructure::queue_thumbnail_cache::DIRECTORY,
-    "queue-thumbnails-v1",
-    "yt-dlp",
-    "deno",
-];
-// SQLite may leave these exact sidecar names after an interrupted transaction.
-// Do not remove arbitrary files or directories with a matching prefix.
-const GALLERY_CACHE_SIDECAR_SUFFIXES: &[&str] = &["-journal", "-wal", "-shm", ""];
-
-fn gallery_cache_targets(root: &Path) -> impl Iterator<Item = PathBuf> + '_ {
-    GALLERY_CACHE_SIDECAR_SUFFIXES.iter().map(move |suffix| {
-        root.join(format!("{}{}", crate::infrastructure::runtime_paths::GALLERY_CACHE_FILE, suffix))
-    })
-}
+use crate::infrastructure::portable_cleanup::{REGENERABLE_CACHE_DIRS, gallery_cache_targets};
 
 pub(super) fn manual_cache_targets(root: &Path) -> impl Iterator<Item = PathBuf> + '_ {
     REGENERABLE_CACHE_DIRS.iter().map(move |name| root.join(name))

@@ -235,6 +235,7 @@ fn run_gallery_download(
     }
     stdout_result.map_err(|_| "gallery-dl output reader stopped unexpectedly.".to_owned())??;
     let paths = metadata_result.map_err(|_| "gallery-dl XMP worker stopped unexpectedly.".to_owned())??;
+    crate::infrastructure::passive_gallery_maintenance::schedule_after_use(Path::new(prepared.command.get_program()));
     diagnostic.finish("success", serde_json::json!({"exitCode": status.code()}));
     Ok(paths)
 }

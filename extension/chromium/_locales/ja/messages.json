@@ -61,23 +61,13 @@
   "rangeLatest": { "message": "最新 {count} 投稿" },
   "rangeRecentDays": { "message": "過去 {days} 日間" },
   "rangeSince": { "message": "{date} 以降 (UTC)" },
-  "albumSettings": { "message": "アルバム設定" },
+  "albumSettings": { "message": "アルバム設定 (gallery-dl)" },
   "albumWheelOperation": { "message": "マウスホイール" },
   "albumWheelZoom": { "message": "ズーム（既定）" },
   "albumWheelNavigate": { "message": "前／次の項目" },
   "albumWheelHint": { "message": "ビューアでは上へスクロールで前、下で次の項目。投稿テキストはスクロールできます。" },
   "albumSettingsFailed": { "message": "アルバム設定を保存できません：{message}" },
-  "analysisTools": { "message": "解析ツール" },
-  "analysisToolsHint": { "message": "次の解析に適用されます。選択と検出結果は拡張機能に保存され、起動時に V2 へ問い合わせません。" },
-  "detectTools": { "message": "ツールを検出" },
-  "toolAvailable": { "message": "利用可能" },
-  "toolUnavailable": { "message": "見つかりません" },
-  "toolNotDetected": { "message": "未検出" },
-  "lastToolDetection": { "message": "前回の検出：{date}" },
-  "toolDetectionDone": { "message": "ツールの状態を更新しました。既存の選択は保持されます。" },
-  "toolDetectionLegacy": { "message": "この V2 は gallery-dl の利用可否を報告できません。V2 を更新してください。" },
   "toolSettingsFailed": { "message": "ツール設定を更新できません：{message}" },
-  "selectAnalysisTool": { "message": "設定で解析ツールを少なくとも一つ有効にしてください。" },
   "summaryVideo": { "message": "動画" },
   "summaryAudio": { "message": "音声" },
   "album": { "message": "アルバム" },
@@ -135,16 +125,16 @@
   "currentPage": {
     "message": "現在のページ"
   },
+  "playlistAnalysisCount": { "message": "プレイリストの取得範囲" },
+  "playlistFirstItems": { "message": "先頭から" },
+  "playlistAllItems": { "message": "すべて" },
+  "playlistItemCount": { "message": "取得する項目数" },
   "fullPlaylist": {
     "message": "再生リスト全体"
   },
   "playlistLimit": {
     "message": "再生リスト解析上限"
   },
-  "ytDlpFetchLimit": {
-    "message": "取得上限"
-  },
-  "ytDlpFetchLimitHint": { "message": "yt-dlp の再生リスト解析ごとに取得する最大件数（1–100）。" },
   "itemsUnit": {
     "message": "件"
   },
@@ -856,5 +846,17 @@
   "galleryQueueFolder": {"message": "フォルダー"},
   "galleryQueueWaiting": {"message": "待機中"},
   "galleryQueueReady": {"message": "準備完了"},
-  "galleryFolderPending": {"message": "保存待ち"}
+  "galleryFolderPending": {"message": "保存待ち"},
+  "sharedBehavior": { "message": "動作" },
+  "sharedAutoUpdateDownloadTools": { "message": "yt-dlp と gallery-dl を自動更新" },
+  "sharedPlaylist": { "message": "プレイリスト" },
+  "sharedPlaylistCount": { "message": "項目数" },
+  "sharedPlaylistLimit": { "message": "制限" },
+  "sharedFormatList": { "message": "形式一覧" },
+  "sharedUnknownSizeFormats": { "message": "ファイルサイズが不明な形式" },
+  "sharedUnknownSizeShow": { "message": "表示" },
+  "sharedUnknownSizeFilter": { "message": "除外" },
+  "sharedClearCache": { "message": "キャッシュを消去" },
+  "sharedClearCacheConfirm": { "message": "再生成できるアプリのキャッシュを消去しますか？" },
+  "sharedCacheCleared": { "message": "キャッシュを {count} 件消去しました。" }
 }

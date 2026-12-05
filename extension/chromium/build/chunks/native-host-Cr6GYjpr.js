@@ -1,4 +1,4 @@
-import { n as e } from "./i18n-BntAeK70.js";
+import { n as e } from "./i18n-DHpEsNmA.js";
 // src/shared/page-cache-key.js
 function t(e) {
 	try {
@@ -212,18 +212,8 @@ async function g(e) {
 	return [.../* @__PURE__ */ new Set([`${r}//${n}/*`, `${r}//*.${n}/*`])];
 }
 // src/shared/analysis-tool-preferences.js
-var _ = "analysisToolPreferences", v = "analysisToolDetection";
-function y(e) {
-	return {
-		y: e?.y !== !1,
-		g: e?.g !== !1
-	};
-}
-function b(e) {
-	let t = y(e);
-	return ["y", "g"].filter((e) => t[e]);
-}
-function x(e, t = Date.now()) {
+var _ = "analysisToolDetection";
+function v(e, t = Date.now()) {
 	let n = Array.isArray(e?.dependencies) ? e.dependencies : [], r = (t, r) => {
 		let i = typeof e?.[t] == "boolean" ? e[t] : n.find((e) => e.id === r)?.available;
 		return typeof i == "boolean" ? i : null;
@@ -235,7 +225,7 @@ function x(e, t = Date.now()) {
 	};
 }
 // src/shared/item-completion-scope.js
-function S(e, n) {
+function y(e, n) {
 	return !Number.isInteger(e?.sourceTabId) || !e.sourcePageUrl || !Number.isFinite(e.sourceAnalysisStartedAt) ? null : JSON.stringify([
 		e.sourceTabId,
 		t(e.sourcePageUrl),
@@ -244,26 +234,26 @@ function S(e, n) {
 	]);
 }
 // src/shared/normal-item-completion.js
-function C(e, t) {
-	return /^y:\d+$/.test(t || "") ? S(e, t) : null;
+function b(e, t) {
+	return /^y:\d+$/.test(t || "") ? y(e, t) : null;
 }
-function w(e, t, n) {
-	let r = C(t, n);
+function x(e, t, n) {
+	let r = b(t, n);
 	return r && e?.normalItemCompletions?.[r] || null;
 }
-function T(e, t) {
+function S(e, t) {
 	let n = { ...e?.normalItemCompletions };
 	for (let e of t) {
 		if (e.exportKind || e.action !== "download") continue;
-		let t = C(e, e.sourceItemKey);
+		let t = b(e, e.sourceItemKey);
 		t && delete n[t];
 	}
 	return n;
 }
-function E(e, t, n) {
+function C(e, t, n) {
 	let r = e.normalItemCompletions || {};
 	if (t.exportKind || t.action !== "download" || n.event !== "complete") return r;
-	let i = C(t, t.sourceItemKey);
+	let i = b(t, t.sourceItemKey);
 	if (!i || typeof n.outputPath != "string" || !n.outputPath.trim() || typeof t.sourceSelectionKey != "string" || !t.sourceSelectionKey) return r;
 	let a = { ...r };
 	return delete a[i], a[i] = {
@@ -273,14 +263,14 @@ function E(e, t, n) {
 		selectionKey: t.sourceSelectionKey
 	}, Object.fromEntries(Object.entries(a).slice(-512));
 }
-function D(e, t, n) {
+function w(e, t, n) {
 	return Object.values(e?.normalItemCompletions || {}).find((e) => e.taskId === t && e.sourceItemKey === n)?.path || null;
 }
 // src/shared/gallery-item-completion.js
-function O(e, t, n) {
-	return typeof t == "string" && t.startsWith("g:") ? S(e, n ? [t, "zip"] : t) : null;
+function T(e, t, n) {
+	return typeof t == "string" && t.startsWith("g:") ? y(e, n ? [t, "zip"] : t) : null;
 }
-function k(e) {
+function E(e) {
 	if (!e) return "";
 	try {
 		return JSON.stringify(s(e));
@@ -288,12 +278,12 @@ function k(e) {
 		return null;
 	}
 }
-function A(e, t, n) {
-	let r = O(t, n);
+function D(e, t, n) {
+	let r = T(t, n);
 	return r && e?.galleryItemCompletions?.[r] || null;
 }
-function j(e, t, n, r) {
-	let i = O(t, n, r), a = i ? e?.[i] : null;
+function O(e, t, n, r) {
+	let i = T(t, n, r), a = i ? e?.[i] : null;
 	return a ? {
 		...e,
 		[i]: {
@@ -302,20 +292,20 @@ function j(e, t, n, r) {
 		}
 	} : e;
 }
-function M(e, t, n, r, i) {
-	let a = e.galleryItemCompletions || {}, o = O(t, n, i.archive);
+function k(e, t, n, r, i) {
+	let a = e.galleryItemCompletions || {}, o = T(t, n, i.archive);
 	if (!o || !i.folder && !Number.isInteger(i.lastId)) return a;
 	let s = { ...a };
 	return delete s[o], s[o] = {
 		...i,
 		taskId: e.id ?? e.traceId,
 		sourceItemKey: n,
-		rangeKey: k(r)
+		rangeKey: E(r)
 	}, Object.fromEntries(Object.entries(s).slice(-512));
 }
-function N(e, t, n, r = !1) {
+function A(e, t, n, r = !1) {
 	return Object.values(e?.galleryItemCompletions || {}).find((e) => e.taskId === t && e.sourceItemKey === n && !!e.archive === r)?.folder || null;
 }
 // src/shared/native-host.js
-var P = "kannagi0303.yt_dlp_gui";
-export { i as C, o as S, t as T, g as _, k as a, c as b, E as c, v as d, _ as f, h as g, y as h, A as i, D as l, b as m, M as n, j as o, x as p, N as r, T as s, P as t, w as u, l as v, n as w, a as x, s as y };
+var j = "kannagi0303.yt_dlp_gui";
+export { t as S, c as _, E as a, i as b, C as c, _ as d, v as f, s as g, l as h, D as i, w as l, g as m, k as n, O as o, h as p, A as r, S as s, j as t, x as u, a as v, n as x, o as y };

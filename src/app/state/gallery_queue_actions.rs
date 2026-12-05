@@ -1491,6 +1491,9 @@ fn run_gallery_download(
         }
     };
     let success = result.is_ok();
+    if success {
+        crate::infrastructure::passive_gallery_maintenance::schedule_after_use(std::path::Path::new(command.get_program()));
+    }
     diagnostic.finish(
         if success {
             "success"

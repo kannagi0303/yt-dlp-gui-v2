@@ -366,6 +366,49 @@ fn cleanup_update_assets(path: &Path, summary: &mut PortableCleanupSummary) {
 /// queue and configured output/tool paths before doing any recursive cleanup.
 /// Unknown/unreadable saved intent is a reason to skip maintenance, not to
 /// block launching v2 or to assume no protected output exists.
+pub(crate) const REGENERABLE_CACHE_DIRS: &[&str] = &[
+    "audio", super::queue_thumbnail_cache::DIRECTORY, "queue-thumbnails-v1", "yt-dlp", "deno",
+];
+
+pub(crate) fn gallery_cache_targets(root: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+    // SQLite can leave these exact sidecars after interruption.
+    ["-journal", "-wal", "-shm", ""].into_iter().map(move |suffix| {
+        root.join(format!("{}{}", super::runtime_paths::GALLERY_CACHE_FILE, suffix))
+    })
+}
+
+pub(super) fn clear_regenerable_cache(config: &AppConfig, tools: &ToolPaths) -> Result<usize, String> {
+    let _access = super::app_instance_registry::try_cache_cleanup_access().map_err(|e| e.to_string())?;
+    let Some(root) = managed_cache_cleanup_root(&tools.effective_cache_root()).map_err(|e| e.to_string())? else {
+        return Ok(0);
+    };
+    verify_startup_cleanup_paths(config, tools, &root)?;
+    let targets: Vec<_> = REGENERABLE_CACHE_DIRS.iter().map(|name| root.join(name)).collect();
+    let approved: Vec<_> = targets.iter().cloned().chain(gallery_cache_targets(&root)).collect();
+    super::download_workspace_recovery::verify_replacement_recovery_outside_cleanup(&approved)?;
+    let mut entries = 0;
+    for path in targets {
+        match fs::symlink_metadata(&path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error.to_string()),
+            Ok(_) => super::runtime_paths::reclaim_owned_tree(&path).map_err(|error| error.to_string())?,
+        };
+        entries += 1;
+    }
+    for path in gallery_cache_targets(&root) {
+        match fs::symlink_metadata(&path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error.to_string()),
+            Ok(metadata) if metadata.is_file() && !cache_metadata_is_link(&metadata) => {
+                fs::remove_file(&path).map_err(|error| error.to_string())?;
+            }
+            Ok(_) => return Err("Refusing to clear a linked or non-file gallery cache".into()),
+        }
+        entries += 1;
+    }
+    Ok(entries)
+}
+
 fn verify_startup_cleanup_paths(config: &AppConfig, tools: &ToolPaths, root: &Path) -> Result<(), String> {
     let saved = read_queue_snapshot::<QueueSnapshot>(&queue_snapshot_path())?;
     let output_dirs = std::iter::once(config.download_dir.as_str())

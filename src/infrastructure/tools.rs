@@ -441,13 +441,14 @@ impl ToolPaths {
         url: &str,
         use_cookies: bool,
     ) -> Result<Command, String> {
-        self.prepare_playlist_discovery_command(url, use_cookies, None)
+        self.prepare_playlist_discovery_command(url, use_cookies, false, None)
     }
 
     pub(crate) fn prepare_playlist_discovery_command(
         &self,
         url: &str,
         use_cookies: bool,
+        force_playlist: bool,
         item_limit: Option<usize>,
     ) -> Result<Command, String> {
         let tool_path = self.validate_yt_dlp_available()?;
@@ -462,11 +463,11 @@ impl ToolPaths {
             .arg("--lazy-playlist")
             .arg("--no-warnings")
             .arg("--ignore-errors");
+        if force_playlist {
+            command.arg("--yes-playlist");
+        }
         if let Some(limit) = item_limit {
-            command
-                .arg("--yes-playlist")
-                .arg("--playlist-end")
-                .arg(limit.max(1).to_string());
+            command.arg("--playlist-end").arg(limit.max(1).to_string());
         }
         command.arg(url);
 
@@ -580,7 +581,7 @@ impl ToolPaths {
         let summary = self.analyze_playlist_url_streaming_detailed(
             url,
             use_cookies,
-            item_limit,
+            Some(item_limit),
             &AtomicBool::new(false),
             |item| {
                 items.push(item);
@@ -601,7 +602,7 @@ impl ToolPaths {
         &self,
         url: &str,
         use_cookies: bool,
-        item_limit: usize,
+        item_limit: Option<usize>,
         cancelled: &AtomicBool,
         on_item: impl FnMut(Value) -> Result<(), String>,
     ) -> Result<super::yt_dlp_playlist_analysis::PlaylistAnalysisSummary, AnalyzeError> {

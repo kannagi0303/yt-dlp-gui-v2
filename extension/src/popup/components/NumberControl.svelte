@@ -1,6 +1,6 @@
 <script>
   export let id;
-  export let descriptionId;
+  export let label;
   export let value;
   export let min;
   export let max;
@@ -62,7 +62,7 @@
 </script>
 
 <input {id} class="egui-number-control" class:dragging={drag?.moved} type="number" {min} {max} step="1"
-  {disabled} aria-describedby={descriptionId} value={draft}
+  {disabled} aria-label={label} value={draft}
   onfocus={() => editing = true} onblur={commit}
   oninput={event => draft = event.currentTarget.value} onkeydown={keydown}
   onpointerdown={startDrag} onpointermove={moveDrag} onpointerup={finishDrag} onpointercancel={cancelDrag} />

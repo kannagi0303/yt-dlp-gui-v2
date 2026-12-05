@@ -35,6 +35,9 @@ struct SettingsPatch {
     file_time_mode: Option<FileTimeMode>,
     use_aria2: Option<bool>,
     auto_update_dependencies: Option<bool>,
+    batch_limit_enabled: Option<bool>,
+    batch_limit_count: Option<usize>,
+    unknown_filesize_format_policy: Option<super::config::UnknownFilesizeFormatPolicy>,
 }
 
 fn editable_proxy_url(value: &str) -> bool {
@@ -88,6 +91,7 @@ pub(super) fn read() -> Result<Value, String> {
         "cacheDirectory": config.configured_cache_directory().display().to_string(),
         "cacheDefaultDirectory": effective_cache_root(CacheLocationMode::YtDlpDefault, "").display().to_string(),
         "cacheWindowsDirectory": effective_cache_root(CacheLocationMode::WindowsTemp, "").display().to_string(),
+        "canClearCache": true,
         "proxyEnabled": config.proxy_enabled,
         "proxyUrl": proxy_editable.then_some(&config.proxy_url),
         "configFiles": config_files,
@@ -107,6 +111,9 @@ pub(super) fn read() -> Result<Value, String> {
         "fileTimeMode": config.file_time_mode,
         "useAria2": config.use_aria2,
         "autoUpdateDependencies": config.auto_update_dependencies,
+        "batchLimitEnabled": config.batch_limit_enabled,
+        "batchLimitCount": config.batch_limit_count,
+        "unknownFilesizeFormatPolicy": config.unknown_filesize_format_policy,
         "dependencies": dependencies,
     }))
 }
@@ -178,6 +185,7 @@ pub(super) fn update(request: &Value) -> Result<Value, String> {
     if patch.concurrent_fragments.is_some_and(|value| !matches!(value, 1 | 2 | 4 | 8)) {
         return Err("Invalid concurrent fragment count.".into());
     }
+    if patch.batch_limit_count == Some(0) { return Err("Playlist count must be positive.".into()); }
 
     let guard = update_cache::lock_config_file(&runtime_config_file_path())?;
     let mut latest = update_cache::read_config_locked(&guard)?.unwrap_or_default();
@@ -220,6 +228,9 @@ pub(super) fn update(request: &Value) -> Result<Value, String> {
     if let Some(enabled) = patch.auto_update_dependencies {
         latest.apply_auto_update_dependencies(enabled)?;
     }
+    if let Some(value) = patch.batch_limit_enabled { latest.batch_limit_enabled = value; }
+    if let Some(value) = patch.batch_limit_count { latest.batch_limit_count = value; }
+    if let Some(value) = patch.unknown_filesize_format_policy { latest.unknown_filesize_format_policy = value; }
     update_cache::write_config_to_path_locked(&guard, &latest)?;
     drop(guard);
     read()

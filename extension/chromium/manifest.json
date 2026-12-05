@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "0.1.24",
+  "version": "2026.12.5",
   "default_locale": "en",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA41x+S7FQqHA5N4MKaxLaXBwNUFy6G2orp3FLBoe2h+ltzs1eYBXLX1dvtge0zQfU6T0Td8hXdtcbWKsVirmVwNQLuboQDoK3StROLTLnRQ6FNeZ/BTO5hL0b9ag3qyDcIv1MmsdlIbDhfNKsw9CRzofHNELi7xwVcyDx2aS2IJScGtGyvKGkBoADh8tSbuMSY+CYsk1k0Kw523i++DndHxHmXPSZlwCrzHPHLys4+ochgLTMhIE6xwFC9mFTNzcj+k71P0S2+jNY4N7dm7kKkU2dekyt9sDox+b0nSbUHZuq/Kp4IYV1sTmw7qQzkXt3wYPIa2ARUdwCPoaJJE1LGQIDAQAB",
   "description": "__MSG_extensionDescription__",
@@ -39,5 +39,6 @@
   "options_page": "options.html",
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'"
-  }
+  },
+  "version_name": "2026.12.05"
 }

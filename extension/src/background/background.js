@@ -344,6 +344,7 @@ function analysisDocument(request, startedAt) {
   return {
     request: { url: request.url, status: 'analyzing', startedAt, updatedAt: startedAt,
       playlistScope: request.playlistScope === 'playlist' ? 'playlist' : 'current',
+      itemLimit: request.itemLimit,
       analysisTools: ['analyzeSelected', 'analyzeSources', 'analyzeIndexedSources'].includes(request.action) ? request.analysisTools : ['y', 'g'],
       schemaVersion: ANALYSIS_CACHE_VERSION },
     'yt-dlp': emptyTool(['analyzeSelected', 'analyzeSources', 'analyzeIndexedSources'].includes(request.action) && !request.analysisTools?.includes('y') ? 'disabled' : 'pending'),

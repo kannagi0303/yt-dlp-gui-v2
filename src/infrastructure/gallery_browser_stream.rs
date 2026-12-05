@@ -134,6 +134,9 @@ pub(super) fn read_posts(
         (result, status, detail)
     });
     if !tracked.finish() { return Err("Could not confirm gallery-dl metadata process tree completion".into()); }
+    if result.is_ok() && status.is_ok() {
+        super::passive_gallery_maintenance::schedule_after_use(std::path::Path::new(prepared.command.get_program()));
+    }
     let error_text = detail
         .as_ref()
         .map(|(bytes, _)| String::from_utf8_lossy(bytes).to_ascii_lowercase())

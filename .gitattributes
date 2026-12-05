@@ -6,6 +6,7 @@
 *.md text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+build.cmd text eol=crlf
 
 *.ico binary
 *.exe binary

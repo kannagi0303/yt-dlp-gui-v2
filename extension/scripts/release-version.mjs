@@ -16,11 +16,15 @@ export function releaseExtensionVersion(date, revision = '') {
   return { version: dateParts.slice(1).map(Number).join('.') + suffix, version_name: date + suffix };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+export function currentBuildDate() {
   const now = new Date();
   const localDate = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
     .map((value, index) => String(value).padStart(index ? 2 : 4, '0')).join('.');
-  const date = process.env.YT_DLP_GUI_BUILD_DATE || localDate;
+  return process.env.YT_DLP_GUI_BUILD_DATE || localDate;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const date = currentBuildDate();
   releaseExtensionVersion(date, process.env.YT_DLP_GUI_RELEASE_REVISION);
   console.log(date);
 }

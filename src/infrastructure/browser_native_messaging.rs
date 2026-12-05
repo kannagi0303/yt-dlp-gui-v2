@@ -464,20 +464,21 @@ fn compact_item(value: &Value, fallback_url: &str) -> Value {
     })
 }
 
-fn browser_analysis_item_limit(request: &Value) -> Result<usize, String> {
+fn browser_analysis_item_limit(request: &Value, playlist_scope: &str) -> Result<Option<usize>, String> {
     match request.get("itemLimit") {
-        None | Some(Value::Null) => Ok(DEFAULT_MULTI_ITEMS),
+        None | Some(Value::Null) => Ok(Some(DEFAULT_MULTI_ITEMS)),
+        Some(value) if value.as_str() == Some("all") && playlist_scope == "playlist" => Ok(None),
         Some(value) => {
             let limit = value
                 .as_u64()
-                .ok_or_else(|| "The analysis item limit must be an integer.".to_owned())?
-                as usize;
+                .and_then(|limit| usize::try_from(limit).ok())
+                .ok_or_else(|| "The analysis item limit must be an integer.".to_owned())?;
             if !(1..=MAX_MULTI_ITEMS).contains(&limit) {
                 return Err(format!(
                     "The analysis item limit must be between 1 and {MAX_MULTI_ITEMS}."
                 ));
             }
-            Ok(limit)
+            Ok(Some(limit))
         }
     }
 }
@@ -655,8 +656,12 @@ fn stream_analysis_inner(
 
     let url = validated_url(request.get("url").unwrap_or(&Value::Null))?;
     let playlist_scope = browser_playlist_scope(request)?;
-    let item_limit = browser_analysis_item_limit(request)?;
     let (config, mut tools) = AppConfig::load_runtime_with_cache()?;
+    let item_limit = if playlist_scope == "playlist" && request["usePlaylistSettings"] == true {
+        config.batch_limit_enabled.then_some(config.batch_limit_count.max(1))
+    } else {
+        browser_analysis_item_limit(request, playlist_scope)?
+    };
     let allow_anonymous_clients =
         super::browser_native_cookies::shared_source_allows_anonymous_youtube_clients(
             &tools,
@@ -681,6 +686,7 @@ fn stream_analysis_inner(
                 "event": "started", "backend": "y",
                 "phase": "startingYtDlp",
                 "itemLimit": item_limit,
+                "unknownFilesizeFormatPolicy": config.unknown_filesize_format_policy,
                 "outputDirectory": output_directory.as_str(),
                 "thumbnailMode": config.thumbnail_mode,
                 "subtitleMode": config.subtitle_mode,
@@ -798,7 +804,7 @@ fn stream_analysis_inner(
                 entries
                     .iter()
                     .filter(|entry| !entry.is_null())
-                    .take(item_limit)
+                    .take(item_limit.unwrap_or(DEFAULT_MULTI_ITEMS))
                     .collect::<Vec<_>>()
             })
             .filter(|entries| !entries.is_empty())
@@ -825,6 +831,7 @@ fn stream_analysis_inner(
         "itemCount": delivered,
         "itemLimit": item_limit,
         "truncated": truncated,
+        "unknownFilesizeFormatPolicy": config.unknown_filesize_format_policy,
         "outputDirectory": output_directory.as_str(),
         "thumbnailMode": config.thumbnail_mode,
         "subtitleMode": config.subtitle_mode,
@@ -2025,6 +2032,11 @@ fn handle_request(request: &Value) -> Result<(&'static str, Value), String> {
             "Cache folder selection complete",
             super::browser_shared_settings::choose_cache_directory()?,
         )),
+        Some("clearSharedCache") => {
+            let (config, tools) = AppConfig::load_runtime()?;
+            let entries = super::portable_cleanup::clear_regenerable_cache(&config, &tools)?;
+            Ok(("Application cache cleared", json!({"entries": entries})))
+        }
         Some("saveBrowserCookies") => {
             let saved = super::browser_cookie_persistence::save_and_enable(request)?;
             Ok((
@@ -2147,6 +2159,7 @@ impl Drop for DownloadMaintenanceOnExit {
 }
 
 pub fn run_native_host_if_requested() -> bool {
+    if super::passive_gallery_maintenance::run_worker_if_requested() { return true; }
     if super::passive_native_maintenance::run_worker_if_requested() { return true; }
     let origin = std::env::args()
         .skip(1)

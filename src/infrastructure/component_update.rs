@@ -259,6 +259,8 @@ pub struct ComponentUpdateEntry {
     /// must not be presented as a verified current release. Not a checksum proof.
     #[serde(default)]
     pub remote_metadata_known: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    gallery_passively_checked: bool,
     pub latest_url: Option<String>,
     pub release_notes_markdown: Option<String>,
     pub progress: Option<u8>,
@@ -277,6 +279,7 @@ impl ComponentUpdateEntry {
             local_version: None,
             latest_version: None,
             remote_metadata_known: false,
+            gallery_passively_checked: false,
             latest_url: None,
             release_notes_markdown: None,
             progress: None,
@@ -315,6 +318,8 @@ pub struct ComponentUpdateSnapshot {
     pub running: bool,
     pub message: String,
     pub checked_at_unix: Option<u64>,
+    #[serde(default)]
+    pub(super) gallery_passive_times: super::passive_dependency_update::RemoteCheckTimes,
 }
 
 impl ComponentUpdateSnapshot {
@@ -516,9 +521,25 @@ pub fn component_update_startup_snapshot() -> ComponentUpdateSnapshot {
     let mut snapshot = read_component_update_history();
     reset_cached_remote_check_state_for_session(&mut snapshot);
     refresh_snapshot_local_component_presence(&mut snapshot);
+    refresh_passive_gallery_update(&mut snapshot);
     refresh_pending_app_entry(&mut snapshot);
     snapshot
 }
+
+/// Only merge a background gallery-dl result. Manual check history and other
+/// components keep their existing session behavior.
+pub fn refresh_passive_gallery_update(snapshot: &mut ComponentUpdateSnapshot) {
+    if snapshot.running { return; }
+    let id = ManagedComponentId::GalleryDl;
+    let history = read_component_update_history();
+    if let Some(entry) = history.entry(id).filter(|entry| entry.gallery_passively_checked
+        && component_ownership(id) == ComponentOwnership::ManagedPortable) {
+        snapshot.ensure_entry_mut(id).clone_from(entry);
+    }
+}
+
+mod passive_gallery;
+pub(super) use passive_gallery::{check_gallery_release, install_gallery_release};
 
 fn reset_cached_remote_check_state_for_session(snapshot: &mut ComponentUpdateSnapshot) {
     snapshot.running = false;

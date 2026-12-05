@@ -190,6 +190,9 @@ impl GalleryDlBackend {
         };
         let output = run_tracked_command_output(&mut command, stage)
             .map_err(|error| failure(format!("Could not start gallery-dl: {error}")))?;
+        if resolve_intermediaries {
+            super::passive_gallery_maintenance::schedule_after_use(self.executable_path());
+        }
         if !output.status.success() {
             metadata_diagnostics::record_metadata_result(resolve_intermediaries, &output, None);
             return Err(failure(process_failure_message(

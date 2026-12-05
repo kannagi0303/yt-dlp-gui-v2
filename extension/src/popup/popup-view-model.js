@@ -16,15 +16,7 @@ import { rangeForTimeline } from '../shared/gallery-timeline-range.js';
 import { audioFormatsForChoice, popupDownloadSelectionKey, resolvePopupDownloadChoice } from './popup-download-choice.js';
 
 export function pageSnapshotSummary(state) {
-  const snapshot = state.sourcePageSnapshot;
-  if (!snapshot) return '';
-  const width = Number(snapshot.mediaWidth);
-  const height = Number(snapshot.mediaHeight);
-  const resolution = Number.isFinite(width) && width > 0
-    && Number.isFinite(height) && height > 0
-    ? `${Math.round(width)}×${Math.round(height)}`
-    : '';
-  return [snapshot.creator, resolution].filter(Boolean).join(' · ');
+  return state.sourcePageSnapshot?.creator || '';
 }
 
 export function videoItemViewModel(state, index) {

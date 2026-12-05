@@ -139,10 +139,22 @@
 .dependency-path { display: block; overflow: hidden; text-overflow: ellipsis; }
 .tool-settings { display: grid; gap: var(--ui-space); }
 .tool-settings-heading { font-weight: 600; }
-.tool-number-setting { display: flex; align-items: center; gap: var(--ui-space); }
 .tool-settings-row { display: grid; grid-template-columns: var(--egui-mark-size) minmax(0, 1fr) auto; align-items: center; gap: var(--ui-space); cursor: pointer; }
 .tool-settings-row:has(input:disabled) { cursor: default; }
-.tool-availability, .tool-settings-hint { color: var(--egui-text-muted); font-size: 12px; }
+.tool-settings-hint { color: var(--egui-text-muted); font-size: 12px; }
 .tool-settings-hint { margin: 0; }
 .tool-settings .button { justify-self: start; }
 .tool-settings .preloader { width: var(--ui-icon-size); height: var(--ui-icon-size); }
+.popup-view .playlist-scope-controls { margin: var(--ui-space); }
+.home-navbar .home-navbar-actions { gap: var(--ui-space); }
+.shared-option-row, .playlist-limit-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space);
+}
+.shared-option-row > .shared-select-field {
+  inline-size: max-content;
+  min-inline-size: min(6rem, 100%);
+  max-inline-size: 100%;
+}

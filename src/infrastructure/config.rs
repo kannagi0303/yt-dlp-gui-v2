@@ -1148,7 +1148,8 @@ impl AppConfig {
             download_dir, cache_location_mode, cache_dir, yt_dlp_config_path, force_analysis,
             proxy_enabled, proxy_url, no_check_certificates, impersonate, concurrent_fragments,
             live_from_start, limit_rate, chapter_compatibility_mode, file_time_mode, use_aria2,
-            auto_update_dependencies, thumbnail_mode, subtitle_mode, chapter_mode,
+            auto_update_dependencies, batch_limit_enabled, batch_limit_count, unknown_filesize_format_policy,
+            thumbnail_mode, subtitle_mode, chapter_mode,
             post_download_conversion_enabled,
             yt_dlp_path, gallery_dl_path, ffmpeg_path, aria2c_path, deno_path,
         );
@@ -1480,6 +1481,9 @@ fn passive_tool_paths(config: &AppConfig) -> ToolPaths {
     // missing external selection cannot authorize a managed installation.
     if tools.yt_dlp.trim().is_empty() {
         tools.yt_dlp = DependencyTool::YtDlp.default_portable_path().to_owned();
+    }
+    if tools.gallery_dl.trim().is_empty() {
+        tools.gallery_dl = DependencyTool::GalleryDl.default_portable_path().to_owned();
     }
     tools
 }

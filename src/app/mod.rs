@@ -453,6 +453,7 @@ impl eframe::App for NgDlpApp {
             // Read the current committed preferences; a notification is only
             // a wake-up, never authorization to publish an update.
             self.state.refresh_browser_shared_settings();
+            crate::infrastructure::refresh_passive_gallery_update(&mut self.state.component_update_snapshot);
         }
         self.apply_window_options(ctx);
         self.apply_theme_mode(ctx);

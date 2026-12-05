@@ -53,7 +53,8 @@ mod passive_dependency_observer;
 pub(crate) mod passive_yt_dlp_maintenance;
 pub(crate) mod passive_use_events;
 mod passive_native_maintenance;
-mod portable_cleanup;
+pub(crate) mod passive_gallery_maintenance;
+pub(crate) mod portable_cleanup;
 mod prepare_check;
 pub(crate) mod process_guard;
 #[cfg(windows)]
@@ -87,7 +88,7 @@ pub(crate) use config::runtime_config_file_path;
 pub use component_update::{
     ComponentOwnership, ComponentUpdateAction, ComponentUpdateEntry,
     ComponentUpdateEvent, ComponentUpdateSnapshot, ComponentUpdateStatus, ManagedComponentId,
-    apply_update_args_requested, cleanup_applied_update, component_update_startup_snapshot,
+    apply_update_args_requested, cleanup_applied_update, component_update_startup_snapshot, refresh_passive_gallery_update,
     launch_pending_app_update, parse_apply_update_args, probe_dependency_tool_version,
     resume_pending_app_update_on_launch, run_apply_update,
     run_component_update_action,

@@ -1,5 +1,5 @@
 <script>
-  import { Block, Button, Navbar, NavRight, NavTitle, Page, Segmented, Toolbar } from 'framework7-svelte';
+  import { Block, Button, Navbar, NavRight, NavTitle, Page, Toolbar } from 'framework7-svelte';
   import { popupController as controller } from '../popup-runtime.js';
   import { pageSnapshotSummary } from '../popup-view-model.js';
   import { popupResultItems, popupDownloadPresentation } from '../popup-result-list.js';
@@ -10,6 +10,7 @@
   import ResultCard from '../components/ResultCard.svelte';
   import AnalysisQueueCard from '../components/AnalysisQueueCard.svelte';
   import SourceCapabilities from '../components/SourceCapabilities.svelte';
+  import PlaylistScopeControls from '../components/PlaylistScopeControls.svelte';
   let optionsError = '';
   async function openOptions(section) {
     optionsError = '';
@@ -29,17 +30,16 @@
       {#if state.sourceSiteIconUrl}<img class="site-icon" src={state.sourceSiteIconUrl} alt="" />{/if}
       <span class="site-name">{state.sourceSiteName || 'yt-dlp-gui'}</span>
     </span></NavTitle>
-    <NavRight>
+    <NavRight class="home-navbar-actions">
       <Button small onClick={openOptions} disabled={state.busy || state.analysisRunning || state.downloadRunning}>{t('settings')}</Button>
       {#if state.analysisRunning}
         <Button small fill disabled={state.busy} onClick={() => controller.stopAnalysis()}>{t('stop')}</Button>
       {:else}
-        <Button small fill disabled={!state.preferencesLoaded || state.toolDetectionRunning || state.toolPreferenceSaving || (!state.analysisTools.y && !state.analysisTools.g) || !state.recognized || state.recognitionPending || state.busy || state.downloadRunning} onClick={() => controller.analyze()}>{t('analyze')}</Button>
+        <Button small fill disabled={!state.preferencesLoaded || !state.recognized || state.recognitionPending || state.busy || state.downloadRunning} onClick={() => controller.analyze()}>{t('analyze')}</Button>
       {/if}
     </NavRight>
   </Navbar>
   {#if optionsError}<Block inset role="alert">{optionsError}</Block>{/if}
-  {#if state.preferencesLoaded && !state.analysisTools.y && !state.analysisTools.g}<Block inset>{t('selectAnalysisTool')}</Block>{/if}
   {#each ['y', 'g'] as backend}
     {@const tool = backend === 'y' ? 'yt-dlp' : 'gallery-dl'}
     {@const missing = state.unifiedAnalysis?.[tool]?.info?.reason === 'dependencyMissing'}
@@ -71,16 +71,11 @@
           <div class="source-card-title">{snapshot?.title || state.sourceSiteName}</div>
           <SourceCapabilities recognized={state.recognized} detection={state.toolDetection} />
         </div>
-        <span class="result-date">{pageSnapshotSummary(state)}</span>
+        {#if pageSnapshotSummary(state)}<span class="result-date">{pageSnapshotSummary(state)}</span>{/if}
       </div>
     </article>
   {/if}
-  {#if state.playlistSelectable}
-    <Block inset><Segmented strong>
-      <Button active={state.playlistScope === 'current'} onClick={() => controller.setPlaylistScope('current')}>{t('currentVideo')}</Button>
-      <Button active={state.playlistScope === 'playlist'} onClick={() => controller.setPlaylistScope('playlist')}>{t('fullPlaylist')}</Button>
-    </Segmented></Block>
-  {/if}
+  {#if state.recognized}<PlaylistScopeControls />{/if}
   {#if groups.length > 1}<Block inset><Button outline disabled={state.busy || state.analysisRunning} onClick={() => controller.openGalleryAlbumAll()}>{t('openAllPostsInNewTab')}</Button></Block>{/if}
   {#if items.length || state.analysisRunning}
   <div class="result-card-stack" aria-busy={state.analysisRunning}>

@@ -11,7 +11,7 @@ pub(in crate::infrastructure) fn lock_config_file(path: &Path) -> Result<ConfigF
     yaml_store::lock_yaml(path)
 }
 
-pub(super) fn try_lock_config_file(path: &Path) -> Option<ConfigFileGuard> {
+pub(in crate::infrastructure) fn try_lock_config_file(path: &Path) -> Option<ConfigFileGuard> {
     yaml_store::try_lock_yaml(path).ok().flatten()
 }
 

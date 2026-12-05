@@ -7,6 +7,7 @@
   import AppUpdateSettings from './AppUpdateSettings.svelte';
   import AdvancedSettings from './AdvancedSettings.svelte';
   import DependencyTools from './DependencyTools.svelte';
+  import NumberControl from '../popup/components/NumberControl.svelte';
 
   export let section;
 
@@ -29,7 +30,7 @@
     'impersonate', 'concurrentFragments', 'liveFromStart', 'limitRate', 'chapterCompatibilityMode',
     'fileTimeMode', 'useAria2', 'thumbnailMode', 'subtitleMode', 'chapterMode', 'alwaysShowDownloadRange',
   ];
-  const optionFields = ['cacheMode', 'cacheDirectory', 'autoUpdateDependencies'];
+  const optionFields = ['cacheMode', 'cacheDirectory', 'autoUpdateDependencies', 'batchLimitEnabled', 'batchLimitCount', 'unknownFilesizeFormatPolicy'];
   const editableFields = [...advancedFields, ...optionFields];
 
   const cacheModes = [
@@ -142,6 +143,13 @@
     if (commit) saveSettings([key]);
   }
 
+  function clearCache() {
+    if (!window.confirm(t('sharedClearCacheConfirm'))) return;
+    return run('clearSharedCache', {}, ({ entries }) => {
+      notice = t('sharedCacheCleared', { count: entries });
+    });
+  }
+
   function chooseCacheDirectory() {
     return run('chooseSharedCacheDirectory', {}, ({ cacheDirectory }) => {
       if (!cacheDirectory) return;
@@ -251,15 +259,47 @@
         <div class="shared-setting-path">{settings.cacheWindowsDirectory}</div>
       {/if}
       <p class="tool-settings-hint">{t('sharedCacheRestartHint')}</p>
+      {#if settings.canClearCache}<Button small outline disabled={busy} onClick={clearCache}>{t('sharedClearCache')}</Button>{/if}
     </Block>
 
     <Block inset class="tool-settings">
+      <div class="tool-settings-heading">{t('sharedBehavior')}</div>
       <label class="tool-settings-row">
         <input type="checkbox" checked={draft.autoUpdateDependencies} disabled={busy}
           onchange={event => edit('autoUpdateDependencies', event.currentTarget.checked)} />
-        <span>{t('sharedAutoUpdateDependencies')}</span>
+        <span>{t('sharedAutoUpdateDownloadTools')}</span>
       </label>
     </Block>
+    {#if 'batchLimitEnabled' in draft}
+      <Block inset class="tool-settings">
+        <div class="tool-settings-heading">{t('sharedPlaylist')}</div>
+        <div class="shared-option-row">
+          <label for="shared-playlist-count">{t('sharedPlaylistCount')}</label>
+          <div class="playlist-limit-controls">
+            <label class="tool-settings-row">
+              <input type="checkbox" checked={draft.batchLimitEnabled} disabled={busy}
+                onchange={event => edit('batchLimitEnabled', event.currentTarget.checked)} />
+              <span>{t('sharedPlaylistLimit')}</span>
+            </label>
+            <NumberControl id="shared-playlist-count" label={t('sharedPlaylistCount')} min={1} max={Number.MAX_SAFE_INTEGER}
+              disabled={busy || !draft.batchLimitEnabled} value={draft.batchLimitCount} onCommit={value => edit('batchLimitCount', value)} />
+          </div>
+        </div>
+      </Block>
+    {/if}
+    {#if 'unknownFilesizeFormatPolicy' in draft}
+      <Block inset class="tool-settings">
+        <div class="tool-settings-heading">{t('sharedFormatList')}</div>
+        <div class="shared-option-row">
+          <label for="shared-unknown-size-formats">{t('sharedUnknownSizeFormats')}</label>
+          <select id="shared-unknown-size-formats" class="shared-select-field" disabled={busy} value={draft.unknownFilesizeFormatPolicy}
+            onchange={event => edit('unknownFilesizeFormatPolicy', event.currentTarget.value)}>
+            <option value="off">{t('sharedUnknownSizeShow')}</option>
+            <option value="filter">{t('sharedUnknownSizeFilter')}</option>
+          </select>
+        </div>
+      </Block>
+    {/if}
   </div>
 
   <div hidden={section !== 'about'}>

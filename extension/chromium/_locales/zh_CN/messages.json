@@ -61,23 +61,13 @@
   "rangeLatest": { "message": "最新 {count} 篇" },
   "rangeRecentDays": { "message": "最近 {days} 天" },
   "rangeSince": { "message": "自 {date} 起（UTC）" },
-  "albumSettings": { "message": "相册设置" },
+  "albumSettings": { "message": "相册设置 (gallery-dl)" },
   "albumWheelOperation": { "message": "滚轮操作" },
   "albumWheelZoom": { "message": "缩放（默认）" },
   "albumWheelNavigate": { "message": "上一张／下一张" },
   "albumWheelHint": { "message": "查看时向上滚为上一张，向下滚为下一张；帖子文字区仍可滚动。" },
   "albumSettingsFailed": { "message": "无法保存相册设置：{message}" },
-  "analysisTools": { "message": "分析工具" },
-  "analysisToolsHint": { "message": "应用于下次分析。选择和上次检测结果保存在扩展中，打开时不会额外查询 v2。" },
-  "detectTools": { "message": "检测工具" },
-  "toolAvailable": { "message": "可用" },
-  "toolUnavailable": { "message": "未找到" },
-  "toolNotDetected": { "message": "未检测" },
-  "lastToolDetection": { "message": "上次检测：{date}" },
-  "toolDetectionDone": { "message": "工具状态已更新；已有选择不会被覆盖。" },
-  "toolDetectionLegacy": { "message": "此版本 v2 无法报告 gallery-dl 可用性；请更新 v2 以检测两套工具。" },
   "toolSettingsFailed": { "message": "无法更新工具设置：{message}" },
-  "selectAnalysisTool": { "message": "请在设置中启用至少一个分析工具。" },
   "summaryVideo": { "message": "视频" },
   "summaryAudio": { "message": "音频" },
   "album": { "message": "相册" },
@@ -135,16 +125,16 @@
   "currentPage": {
     "message": "当前页面"
   },
+  "playlistAnalysisCount": { "message": "列表分析范围" },
+  "playlistFirstItems": { "message": "前几项" },
+  "playlistAllItems": { "message": "全部" },
+  "playlistItemCount": { "message": "列表项目数量" },
   "fullPlaylist": {
     "message": "完整列表"
   },
   "playlistLimit": {
     "message": "列表分析上限"
   },
-  "ytDlpFetchLimit": {
-    "message": "抓取上限"
-  },
-  "ytDlpFetchLimitHint": { "message": "每次 yt-dlp 列表分析最多抓取的项数（1–100）。" },
   "itemsUnit": {
     "message": "项"
   },
@@ -856,5 +846,17 @@
   "galleryQueueFolder": {"message": "文件夹"},
   "galleryQueueWaiting": {"message": "等待下载"},
   "galleryQueueReady": {"message": "准备完成"},
-  "galleryFolderPending": {"message": "等待交付"}
+  "galleryFolderPending": {"message": "等待交付"},
+  "sharedBehavior": { "message": "行为" },
+  "sharedAutoUpdateDownloadTools": { "message": "自动更新 yt-dlp、gallery-dl" },
+  "sharedPlaylist": { "message": "播放列表" },
+  "sharedPlaylistCount": { "message": "列表数量" },
+  "sharedPlaylistLimit": { "message": "限制" },
+  "sharedFormatList": { "message": "格式列表" },
+  "sharedUnknownSizeFormats": { "message": "文件大小未知的格式" },
+  "sharedUnknownSizeShow": { "message": "显示" },
+  "sharedUnknownSizeFilter": { "message": "筛除" },
+  "sharedClearCache": { "message": "清理缓存" },
+  "sharedClearCacheConfirm": { "message": "要清理可重新生成的应用程序缓存吗？" },
+  "sharedCacheCleared": { "message": "已清理 {count} 个缓存项目。" }
 }

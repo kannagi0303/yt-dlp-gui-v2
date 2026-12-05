@@ -30,7 +30,8 @@
   $: state = $controller;
   $: vm = videoItemViewModel(state, index);
   $: locked = videoItemLocked(state, index);
-  $: formats = vm ? pickerOrderedFormats(vm.item, audio ? vm.audioFormats : vm.videoFormats, audio) : [];
+  $: formats = vm ? pickerOrderedFormats(vm.item, audio ? vm.audioFormats : vm.videoFormats, audio,
+    state.analysis?.unknownFilesizeFormatPolicy) : [];
   $: selectedId = vm ? String(audio ? vm.choice.audioFormatId : vm.choice.videoFormatId) : '';
   $: identity = vm ? JSON.stringify([state.sourceTabId, state.sourceUrl,
     state.unifiedAnalysis?.request?.startedAt, index, formatKind, popupChoiceItemIdentity(vm.item)]) : null;
