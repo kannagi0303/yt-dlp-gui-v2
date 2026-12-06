@@ -1,5 +1,7 @@
 <script>
-  import { Block, Button, Navbar, NavRight, NavTitle, Page, Toolbar } from 'framework7-svelte';
+  import { Block, Button, Navbar, NavRight, NavTitle, Page, Subnavbar, Toolbar } from 'framework7-svelte';
+  import { onMount } from 'svelte';
+  import { musicCommand, musicUrlKey, readLibrary, watchLibrary } from '../../music/music-library.js';
   import { popupController as controller } from '../popup-runtime.js';
   import { pageSnapshotSummary } from '../popup-view-model.js';
   import { popupResultItems, popupDownloadPresentation } from '../popup-result-list.js';
@@ -12,12 +14,41 @@
   import SourceCapabilities from '../components/SourceCapabilities.svelte';
   import PlaylistScopeControls from '../components/PlaylistScopeControls.svelte';
   let optionsError = '';
+  let musicTracks = [];
+  let musicReady = false;
+  let addingMusic = false;
+  onMount(() => {
+    let active = true;
+    let observed = false;
+    const update = library => { musicTracks = library.tracks; musicReady = true; };
+    const stop = watchLibrary(library => { observed = true; update(library); });
+    readLibrary().then(library => { if (active && !observed) update(library); }).catch(() => {});
+    return () => { active = false; stop(); };
+  });
+  async function openMusic() {
+    optionsError = '';
+    try { await musicCommand('open'); }
+    catch { optionsError = t('musicOpenFailed'); }
+  }
+  async function addMusic() {
+    if (musicAddDisabled) return;
+    addingMusic = true;
+    optionsError = '';
+    try {
+      await musicCommand('append', { tracks: [{ url: state.sourceUrl, title: snapshot?.title,
+        artist: snapshot?.creator, thumbnail: snapshot?.thumbnailUrl, duration: snapshot?.mediaDurationSeconds }] });
+    } catch { optionsError = t('musicOperationFailed'); }
+    finally { addingMusic = false; }
+  }
   async function openOptions(section) {
     optionsError = '';
     try { await openExtensionOptions(state.sourceTabId, state.sourceUrl, section); }
     catch { optionsError = t('optionsOpenFailed'); }
   }
   $: state = $controller;
+  $: sourceMusicKey = musicUrlKey(state.sourceUrl);
+  $: inMusic = Boolean(sourceMusicKey && musicTracks.some(track => musicUrlKey(track.url) === sourceMusicKey));
+  $: musicAddDisabled = !musicReady || !sourceMusicKey || addingMusic || inMusic;
   $: items = popupResultItems(state);
   $: download = popupDownloadPresentation(state);
   $: snapshot = state.sourcePageSnapshot;
@@ -25,19 +56,29 @@
 </script>
 
 <Page name="home" class="home-page">
-  <Navbar class="home-navbar">
+  <Navbar class="home-navbar" outline={false}>
     <NavTitle><span class="site-identity">
       {#if state.sourceSiteIconUrl}<img class="site-icon" src={state.sourceSiteIconUrl} alt="" />{/if}
       <span class="site-name">{state.sourceSiteName || 'yt-dlp-gui'}</span>
     </span></NavTitle>
     <NavRight class="home-navbar-actions">
+      <Button small onClick={openMusic}>{t('musicTitle')} <span class="music-count">{musicTracks.length}</span></Button>
       <Button small onClick={openOptions} disabled={state.busy || state.analysisRunning || state.downloadRunning}>{t('settings')}</Button>
+    </NavRight>
+    <Subnavbar class="home-source-actions" inner={false}>
+      <div class="home-action-grid home-source-action-grid">
+      {#if !state.recognitionPending && state.recognized?.y && !state.recognized.y.approximate && state.recognized.y.working !== false}
+        <Button type="button" small outline disabled={musicAddDisabled} aria-disabled={musicAddDisabled}
+          tabindex={musicAddDisabled ? -1 : 0}
+          onClick={addMusic}>{t(inMusic ? 'musicAdded' : 'musicAddToPlaylist')}</Button>
+      {/if}
       {#if state.analysisRunning}
         <Button small fill disabled={state.busy} onClick={() => controller.stopAnalysis()}>{t('stop')}</Button>
       {:else}
         <Button small fill disabled={!state.preferencesLoaded || !state.recognized || state.recognitionPending || state.busy || state.downloadRunning} onClick={() => controller.analyze()}>{t('analyze')}</Button>
       {/if}
-    </NavRight>
+      </div>
+    </Subnavbar>
   </Navbar>
   {#if optionsError}<Block inset role="alert">{optionsError}</Block>{/if}
   {#each ['y', 'g'] as backend}

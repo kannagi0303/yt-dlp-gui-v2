@@ -30,7 +30,7 @@ const include = async relative => {
     throw Error(`Unexpected extension entry: ${relative}`);
   }
 };
-for (const relative of ['manifest.json', 'popup.html', 'options.html', 'album.html', 'album.css',
+for (const relative of ['manifest.json', 'popup.html', 'options.html', 'album.html', 'album.css', 'music.html',
   'THIRD-PARTY-NOTICES.txt', '_locales', 'icons', 'resources', 'build']) await include(relative);
 const manifestEntry = files.find(file => file.name === 'manifest.json');
 const manifest = JSON.parse(manifestEntry.bytes.toString('utf8'));
@@ -39,7 +39,7 @@ manifestEntry.bytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
 const required = [manifest.background?.service_worker, manifest.action?.default_popup, manifest.options_page,
   ...Object.values(manifest.icons || {}), ...Object.values(manifest.action?.default_icon || {}),
   `_locales/${manifest.default_locale}/messages.json`,
-  'build/popup.js', 'build/popup.css', 'build/album.js', 'build/matcher-worker.js',
+  'build/popup.js', 'build/popup.css', 'build/album.js', 'music.html', 'build/music.js', 'build/matcher-worker.js',
   'build/xmp-worker.js', 'resources/gallery-xmp.wasm', 'resources/extractor-index.json',
   'resources/public-suffix-list.dat'];
 for (const relative of required) {

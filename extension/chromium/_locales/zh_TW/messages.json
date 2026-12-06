@@ -858,5 +858,125 @@
   "sharedUnknownSizeFilter": { "message": "篩除" },
   "sharedClearCache": { "message": "清理快取" },
   "sharedClearCacheConfirm": { "message": "要清理可重新產生的應用程式快取嗎？" },
-  "sharedCacheCleared": { "message": "已清理 {count} 個快取項目。" }
+  "sharedCacheCleared": { "message": "已清理 {count} 個快取項目。" },
+  "musicAdded": {
+    "message": "已加入音樂清單"
+  },
+  "musicOperationFailed": {
+    "message": "音樂操作失敗"
+  },
+  "musicAddToPlaylist": {
+    "message": "加入音樂清單"
+  },
+  "musicOpenPlaylist": {
+    "message": "開啟"
+  },
+  "musicSavePlaylist": {
+    "message": "儲存"
+  },
+  "musicImportGui": {
+    "message": "從 GUI 匯入"
+  },
+  "musicInvalidPlaylist": {
+    "message": "清單沒有有效曲目"
+  },
+  "musicImportTitle": {
+    "message": "匯入清單"
+  },
+  "musicImportCounts": {
+    "message": "目前 {current} 首 · 匯入 {incoming} 首"
+  },
+  "musicReplace": {
+    "message": "替換"
+  },
+  "musicMoveUp": {
+    "message": "上移"
+  },
+  "musicMoveDown": {
+    "message": "下移"
+  },
+  "musicRemote": {
+    "message": "播放至其他裝置"
+  },
+  "musicMore": {
+    "message": "更多"
+  },
+  "musicShuffle": {
+    "message": "隨機"
+  },
+  "musicPrevious": {
+    "message": "上一首"
+  },
+  "musicNext": {
+    "message": "下一首"
+  },
+  "musicRepeatOff": {
+    "message": "關閉循環"
+  },
+  "musicRepeatAll": {
+    "message": "全部循環"
+  },
+  "musicRepeatOne": {
+    "message": "單曲循環"
+  },
+  "musicDrag": {
+    "message": "拖曳排序"
+  },
+  "musicReconnecting": {
+    "message": "正在重試播放…"
+  },
+  "musicTitle": {
+    "message": "音樂"
+  },
+  "musicOpenFailed": {
+    "message": "無法開啟音樂頁。"
+  },
+  "musicUrl": {
+    "message": "媒體網址"
+  },
+  "musicAdd": {
+    "message": "新增"
+  },
+  "musicInvalidUrl": {
+    "message": "請輸入有效的 HTTP 或 HTTPS 網址。"
+  },
+  "musicPlayer": {
+    "message": "音訊播放器"
+  },
+  "musicQueued": {
+    "message": "等待分析"
+  },
+  "musicAnalyzing": {
+    "message": "分析中…"
+  },
+  "musicReady": {
+    "message": "可播放"
+  },
+  "musicNoAudio": {
+    "message": "找不到相容的直連音訊"
+  },
+  "musicAnalyzeFailed": {
+    "message": "分析失敗"
+  },
+  "musicHostFailed": {
+    "message": "Native Host 無法連線或已中斷"
+  },
+  "musicPlaybackFailed": {
+    "message": "播放失敗，可重試播放或重新分析。"
+  },
+  "musicPause": {
+    "message": "暫停"
+  },
+  "musicVolume": {
+    "message": "音量"
+  },
+  "musicPlay": {
+    "message": "播放"
+  },
+  "musicRetry": {
+    "message": "重新分析"
+  },
+  "musicRemove": {
+    "message": "移除"
+  }
 }

@@ -1,56 +1,57 @@
-import { B as e, C as t, Ct as n, F as r, H as i, I as a, J as o, K as s, M as c, P as l, Q as u, S as d, St as f, T as p, Tt as m, V as h, W as g, X as _, Y as v, Z as ee, _ as te, _t as y, a as b, at as x, b as S, bt as ne, c as re, ct as C, d as ie, dt as w, et as ae, g as oe, gt as T, ht as E, i as se, it as D, j as ce, l as le, lt as ue, mt as de, nt as fe, ot as O, pt as k, q as A, rt as pe, st as me, t as he, tt as ge, u as _e, ut as ve, w as ye, wt as be, xt as xe, y as Se, yt as j } from "./chunks/framework7-interaction-policy-DAAAblpC.js";
-import { n as M, t as N } from "./chunks/i18n-DHpEsNmA.js";
-import { c as Ce, f as we, i as Te, m as Ee, n as De, p as Oe, r as P, t as ke, u as Ae } from "./chunks/gallery-timeline-session-2IN0GQBs.js";
+import { A as e, B as t, C as n, Ct as r, Dt as i, Et as a, F as o, H as s, I as c, J as l, K as u, Ot as d, P as f, Q as p, Tt as m, V as h, W as g, X as _, Y as v, Z as ee, _ as te, _t as y, at as b, b as x, c as ne, ct as S, dt as C, et as re, gt as w, h as ie, ht as ae, it as oe, j as se, l as ce, lt as le, m as ue, mt as T, n as E, nt as de, o as fe, ot as D, q as pe, rt as me, s as he, st as ge, t as _e, tt as O, ut as ve, v as ye, w as be, wt as xe, x as Se, xt as k, yt as A } from "./chunks/framework7-interaction-policy-BochnyzF.js";
+import { n as j, t as M } from "./chunks/i18n-CED-VmuF.js";
+import { c as Ce, f as we, i as Te, m as Ee, n as De, p as Oe, r as N, t as ke, u as Ae } from "./chunks/gallery-timeline-session-CFr6mqoG.js";
+import { r as je } from "./chunks/album-preferences-B1HVBD53.js";
 // node_modules/.pnpm/spotlight.js@0.7.8/node_modules/spotlight.js/src/js/helper.js
+function P(e, t) {
+	I(e, t, !0);
+}
 function F(e, t) {
-	L(e, t, !0);
+	I(e, t);
 }
-function I(e, t) {
-	L(e, t);
-}
-function L(e, t, n) {
+function I(e, t, n) {
 	e.classList[n ? "add" : "remove"](t);
 }
-function R(e, t, n) {
+function L(e, t, n) {
 	n = "" + n, e["_s_" + t] !== n && (e.style.setProperty(t, n), e["_s_" + t] = n);
 }
-var je = 0;
-function Me(e, t) {
-	t && (R(e, "transition", "none"), t()), je ||= e.clientTop && 0, t && R(e, "transition", "");
+var Me = 0;
+function Ne(e, t) {
+	t && (L(e, "transition", "none"), t()), Me ||= e.clientTop && 0, t && L(e, "transition", "");
 }
-function z(e, t) {
+function R(e, t) {
 	e.firstChild.nodeValue = t;
 }
-function Ne(e, t) {
+function Pe(e, t) {
 	return (t || document).getElementsByClassName(e);
 }
-function B(e, t, n, r) {
-	V(!0, e, t, n, r);
+function z(e, t, n, r) {
+	B(!0, e, t, n, r);
 }
-function V(e, t, n, r, i) {
+function B(e, t, n, r, i) {
 	t[(e ? "add" : "remove") + "EventListener"](n, r, i || i === !1 ? i : !0);
 }
-function Pe(e, t) {
+function Fe(e, t) {
 	e.stopPropagation(), t && e.preventDefault();
 }
-function Fe(e, t) {
-	let n = Ie("a"), r = t.src;
+function Ie(e, t) {
+	let n = Le("a"), r = t.src;
 	n.href = r, n.download = r.substring(r.lastIndexOf("/") + 1), e.appendChild(n), n.click(), e.removeChild(n);
 }
-function Ie(e) {
+function Le(e) {
 	return document.createElement(e);
 }
-function Le(e, t) {
-	R(e, "display", t ? "" : "none");
-}
 function Re(e, t) {
-	R(e, "visibility", t ? "" : "hidden");
+	L(e, "display", t ? "" : "none");
 }
 function ze(e, t) {
-	R(e, "transition", t ? "" : "none");
+	L(e, "visibility", t ? "" : "hidden");
+}
+function Be(e, t) {
+	L(e, "transition", t ? "" : "none");
 }
 // node_modules/.pnpm/spotlight.js@0.7.8/node_modules/spotlight.js/src/js/config.js
-var Be = [
+var Ve = [
 	"theme",
 	"download",
 	"play",
@@ -62,7 +63,7 @@ var Be = [
 	"prev",
 	"next",
 	"fullscreen"
-], Ve = {
+], He = {
 	page: 1,
 	close: 1,
 	autofit: 1,
@@ -71,7 +72,7 @@ var Be = [
 	prev: 1,
 	next: 1,
 	fullscreen: 1
-}, H = {
+}, V = {
 	BACKSPACE: 8,
 	ESCAPE: 27,
 	SPACEBAR: 32,
@@ -83,26 +84,26 @@ var Be = [
 	DOWN: 40,
 	NUMBLOCK_MINUS: 109,
 	MINUS: 189
-}, U = Ie("div");
-U.id = "spotlight", U.innerHTML = "<div class=spl-spinner></div><div class=spl-track><div class=spl-scene><div class=spl-pane></div></div></div><div class=spl-header><div class=spl-page> </div></div><div class=spl-progress></div><div class=spl-footer><div class=spl-title> </div><div class=spl-description> </div><div class=spl-button> </div></div><div class=spl-prev></div><div class=spl-next></div>";
+}, H = Le("div");
+H.id = "spotlight", H.innerHTML = "<div class=spl-spinner></div><div class=spl-track><div class=spl-scene><div class=spl-pane></div></div></div><div class=spl-header><div class=spl-page> </div></div><div class=spl-progress></div><div class=spl-footer><div class=spl-title> </div><div class=spl-description> </div><div class=spl-button> </div></div><div class=spl-prev></div><div class=spl-next></div>";
 // node_modules/.pnpm/spotlight.js@0.7.8/node_modules/spotlight.js/src/js/parser.js
-var He = {}, Ue = Ie("video");
-function We(e, t, n, r) {
+var Ue = {}, We = Le("video");
+function Ge(e, t, n, r) {
 	let i, a;
 	if (r !== "node") {
 		let e = Object.keys(n);
 		for (let o = 0, s; o < e.length; o++) if (s = e[o], s.length > 3 && s.indexOf("src") === 0) {
 			if (r === "video") {
-				let e = He[s];
+				let e = Ue[s];
 				if (e) {
 					if (e > 0) {
 						i = n[s];
 						break;
 					}
-				} else if (Ue.canPlayType("video/" + s.substring(3).replace("-", "").toLowerCase())) {
-					He[s] = 1, i = n[s];
+				} else if (We.canPlayType("video/" + s.substring(3).replace("-", "").toLowerCase())) {
+					Ue[s] = 1, i = n[s];
 					break;
-				} else He[s] = -1;
+				} else Ue[s] = -1;
 			} else {
 				let e = parseInt(s.substring(4), 10);
 				if (e) {
@@ -115,33 +116,33 @@ function We(e, t, n, r) {
 	return i || n.src || n.href || e.src || e.href;
 }
 // node_modules/.pnpm/spotlight.js@0.7.8/node_modules/spotlight.js/src/js/spotlight.js
-var Ge = {}, Ke = navigator.connection, qe = window.devicePixelRatio || 1, W, G, Je, Ye, Xe, Ze, Qe, $e, et, tt, nt, rt, it, at, K, q, ot, J, st, ct, lt, ut, dt, ft, pt, mt, ht, gt, _t, vt, yt, bt, xt, St, Ct, wt, Tt, Et, Y, X, Dt, Z, Ot = Ie("img"), kt, At, jt, Mt, Nt, Pt, Ft, It, Lt, Rt, zt, Bt, Vt, Ht, Ut, Q, Wt, Gt, Kt, qt;
-B(document, "click", Zt);
+var Ke = {}, qe = navigator.connection, Je = window.devicePixelRatio || 1, U, W, Ye, Xe, Ze, Qe, $e, et, G, tt, nt, rt, it, at, K, q, ot, J, st, ct, lt, ut, dt, ft, pt, mt, ht, gt, _t, vt, yt, bt, xt, St, Ct, wt, Tt, Et, Y, X, Dt, Z, Ot = Le("img"), kt, At, jt, Mt, Nt, Pt, Ft, It, Lt, Rt, zt, Bt, Vt, Ht, Ut, Q, Wt, Gt, Kt, qt;
+z(document, "click", Zt);
 function Jt() {
 	if (Y) return;
-	Y = document.body, kt = t("scene"), At = t("header"), jt = t("footer"), Mt = t("title"), Nt = t("description"), Pt = t("button"), Ft = t("prev"), It = t("next"), Rt = t("page"), Bt = t("progress"), Vt = t("spinner"), Dt = [t("pane")], Yt("close", Pn), Y[Kt = "requestFullscreen"] || Y[Kt = "msRequestFullscreen"] || Y[Kt = "webkitRequestFullscreen"] || Y[Kt = "mozRequestFullscreen"] || (Kt = ""), Kt ? (qt = Kt.replace("request", "exit").replace("mozRequest", "mozCancel").replace("Request", "Exit"), Lt = Yt("fullscreen", Tn)) : Be.pop(), Yt("autofit", Dn), Yt("zoom-in", On), Yt("zoom-out", kn), Yt("theme", En), zt = Yt("play", _n), Yt("download", Nn), B(Ft, "click", In), B(It, "click", Ln);
+	Y = document.body, kt = t("scene"), At = t("header"), jt = t("footer"), Mt = t("title"), Nt = t("description"), Pt = t("button"), Ft = t("prev"), It = t("next"), Rt = t("page"), Bt = t("progress"), Vt = t("spinner"), Dt = [t("pane")], Yt("close", Pn), Y[Kt = "requestFullscreen"] || Y[Kt = "msRequestFullscreen"] || Y[Kt = "webkitRequestFullscreen"] || Y[Kt = "mozRequestFullscreen"] || (Kt = ""), Kt ? (qt = Kt.replace("request", "exit").replace("mozRequest", "mozCancel").replace("Request", "Exit"), Lt = Yt("fullscreen", Tn)) : Ve.pop(), Yt("autofit", Dn), Yt("zoom-in", On), Yt("zoom-out", kn), Yt("theme", En), zt = Yt("play", _n), Yt("download", Nn), z(Ft, "click", In), z(It, "click", Ln);
 	let e = t("track");
-	B(e, "mousedown", Sn), B(e, "mousemove", wn), B(e, "mouseleave", Cn), B(e, "mouseup", Cn), B(e, "touchstart", Sn, { passive: !1 }), B(e, "touchmove", wn, { passive: !0 }), B(e, "touchend", Cn), B(Pt, "click", function() {
+	z(e, "mousedown", Sn), z(e, "mousemove", wn), z(e, "mouseleave", Cn), z(e, "mouseup", Cn), z(e, "touchstart", Sn, { passive: !1 }), z(e, "touchmove", wn, { passive: !0 }), z(e, "touchend", Cn), z(Pt, "click", function() {
 		bt ? bt(K, J) : yt && (location.href = yt);
 	});
 	function t(e) {
-		return Ge[e] = Ne("spl-" + e, U)[0];
+		return Ke[e] = Pe("spl-" + e, H)[0];
 	}
 }
 function Yt(e, t) {
-	let n = Ie("div");
-	return n.className = "spl-" + e, B(n, "click", t), At.appendChild(n), Ge[e] = n;
+	let n = Le("div");
+	return n.className = "spl-" + e, z(n, "click", t), At.appendChild(n), Ke[e] = n;
 }
 function Xt(e) {
-	let t = Ge[e];
-	t && (At.removeChild(t), Ge[e] = null);
+	let t = Ke[e];
+	t && (At.removeChild(t), Ke[e] = null);
 }
 function Zt(e) {
 	let t = e.target.closest(".spotlight");
 	if (t) {
-		Pe(e, !0);
+		Fe(e, !0);
 		let n = t.closest(".spotlight-group");
-		ot = Ne("spotlight", n);
+		ot = Pe("spotlight", n);
 		for (let e = 0; e < ot.length; e++) if (ot[e] === t) {
 			ct = n && n.dataset, $t(e + 1);
 			break;
@@ -157,9 +158,9 @@ function $t(e) {
 		let t = Dt[0], n = t.parentNode;
 		for (let e = Dt.length; e < q; e++) {
 			let r = t.cloneNode(!1);
-			R(r, "left", e * 100 + "%"), n.appendChild(r), Dt[e] = r;
+			L(r, "left", e * 100 + "%"), n.appendChild(r), Dt[e] = r;
 		}
-		X || (Y.appendChild(U), cn()), K = e || 1, ze(kt), Bn(!0), Kt && sn(), Mn();
+		X || (Y.appendChild(H), cn()), K = e || 1, Be(kt), Bn(!0), Kt && sn(), Mn();
 	}
 }
 function $(e, t) {
@@ -167,11 +168,11 @@ function $(e, t) {
 	return n === void 0 ? t : (n = "" + n, n !== "false" && (n || t));
 }
 function en(e) {
-	J = {}, ct && Object.assign(J, ct), Object.assign(J, e.dataset || e), st = J.media, bt = J.onclick, _t = J.theme, xt = J.class, ht = $("autohide", !0), lt = $("infinite"), ut = $("progress", !0), gt = $("autoslide"), vt = $("preload", !0), yt = J.buttonHref, St = gt && parseFloat(gt) || 7, at || _t && En(_t), xt && F(U, xt), xt && Me(U);
+	J = {}, ct && Object.assign(J, ct), Object.assign(J, e.dataset || e), st = J.media, bt = J.onclick, _t = J.theme, xt = J.class, ht = $("autohide", !0), lt = $("infinite"), ut = $("progress", !0), gt = $("autoslide"), vt = $("preload", !0), yt = J.buttonHref, St = gt && parseFloat(gt) || 7, at || _t && En(_t), xt && P(H, xt), xt && Ne(H);
 	let t = J.control;
 	if (t) {
 		let e = typeof t == "string" ? t.split(",") : t;
-		for (let e = 0; e < Be.length; e++) J[Be[e]] = !1;
+		for (let e = 0; e < Ve.length; e++) J[Ve[e]] = !1;
 		for (let t = 0; t < e.length; t++) {
 			let n = e[t].trim();
 			n === "zoom" ? J["zoom-in"] = J["zoom-out"] = !0 : J[n] = !0;
@@ -188,28 +189,28 @@ function en(e) {
 	mt = J.fit;
 }
 function tn(e) {
-	e ? Me(Z, tn) : (ze(kt, Tt), R(Z, "opacity", +!wt), un(Ct && .8), Et && F(Z, Et));
+	e ? Ne(Z, tn) : (Be(kt, Tt), L(Z, "opacity", +!wt), un(Ct && .8), Et && P(Z, Et));
 }
 function nn(e) {
-	if (X = Dt[e - 1], Z = X.firstChild, K = e, Z) jn(), mt && F(Z, mt), tn(!0), Et && I(Z, Et), wt && R(Z, "opacity", 1), Ct && R(Z, "transform", ""), R(Z, "visibility", "visible"), Ut && (Ot.src = Ut), gt && vn(Q);
+	if (X = Dt[e - 1], Z = X.firstChild, K = e, Z) jn(), mt && P(Z, mt), tn(!0), Et && F(Z, Et), wt && L(Z, "opacity", 1), Ct && L(Z, "transform", ""), L(Z, "visibility", "visible"), Ut && (Ot.src = Ut), gt && vn(Q);
 	else {
 		let t = Ht.media, n = $("spinner", !0);
-		if (t === "video") rn(n, !0), Z = Ie("video"), Z.onloadedmetadata = function() {
+		if (t === "video") rn(n, !0), Z = Le("video"), Z.onloadedmetadata = function() {
 			Z === this && (Z.onerror = null, Z.width = Z.videoWidth, Z.height = Z.videoHeight, ln(), rn(n), nn(e));
 		}, Z.poster = J.poster, Z.preload = vt ? "auto" : "metadata", Z.controls = $("controls", !0), Z.autoplay = J.autoplay, Z.playsinline = $("inline"), Z.muted = $("muted"), Z.src = Ht.src, X.appendChild(Z);
 		else if (t === "node") {
 			Z = Ht.src, typeof Z == "string" && (Z = document.querySelector(Z)), Z && (Z._root || (Z._root = Z.parentNode), ln(), X.appendChild(Z), nn(e));
 			return;
-		} else rn(n, !0), Z = Ie("img"), Z.onload = function() {
+		} else rn(n, !0), Z = Le("img"), Z.onload = function() {
 			Z === this && (Z.onerror = null, rn(n), nn(e), ln());
 		}, Z.src = Ht.src, X.appendChild(Z);
-		Z && (n || R(Z, "visibility", "visible"), Z.onerror = function() {
-			Z === this && (Fn(Z), F(Vt, "error"), rn(n));
+		Z && (n || L(Z, "visibility", "visible"), Z.onerror = function() {
+			Z === this && (Fn(Z), P(Vt, "error"), rn(n));
 		});
 	}
 }
 function rn(e, t) {
-	e && L(Vt, "spin", t);
+	e && I(Vt, "spin", t);
 }
 function an() {
 	return document.fullscreen || document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement;
@@ -217,31 +218,31 @@ function an() {
 function on() {
 	if (cn(), Z && ln(), Kt) {
 		let e = an();
-		L(Lt, "on", e), e || sn();
+		I(Lt, "on", e), e || sn();
 	}
 }
 function sn() {
-	Le(Lt, screen.availHeight - window.innerHeight > 0);
+	Re(Lt, screen.availHeight - window.innerHeight > 0);
 }
 function cn() {
-	Xe = U.clientWidth, Ze = U.clientHeight;
+	Ze = H.clientWidth, Qe = H.clientHeight;
 }
 function ln() {
-	Qe = Z.clientWidth, $e = Z.clientHeight;
+	$e = Z.clientWidth, et = Z.clientHeight;
 }
 function un(e) {
-	R(Z, "transform", "translate(-50%, -50%) scale(" + (e || et) + ")");
+	L(Z, "transform", "translate(-50%, -50%) scale(" + (e || G) + ")");
 }
 function dn(e, t) {
-	R(X, "transform", e || t ? "translate(" + e + "px, " + t + "px)" : "");
+	L(X, "transform", e || t ? "translate(" + e + "px, " + t + "px)" : "");
 }
 function fn(e, t, n) {
-	t ? Me(kt, function() {
+	t ? Ne(kt, function() {
 		fn(e, !1, n);
-	}) : R(kt, "transform", "translateX(" + (-e * 100 + (n || 0)) + "%)");
+	}) : L(kt, "transform", "translateX(" + (-e * 100 + (n || 0)) + "%)");
 }
 function pn(e) {
-	V(e, window, "keydown", hn), V(e, window, "wheel", gn), V(e, window, "resize", on), V(e, window, "popstate", mn);
+	B(e, window, "keydown", hn), B(e, window, "wheel", gn), B(e, window, "resize", on), B(e, window, "popstate", mn);
 }
 function mn(e) {
 	X && e.state.spl && Pn(!0);
@@ -250,29 +251,29 @@ function hn(e) {
 	if (X) {
 		let t = J["zoom-in"] !== !1;
 		switch (e.keyCode) {
-			case H.BACKSPACE:
+			case V.BACKSPACE:
 				t && Dn();
 				break;
-			case H.ESCAPE:
+			case V.ESCAPE:
 				Pn();
 				break;
-			case H.SPACEBAR:
+			case V.SPACEBAR:
 				gt && _n();
 				break;
-			case H.LEFT:
+			case V.LEFT:
 				In();
 				break;
-			case H.RIGHT:
+			case V.RIGHT:
 				Ln();
 				break;
-			case H.UP:
-			case H.NUMBLOCK_PLUS:
-			case H.PLUS:
+			case V.UP:
+			case V.NUMBLOCK_PLUS:
+			case V.PLUS:
 				t && On();
 				break;
-			case H.DOWN:
-			case H.NUMBLOCK_MINUS:
-			case H.MINUS: t && kn();
+			case V.DOWN:
+			case V.NUMBLOCK_MINUS:
+			case V.MINUS: t && kn();
 		}
 	}
 }
@@ -283,85 +284,85 @@ function gn(e) {
 	}
 }
 function _n(e, t) {
-	(typeof e == "boolean" ? e : !Q) === !Q && (Q = Q ? clearTimeout(Q) : 1, L(zt, "on", Q), t || vn(Q));
+	(typeof e == "boolean" ? e : !Q) === !Q && (Q = Q ? clearTimeout(Q) : 1, I(zt, "on", Q), t || vn(Q));
 }
 function vn(e) {
-	ut && (Me(Bt, function() {
-		R(Bt, "transition-duration", ""), R(Bt, "transform", "");
-	}), e && (R(Bt, "transition-duration", St + "s"), R(Bt, "transform", "translateX(0)"))), e && (Q = setTimeout(Ln, St * 1e3));
+	ut && (Ne(Bt, function() {
+		L(Bt, "transition-duration", ""), L(Bt, "transform", "");
+	}), e && (L(Bt, "transition-duration", St + "s"), L(Bt, "transform", "translateX(0)"))), e && (Q = setTimeout(Ln, St * 1e3));
 }
 function yn() {
-	ht && (Gt = Date.now() + 2950, Wt || (F(U, "menu"), bn(3e3)));
+	ht && (Gt = Date.now() + 2950, Wt || (P(H, "menu"), bn(3e3)));
 }
 function bn(e) {
 	Wt = setTimeout(function() {
 		let e = Date.now();
-		e >= Gt ? (I(U, "menu"), Wt = 0) : bn(Gt - e);
+		e >= Gt ? (F(H, "menu"), Wt = 0) : bn(Gt - e);
 	}, e);
 }
 function xn(e) {
-	typeof e == "boolean" && (Wt = e ? Wt : 0), Wt ? (Wt = clearTimeout(Wt), I(U, "menu")) : yn();
+	typeof e == "boolean" && (Wt = e ? Wt : 0), Wt ? (Wt = clearTimeout(Wt), F(H, "menu")) : yn();
 }
 function Sn(e) {
-	Pe(e, !0), tt = !0, nt = !1;
+	Fe(e, !0), tt = !0, nt = !1;
 	let t = e.touches;
-	(t &&= t[0]) && (e = t), rt = Qe * et <= Xe, Je = e.pageX, Ye = e.pageY, ze(X);
+	(t &&= t[0]) && (e = t), rt = $e * G <= Ze, Ye = e.pageX, Xe = e.pageY, Be(X);
 }
 function Cn(e) {
-	if (Pe(e), tt) {
+	if (Fe(e), tt) {
 		if (!nt) xn();
 		else {
 			if (rt && nt) {
-				let e = W < -(Xe / 7) && (K < q || lt), t = e || W > Xe / 7 && (K > 1 || lt);
-				(e || t) && (fn(K - 1, !0, W / Xe * 100), e && Ln() || t && In()), W = 0, dn();
+				let e = U < -(Ze / 7) && (K < q || lt), t = e || U > Ze / 7 && (K > 1 || lt);
+				(e || t) && (fn(K - 1, !0, U / Ze * 100), e && Ln() || t && In()), U = 0, dn();
 			}
-			ze(X, !0);
+			Be(X, !0);
 		}
 		tt = !1;
 	}
 }
 function wn(e) {
-	if (Pe(e), tt) {
+	if (Fe(e), tt) {
 		let t = e.touches;
 		(t &&= t[0]) && (e = t);
-		let n = (Qe * et - Xe) / 2;
-		W -= Je - (Je = e.pageX), rt || (W > n ? W = n : W < -n && (W = -n), $e * et > Ze && (n = ($e * et - Ze) / 2, G -= Ye - (Ye = e.pageY), G > n ? G = n : G < -n && (G = -n))), nt = !0, dn(W, G);
+		let n = ($e * G - Ze) / 2;
+		U -= Ye - (Ye = e.pageX), rt || (U > n ? U = n : U < -n && (U = -n), et * G > Qe && (n = (et * G - Qe) / 2, W -= Xe - (Xe = e.pageY), W > n ? W = n : W < -n && (W = -n))), nt = !0, dn(U, W);
 	} else yn();
 }
 function Tn(e) {
 	let t = an();
-	(typeof e != "boolean" || e !== !!t) && (t ? document[qt]() : U[Kt]());
+	(typeof e != "boolean" || e !== !!t) && (t ? document[qt]() : H[Kt]());
 }
 function En(e) {
-	typeof e != "string" && (e = at ? "" : _t || "white"), at !== e && (at && I(U, at), e && F(U, e), at = e);
+	typeof e != "string" && (e = at ? "" : _t || "white"), at !== e && (at && F(H, at), e && P(H, e), at = e);
 }
 function Dn(e) {
-	typeof e == "boolean" && (it = !e), it = et === 1 && !it, L(Z, "autofit", it), R(Z, "transform", ""), et = 1, W = 0, G = 0, ln(), ze(X), dn();
+	typeof e == "boolean" && (it = !e), it = G === 1 && !it, I(Z, "autofit", it), L(Z, "transform", ""), G = 1, U = 0, W = 0, ln(), Be(X), dn();
 }
 function On(e) {
-	let t = et / .65;
-	t <= 50 && (jn(), W /= .65, G /= .65, dn(W, G), An(t));
+	let t = G / .65;
+	t <= 50 && (jn(), U /= .65, W /= .65, dn(U, W), An(t));
 }
 function kn(e) {
-	let t = et * .65;
-	jn(), t >= 1 && (t === 1 ? W = G = 0 : (W *= .65, G *= .65), dn(W, G), An(t));
+	let t = G * .65;
+	jn(), t >= 1 && (t === 1 ? U = W = 0 : (U *= .65, W *= .65), dn(U, W), An(t));
 }
 function An(e) {
-	et = e || 1, un();
+	G = e || 1, un();
 }
 function jn() {
 	it && Dn();
 }
 function Mn() {
-	history.pushState({ spl: 1 }, ""), history.pushState({ spl: 2 }, ""), ze(U, !0), F(Y, "hide-scrollbars"), F(U, "show"), pn(!0), cn(), yn(), gt && _n(!0, !0);
+	history.pushState({ spl: 1 }, ""), history.pushState({ spl: 2 }, ""), Be(H, !0), P(Y, "hide-scrollbars"), P(H, "show"), pn(!0), cn(), yn(), gt && _n(!0, !0);
 }
 function Nn() {
-	Fe(Y, Z);
+	Ie(Y, Z);
 }
 function Pn(e) {
 	setTimeout(function() {
-		Y.removeChild(U), X = Z = Ht = J = ct = ot = dt = ft = pt = bt = null;
-	}, 200), I(Y, "hide-scrollbars"), I(U, "show"), Tn(!1), pn(), history.go(e === !0 ? -1 : -2), Ut && (Ot.src = ""), Q && _n(), Z && Fn(Z), Wt &&= clearTimeout(Wt), at && En(), xt && I(U, xt), pt && pt();
+		Y.removeChild(H), X = Z = Ht = J = ct = ot = dt = ft = pt = bt = null;
+	}, 200), F(Y, "hide-scrollbars"), F(H, "show"), Tn(!1), pn(), history.go(e === !0 ? -1 : -2), Ut && (Ot.src = ""), Q && _n(), Z && Fn(Z), Wt &&= clearTimeout(Wt), at && En(), xt && F(H, xt), pt && pt();
 }
 function Fn(e) {
 	if (e._root) e._root.appendChild(e), e._root = null;
@@ -393,24 +394,24 @@ function Rn(e) {
 function zn(e) {
 	let t = ot[K - 1];
 	en(t);
-	let n = Ke && Ke.downlink, r = Math.max(Ze, Xe) * qe;
+	let n = qe && qe.downlink, r = Math.max(Qe, Ze) * Je;
 	n && n * 1200 < r && (r = n * 1200);
 	let i;
 	if (Ht = {
 		media: st,
-		src: We(t, r, J, st),
+		src: Ge(t, r, J, st),
 		title: $("title", t.alt || t.title || (i = t.firstElementChild) && (i.alt || i.title))
 	}, Ut && (Ot.src = Ut = ""), vt && e && (t = ot[K])) {
 		let e = t.dataset || t, n = e.media;
-		n && n !== "image" || (Ut = We(t, r, e, n));
+		n && n !== "image" || (Ut = Ge(t, r, e, n));
 	}
-	for (let e = 0; e < Be.length; e++) {
-		let t = Be[e];
-		Le(Ge[t], $(t, Ve[t]));
+	for (let e = 0; e < Ve.length; e++) {
+		let t = Ve[e];
+		Re(Ke[t], $(t, He[t]));
 	}
 }
 function Bn(e) {
-	if (W = 0, G = 0, et = 1, Z) {
+	if (U = 0, W = 0, G = 1, Z) {
 		if (Z.onerror) Fn(Z);
 		else {
 			let e = Z;
@@ -419,9 +420,9 @@ function Bn(e) {
 			}, 650), tn(), dn();
 		}
 	}
-	zn(e), fn(K - 1), I(Vt, "error"), nn(K), ze(X), dn();
+	zn(e), fn(K - 1), F(Vt, "error"), nn(K), Be(X), dn();
 	let t = Ht.title, n = $("description"), r = $("button"), i = t || n || r;
-	i && (t && z(Mt, t), n && z(Nt, n), r && z(Pt, r), Le(Mt, t), Le(Nt, n), Le(Pt, r), R(jt, "transform", ht === "all" ? "" : "none")), ht || F(U, "menu"), Re(jt, i), Re(Ft, lt || K > 1), Re(It, lt || K < q), z(Rt, q > 1 ? K + " / " + q : ""), ft && ft(K, J);
+	i && (t && R(Mt, t), n && R(Nt, n), r && R(Pt, r), Re(Mt, t), Re(Nt, n), Re(Pt, r), L(jt, "transform", ht === "all" ? "" : "none")), ht || P(H, "menu"), ze(jt, i), ze(Ft, lt || K > 1), ze(It, lt || K < q), R(Rt, q > 1 ? K + " / " + q : ""), ft && ft(K, J);
 }
 var Vn = {
 	init: Jt,
@@ -561,7 +562,7 @@ function Yn(e, t, n = {}, r = [], { session: i, report: a = () => {}, wheelMode:
 	let s = Un(e, n, r);
 	s.map((t, n) => {
 		if (we(e[n])) return "";
-		let r = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><text x="20" y="40" fill="#8c8c8c">${Jn(M("albumProcessingNumber", { number: n + 1 }))}</text></svg>`)}`;
+		let r = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><text x="20" y="40" fill="#8c8c8c">${Jn(j("albumProcessingNumber", { number: n + 1 }))}</text></svg>`)}`;
 		return i && (t.src = r), r;
 	});
 	let c = !1, l = -1, u = 0, d = "", f = () => {}, p = () => {};
@@ -576,7 +577,7 @@ function Yn(e, t, n = {}, r = [], { session: i, report: a = () => {}, wheelMode:
 			if (c || l !== n || u !== r) return;
 			let o = document.querySelectorAll("#spotlight .spl-pane")[n]?.querySelector("img");
 			if (!o) throw Error("Viewer provided no replaceable image element.");
-			d && URL.revokeObjectURL(d), d = URL.createObjectURL(t.blob), o.src = d, a(t.xmp ? "" : M("albumOriginalNoXmp"));
+			d && URL.revokeObjectURL(d), d = URL.createObjectURL(t.blob), o.src = d, a(t.xmp ? "" : j("albumOriginalNoXmp"));
 		} catch (e) {
 			!c && l === n && a(String(e?.message || e));
 		}
@@ -723,7 +724,7 @@ function rr() {
 				continue;
 			}
 			let n = new AbortController(), l = () => n.abort(t.signal.reason);
-			t.signal?.addEventListener("abort", l, { once: !0 }), i.add(n), P(t.item, { signal: n.signal }).then((n) => {
+			t.signal?.addEventListener("abort", l, { once: !0 }), i.add(n), N(t.item, { signal: n.signal }).then((n) => {
 				if (a) throw new DOMException("Album closed", "AbortError");
 				let r = {
 					blob: new Blob([n.bytes], { type: n.mime }),
@@ -775,54 +776,54 @@ function rr() {
 	};
 }
 // src/album/AlbumImage.svelte
-var ir = u("<img/>"), ar = u("<span class=\"album-image-error\" role=\"status\"> </span>"), or = u("<span class=\"album-image-pending\"> </span>"), sr = u("<div class=\"album-image\"><!></div>");
-function cr(e, i) {
-	n(i, !1);
-	let a = p(i, "item", 8), o = p(i, "session", 8), s = p(i, "index", 8), l = t(), u = y(), d = y(""), g = y(""), ee = y(!1), te = y(!1);
-	function b(e) {
-		o().markDisplayed(a()), l("load", e);
+var ir = p("<img/>"), ar = p("<span class=\"album-image-error\" role=\"status\"> </span>"), or = p("<span class=\"album-image-pending\"> </span>"), sr = p("<div class=\"album-image\"><!></div>");
+function cr(t, r) {
+	a(r, !1);
+	let i = be(r, "item", 8), s = be(r, "session", 8), c = be(r, "index", 8), l = Se(), u = A(), f = A(""), p = A(""), g = A(!1), ee = A(!1);
+	function te(e) {
+		s().markDisplayed(i()), l("load", e);
 	}
-	ye(() => {
+	n(() => {
 		let e = !0, t = !1;
 		function n() {
-			O(d) && URL.revokeObjectURL(O(d)), j(d, "");
+			D(f) && URL.revokeObjectURL(D(f)), k(f, "");
 		}
 		async function r() {
-			if (!(O(ee) || O(d))) {
-				j(ee, !0), j(g, "");
+			if (!(D(g) || D(f))) {
+				k(g, !0), k(p, "");
 				try {
-					let n = await o().prepare(a());
-					e && t && (j(te, !o().hasDisplayed(a())), j(d, URL.createObjectURL(n.blob)));
+					let n = await s().prepare(i());
+					e && t && (k(ee, !s().hasDisplayed(i())), k(f, URL.createObjectURL(n.blob)));
 				} catch (t) {
-					e && j(g, String(t?.message || t));
+					e && k(p, String(t?.message || t));
 				} finally {
-					j(ee, !1);
+					k(g, !1);
 				}
 			}
 		}
-		let i = new IntersectionObserver((e) => {
+		let a = new IntersectionObserver((e) => {
 			t = e[0].isIntersecting, t ? r() : n();
 		}, { rootMargin: "120px" });
-		return i.observe(O(u)), () => {
-			e = !1, i.disconnect(), n();
+		return a.observe(D(u)), () => {
+			e = !1, a.disconnect(), n();
 		};
-	}), ce();
-	var S = sr(), ne = k(S), re = (e) => {
+	}), e();
+	var y = sr(), x = T(y), ne = (e) => {
 		var t = ir();
 		let n;
-		w((e) => {
-			r(t, "src", O(d)), r(t, "alt", e), n = h(t, 1, "", null, n, { "album-image-first-reveal": O(te) });
-		}, [() => (x(M), x(s()), C(() => M("albumImage", { number: s() + 1 })))]), pe("load", t, b), D(t), _(e, t);
+		C((e) => {
+			o(t, "src", D(f)), o(t, "alt", e), n = h(t, 1, "", null, n, { "album-image-first-reveal": D(ee) });
+		}, [() => (b(j), b(c()), S(() => j("albumImage", { number: c() + 1 })))]), me("load", t, te), oe(t), _(e, t);
+	}, re = (e) => {
+		var t = ar(), n = w(t, !0);
+		C(() => v(n, D(p))), _(e, t);
 	}, ie = (e) => {
-		var t = ar(), n = E(t, !0);
-		w(() => v(n, O(g))), _(e, t);
-	}, ae = (e) => {
-		var t = or(), n = E(t, !0);
-		w((e) => v(n, e), [() => (O(ee), x(M), C(() => O(ee) ? M("albumProcessingImage") : M("albumWaiting")))]), _(e, t);
+		var t = or(), n = w(t, !0);
+		C((e) => v(n, e), [() => (D(g), b(j), S(() => D(g) ? j("albumProcessingImage") : j("albumWaiting")))]), _(e, t);
 	};
-	A(ne, (e) => {
-		O(d) ? e(re) : O(g) ? e(ie, 1) : e(ae, -1);
-	}), m(S), c(S, (e) => j(u, e), () => O(u)), _(e, S), f();
+	pe(x, (e) => {
+		D(f) ? e(ne) : D(p) ? e(re, 1) : e(ie, -1);
+	}), d(y), se(y, (e) => k(u, e), () => D(u)), _(t, y), m();
 }
 // src/album/album-video-preview.js
 function lr(e) {
@@ -884,34 +885,34 @@ function ur(e, t, n, r = () => {}) {
 		}
 	});
 	e.addEventListener("pointerenter", v), e.addEventListener("pointerleave", ee), e.addEventListener("focusin", te), e.addEventListener("focusout", y), t.addEventListener("error", b), t.addEventListener("loadedmetadata", g), t.addEventListener("loadeddata", _), t.addEventListener("seeked", _), document.addEventListener("visibilitychange", h);
-	let S = new IntersectionObserver((e) => {
+	let ne = new IntersectionObserver((e) => {
 		o = e[0].isIntersecting, h();
 	});
-	return S.observe(e), () => {
-		s = !0, x(), S.disconnect(), e.removeEventListener("pointerenter", v), e.removeEventListener("pointerleave", ee), e.removeEventListener("focusin", te), e.removeEventListener("focusout", y), t.removeEventListener("error", b), t.removeEventListener("loadedmetadata", g), t.removeEventListener("loadeddata", _), t.removeEventListener("seeked", _), document.removeEventListener("visibilitychange", h), m();
+	return ne.observe(e), () => {
+		s = !0, x(), ne.disconnect(), e.removeEventListener("pointerenter", v), e.removeEventListener("pointerleave", ee), e.removeEventListener("focusin", te), e.removeEventListener("focusout", y), t.removeEventListener("error", b), t.removeEventListener("loadedmetadata", g), t.removeEventListener("loadeddata", _), t.removeEventListener("seeked", _), document.removeEventListener("visibilitychange", h), m();
 	};
 }
 // src/album/AlbumVideo.svelte
-var dr = u("<span class=\"album-video\"> </span>"), fr = u("<video class=\"album-video-preview\" loop=\"\" playsinline=\"\" preload=\"none\"></video> <!>", 3);
-function pr(e, i) {
-	n(i, !1);
-	let a = y(), o = p(i, "item", 8), s = y(), l = y("idle"), u = t();
-	ye(() => ur(O(s).parentElement, O(s), o(), (e) => {
-		j(l, e);
-	})), ue(() => x(o()), () => {
-		j(a, lr(o()));
-	}), ve(), ce();
-	var d = fr(), m = de(d);
-	m.muted = !0, c(m, (e) => j(s, e), () => O(s));
-	var h = T(m, 2), g = (e) => {
-		var t = dr(), n = E(t);
-		w((e) => v(n, `▶ ${e ?? ""}`), [() => (x(o()), C(() => String(o().extension).toUpperCase()))]), _(e, t);
+var dr = p("<span class=\"album-video\"> </span>"), fr = p("<video class=\"album-video-preview\" loop=\"\" playsinline=\"\" preload=\"none\"></video> <!>", 3);
+function pr(t, r) {
+	a(r, !1);
+	let i = A(), s = be(r, "item", 8), c = A(), l = A("idle"), u = Se();
+	n(() => ur(D(c).parentElement, D(c), s(), (e) => {
+		k(l, e);
+	})), le(() => b(s()), () => {
+		k(i, lr(s()));
+	}), ve(), e();
+	var d = fr(), f = ae(d);
+	f.muted = !0, se(f, (e) => k(c, e), () => D(c));
+	var p = y(f, 2), h = (e) => {
+		var t = dr(), n = w(t);
+		C((e) => v(n, `▶ ${e ?? ""}`), [() => (b(s()), S(() => String(s().extension).toUpperCase()))]), _(e, t);
 	};
-	A(h, (e) => {
-		O(l) !== "playing" && e(g);
-	}), w((e) => {
-		r(m, "poster", O(a)), r(m, "aria-label", e);
-	}, [() => (x(M), C(() => M("albumMutedVideoPreview")))]), pe("loadedmetadata", m, (e) => u("load", e)), _(e, d), f();
+	pe(p, (e) => {
+		D(l) !== "playing" && e(h);
+	}), C((e) => {
+		o(f, "poster", D(i)), o(f, "aria-label", e);
+	}, [() => (b(j), S(() => j("albumMutedVideoPreview")))]), me("loadedmetadata", f, (e) => u("load", e)), _(t, d), m();
 }
 // src/album/album-timeline-browse.js
 function mr(e) {
@@ -1012,278 +1013,278 @@ function br(e, t, n) {
 		t?.addEventListener("abort", d, { once: !0 }), a.onMessage.addListener((e) => {
 			s || (e?.event === "post" ? (c = c.then(() => {
 				if (!o) return n(e.page);
-			}), c.catch((e) => l(e))) : e?.event === "complete" ? u(null, e.page) : e?.event === "error" && u(Error(e.message || M("timelineReadFailed"))));
+			}), c.catch((e) => l(e))) : e?.event === "complete" ? u(null, e.page) : e?.event === "error" && u(Error(e.message || j("timelineReadFailed"))));
 		}), a.onDisconnect.addListener(() => {
-			s || u(Error(chrome.runtime.lastError?.message || M("nativeDisconnected")));
+			s || u(Error(chrome.runtime.lastError?.message || j("nativeDisconnected")));
 		}), a.postMessage({ request: e }), t?.aborted && d();
 	});
 }
 // src/album/AlbumApp.svelte
-var xr = u("<span class=\"album-navbar-title\"> </span>"), Sr = u("<div class=\"album-navbar-actions\"><span class=\"album-selected-count\" aria-live=\"polite\"> </span> <!> <!> <!> <!> <!></div>"), Cr = u("<!> <!>", 1), wr = u("<div class=\"album-status\" role=\"status\" aria-live=\"polite\"> </div>"), Tr = u("<time class=\"album-post-card-date\"> </time>"), Er = u("<span class=\"album-post-card-time\"> </span>"), Dr = u("<article class=\"album-post-card\"><button type=\"button\" class=\"album-post-card-open\"><span class=\"album-post-card-date-line\"><!> <!></span> <span class=\"album-post-card-heading\"> </span> <span class=\"album-post-card-content\"> </span> <span class=\"album-post-card-meta\"> </span></button></article>"), Or = u("<article class=\"album-post-card\"><button type=\"button\" class=\"album-post-card-open album-continuation\"><!> <span class=\"album-post-card-heading\"> </span> <span class=\"album-post-card-content\" role=\"status\"> </span></button></article>"), kr = u("<article><div class=\"album-image-frame\"><button type=\"button\" class=\"album-preview\"><!></button> <label class=\"album-select-toggle\"><input type=\"checkbox\"/></label></div> <div class=\"album-tile-footer\"><span> </span></div></article>"), Ar = u("<div></div>"), jr = u("<a target=\"_blank\" rel=\"noopener noreferrer\"> </a>"), Mr = u("<header class=\"album-post-dialog-header\"><strong> </strong> <button type=\"button\">✕</button></header> <p class=\"album-post-dialog-meta\"> </p> <p class=\"album-post-dialog-text\"> </p> <!>", 1), Nr = u("<!> <section class=\"album-content\"><!> <div class=\"album-grid\"></div></section> <dialog class=\"album-post-dialog\"><!></dialog>", 1);
-function Pr(t, o) {
-	n(o, !1);
-	let u = rr(), d = matchMedia("(prefers-color-scheme: dark)"), p = y(d.matches), b = "zoom", x = y(), C = y(null), D = y([]), ue = y([]), ge = y([]), ve = [], N = y(null), Ce = y(), P = y(/* @__PURE__ */ new Set()), F = y(""), I = y(!1), L = y(), R = y([]), je = /* @__PURE__ */ new Map(), Me, z = y(!1), Ne = y(""), B, V = y(!0);
-	function Pe(e) {
-		j(C, e);
+var xr = p("<span class=\"album-navbar-title\"> </span>"), Sr = p("<div class=\"album-navbar-actions\"><span class=\"album-selected-count\" aria-live=\"polite\"> </span> <!> <!> <!> <!> <!></div>"), Cr = p("<!> <!>", 1), wr = p("<div class=\"album-status\" role=\"status\" aria-live=\"polite\"> </div>"), Tr = p("<time class=\"album-post-card-date\"> </time>"), Er = p("<span class=\"album-post-card-time\"> </span>"), Dr = p("<article class=\"album-post-card\"><button type=\"button\" class=\"album-post-card-open\"><span class=\"album-post-card-date-line\"><!> <!></span> <span class=\"album-post-card-heading\"> </span> <span class=\"album-post-card-content\"> </span> <span class=\"album-post-card-meta\"> </span></button></article>"), Or = p("<article class=\"album-post-card\"><button type=\"button\" class=\"album-post-card-open album-continuation\"><!> <span class=\"album-post-card-heading\"> </span> <span class=\"album-post-card-content\" role=\"status\"> </span></button></article>"), kr = p("<article><div class=\"album-image-frame\"><button type=\"button\" class=\"album-preview\"><!></button> <label class=\"album-select-toggle\"><input type=\"checkbox\"/></label></div> <div class=\"album-tile-footer\"><span> </span></div></article>"), Ar = p("<div></div>"), jr = p("<a target=\"_blank\" rel=\"noopener noreferrer\"> </a>"), Mr = p("<header class=\"album-post-dialog-header\"><strong> </strong> <button type=\"button\">✕</button></header> <p class=\"album-post-dialog-meta\"> </p> <p class=\"album-post-dialog-text\"> </p> <!>", 1), Nr = p("<!> <section class=\"album-content\"><!> <div class=\"album-grid\"></div></section> <dialog class=\"album-post-dialog\"><!></dialog>", 1);
+function Pr(l, p) {
+	a(p, !1);
+	let b = rr(), x = matchMedia("(prefers-color-scheme: dark)"), S = A(x.matches), oe = "zoom", le = A(), E = A(null), O = A([]), ve = A([]), be = A([]), Se = [], M = A(null), Ce = A(), N = A(/* @__PURE__ */ new Set()), P = A(""), F = A(!1), I = A(), L = A([]), Me = /* @__PURE__ */ new Map(), Ne, R = A(!1), Pe = A(""), z, B = A(!0);
+	function Fe(e) {
+		k(E, e);
 		let t = $n(e);
-		j(D, t.media), j(ue, t.posts), j(ge, t.tiles), ve = t.postByMediaIndex, Ie();
+		k(O, t.media), k(ve, t.posts), k(be, t.tiles), Se = t.postByMediaIndex, Le();
 	}
-	async function Fe() {
-		if (!O(V) || O(z) || O(I) || !O(C)?.timeline?.hasMore) return;
-		j(z, !0), j(Ne, ""), B = new AbortController();
-		let e = _r(O(ge), O(L)?.clientWidth, je), t = yr(O(L), e);
+	async function Ie() {
+		if (!D(B) || D(R) || D(F) || !D(E)?.timeline?.hasMore) return;
+		k(R, !0), k(Pe, ""), z = new AbortController();
+		let e = _r(D(be), D(I)?.clientWidth, Me), t = yr(D(I), e);
 		async function n(e, t = !1) {
-			if (!O(V) || B.signal.aborted) return;
-			let n = ke(O(C), e, { allowSameCursor: t });
-			Pe(n), await me(), O(V) && !B.signal.aborted && await chrome.storage.session.set({ [Me]: n });
+			if (!D(B) || z.signal.aborted) return;
+			let n = ke(D(E), e, { allowSameCursor: t });
+			Fe(n), await ge(), D(B) && !z.signal.aborted && await chrome.storage.session.set({ [Ne]: n });
 		}
 		try {
 			do
 				await n(await br({
-					...De(O(C)),
+					...De(D(E)),
 					postCount: vr({
-						tiles: O(ge),
-						width: O(L)?.clientWidth,
+						tiles: D(be),
+						width: D(I)?.clientWidth,
 						targetHeight: t,
-						measuredRatios: je
+						measuredRatios: Me
 					})
-				}, B.signal, (e) => n(e)), !0);
-			while (O(V) && !document.hidden && O(C).timeline.hasMore && _r(O(ge), O(L)?.clientWidth, je) < t);
+				}, z.signal, (e) => n(e)), !0);
+			while (D(B) && !document.hidden && D(E).timeline.hasMore && _r(D(be), D(I)?.clientWidth, Me) < t);
 		} catch (e) {
-			O(V) && j(Ne, String(e?.message || e));
+			D(B) && k(Pe, String(e?.message || e));
 		} finally {
-			O(V) && j(z, !1);
+			D(B) && k(R, !1);
 		}
 	}
-	function Ie() {
-		O(L) && j(R, Qn(O(ge), O(L).clientWidth, je));
+	function Le() {
+		D(I) && k(L, Qn(D(be), D(I).clientWidth, Me));
 	}
-	function Le(e, t) {
+	function Re(e, t) {
 		let n = t.currentTarget, r = n.naturalWidth || n.videoWidth, i = n.naturalHeight || n.videoHeight;
 		if (!r || !i) return;
-		let a = Zn(null, r / i), o = je.get(e);
+		let a = Zn(null, r / i), o = Me.get(e);
 		if (o != null && Math.abs(o - a) < .01) return;
-		let s = O(ge)[e];
+		let s = D(be)[e];
 		if (s?.kind !== "media") return;
-		let c = O(D)[s.mediaIndex];
-		c?.width > 0 && c?.height > 0 || (je = new Map(je).set(e, a), Ie());
+		let c = D(O)[s.mediaIndex];
+		c?.width > 0 && c?.height > 0 || (Me = new Map(Me).set(e, a), Le());
 	}
-	ye(() => {
-		let e = se(chrome.storage, (e) => {
-			b = e;
+	n(() => {
+		let e = je(chrome.storage, (e) => {
+			oe = e;
 		}, (e) => {
-			j(F, M("albumPreferencesFailed", { message: String(e?.message || e) }));
+			k(P, j("albumPreferencesFailed", { message: String(e?.message || e) }));
 		}), t = (e) => {
-			j(p, e.matches);
+			k(S, e.matches);
 		};
-		d.addEventListener("change", t);
-		let n = new ResizeObserver(Ie);
-		O(L) && n.observe(O(L));
+		x.addEventListener("change", t);
+		let n = new ResizeObserver(Le);
+		D(I) && n.observe(D(I));
 		let r = !0;
 		return Oe(chrome.storage.session, location.href).then(async (e) => {
 			if (!r) return;
-			Me = e.key, Pe(mr(e.gallery));
+			Ne = e.key, Fe(mr(e.gallery));
 			let t = await nr(chrome.storage.session, location.href);
 			if (r && t) {
-				j(P, new Set(O(D).map((e, t) => t))), j(I, !0), j(x, new AbortController()), j(F, M("albumDownloadAuthorized"));
+				k(N, new Set(D(O).map((e, t) => t))), k(F, !0), k(le, new AbortController()), k(P, j("albumDownloadAuthorized"));
 				try {
 					await Te({
 						gallery: e.gallery,
-						media: O(D),
-						selected: O(P),
+						media: D(O),
+						selected: D(N),
 						asZip: t === "zip",
 						permissionsAlreadyGranted: !0,
-						session: u,
-						signal: O(x).signal,
+						session: b,
+						signal: D(le).signal,
 						progress: (e) => {
-							r && j(F, e);
+							r && k(P, e);
 						}
 					});
 				} catch (e) {
-					r && j(F, e?.name === "AbortError" ? M("downloadStopped") : M("browserDownloadFailed", { message: String(e?.message || e) }));
+					r && k(P, e?.name === "AbortError" ? j("downloadStopped") : j("browserDownloadFailed", { message: String(e?.message || e) }));
 				} finally {
-					r && j(I, !1);
+					r && k(F, !1);
 				}
 			}
 		}).catch((e) => {
-			r && j(F, String(e?.message || e));
+			r && k(P, String(e?.message || e));
 		}), () => {
-			r = !1, j(V, !1), e(), n.disconnect(), d.removeEventListener("change", t), O(x)?.abort(), B?.abort(new DOMException("Album closed", "AbortError")), Xn(), u.dispose();
+			r = !1, k(B, !1), e(), n.disconnect(), x.removeEventListener("change", t), D(le)?.abort(), z?.abort(new DOMException("Album closed", "AbortError")), Xn(), b.dispose();
 		};
 	});
-	function Re(e) {
-		let t = new Set(O(P));
-		t.has(e) ? t.delete(e) : t.add(e), j(P, t);
-	}
-	function ze() {
-		j(P, new Set(O(D).map((e, t) => t)));
+	function ze(e) {
+		let t = new Set(D(N));
+		t.has(e) ? t.delete(e) : t.add(e), k(N, t);
 	}
 	function Be() {
-		j(P, /* @__PURE__ */ new Set());
+		k(N, new Set(D(O).map((e, t) => t)));
 	}
-	async function Ve(e) {
+	function Ve() {
+		k(N, /* @__PURE__ */ new Set());
+	}
+	async function He(e) {
 		try {
-			Yn(O(D), e, O(C), ve, {
-				session: u,
-				wheelMode: () => b,
+			Yn(D(O), e, D(E), Se, {
+				session: b,
+				wheelMode: () => oe,
 				report: (e) => {
-					j(F, e);
+					k(P, e);
 				}
-			}), j(F, "");
+			}), k(P, "");
 		} catch (e) {
-			j(F, M("albumViewerFailed", { message: String(e?.message || e) }));
+			k(P, j("albumViewerFailed", { message: String(e?.message || e) }));
 		}
 	}
-	function H(e) {
-		j(N, e), O(Ce)?.showModal();
+	function V(e) {
+		k(M, e), D(Ce)?.showModal();
 	}
-	async function U(e) {
-		if (!(O(I) || O(z) || !O(P).size)) {
-			j(I, !0), j(x, new AbortController()), j(F, M("downloadPreparing"));
+	async function H(e) {
+		if (!(D(F) || D(R) || !D(N).size)) {
+			k(F, !0), k(le, new AbortController()), k(P, j("downloadPreparing"));
 			try {
 				await Te({
-					gallery: O(C),
-					media: O(D),
-					selected: O(P),
+					gallery: D(E),
+					media: D(O),
+					selected: D(N),
 					asZip: e,
-					session: u,
-					signal: O(x).signal,
+					session: b,
+					signal: D(le).signal,
 					progress: (e) => {
-						j(F, e);
+						k(P, e);
 					}
 				});
 			} catch (e) {
-				j(F, e?.name === "AbortError" ? M("downloadStopped") : String(e?.message || e || M("downloadFailed")));
+				k(P, e?.name === "AbortError" ? j("downloadStopped") : String(e?.message || e || j("downloadFailed")));
 			} finally {
-				j(I, !1);
+				k(F, !1);
 			}
 		}
 	}
-	ce(), Se(t, {
+	e(), te(l, {
 		name: "yt-dlp-gui Album",
 		id: "me.kannagi.ytdlpgui.album",
 		theme: "md",
 		get touch() {
-			return he;
+			return _e;
 		},
 		get dark() {
-			return O(p);
+			return D(S);
 		},
-		children: (t, n) => {
-			S(t, {
+		children: (e, n) => {
+			ye(e, {
 				main: !0,
-				children: (t, n) => {
-					re(t, {
+				children: (e, n) => {
+					fe(e, {
 						name: "gallery-album",
 						class: "album-page",
-						children: (t, n) => {
-							var o = Nr(), d = de(o);
-							le(d, {
+						children: (e, n) => {
+							var a = Nr(), l = ae(a);
+							he(l, {
 								children: (e, t) => {
-									var n = Cr(), i = de(n);
-									_e(i, {
+									var n = Cr(), a = ae(n);
+									ne(a, {
 										children: (e, t) => {
-											var n = xr(), r = E(n);
-											w((e) => v(r, `${(O(C)?.siteName || "Gallery") ?? ""} · ${e ?? ""}`), [() => M("album")]), _(e, n);
+											var n = xr(), r = w(n);
+											C((e) => v(r, `${(D(E)?.siteName || "Gallery") ?? ""} · ${e ?? ""}`), [() => j("album")]), _(e, n);
 										},
 										$$slots: { default: !0 }
 									});
-									var a = T(i, 2);
-									ie(a, {
+									var s = y(a, 2);
+									ce(s, {
 										children: (e, t) => {
-											var n = Sr(), i = k(n), a = E(i, !0), o = T(i, 2);
+											var n = Sr(), a = T(n), s = w(a, !0), c = y(a, 2);
 											{
-												let e = ne(() => O(I) || O(z) || !O(D).length || O(P).size === O(D).length);
-												oe(o, {
+												let e = r(() => D(F) || D(R) || !D(O).length || D(N).size === D(O).length);
+												ue(c, {
 													small: !0,
 													outline: !0,
 													get disabled() {
-														return O(e);
-													},
-													onClick: ze,
-													children: (e, t) => {
-														be();
-														var n = ae();
-														w((e) => v(n, e), [() => M("selectAll")]), _(e, n);
-													},
-													$$slots: { default: !0 }
-												});
-											}
-											var s = T(o, 2);
-											{
-												let e = ne(() => O(I) || O(z) || O(P).size === 0);
-												oe(s, {
-													small: !0,
-													outline: !0,
-													get disabled() {
-														return O(e);
+														return D(e);
 													},
 													onClick: Be,
 													children: (e, t) => {
-														be();
-														var n = ae();
-														w((e) => v(n, e), [() => M("clearSelection")]), _(e, n);
+														i();
+														var n = re();
+														C((e) => v(n, e), [() => j("selectAll")]), _(e, n);
 													},
 													$$slots: { default: !0 }
 												});
 											}
-											var c = T(s, 2);
+											var l = y(c, 2);
 											{
-												let e = ne(() => O(I) || O(z) || O(P).size === 0);
-												oe(c, {
+												let e = r(() => D(F) || D(R) || D(N).size === 0);
+												ue(l, {
+													small: !0,
+													outline: !0,
+													get disabled() {
+														return D(e);
+													},
+													onClick: Ve,
+													children: (e, t) => {
+														i();
+														var n = re();
+														C((e) => v(n, e), [() => j("clearSelection")]), _(e, n);
+													},
+													$$slots: { default: !0 }
+												});
+											}
+											var u = y(l, 2);
+											{
+												let e = r(() => D(F) || D(R) || D(N).size === 0);
+												ue(u, {
 													small: !0,
 													fill: !0,
 													class: "primary-action",
 													get disabled() {
-														return O(e);
+														return D(e);
 													},
-													onClick: () => U(!1),
+													onClick: () => H(!1),
 													children: (e, t) => {
-														be();
-														var n = ae();
-														w((e) => v(n, e), [() => M("download")]), _(e, n);
+														i();
+														var n = re();
+														C((e) => v(n, e), [() => j("download")]), _(e, n);
 													},
 													$$slots: { default: !0 }
 												});
 											}
-											var l = T(c, 2);
+											var f = y(u, 2);
 											{
-												let e = ne(() => O(I) || O(z) || O(P).size === 0);
-												oe(l, {
+												let e = r(() => D(F) || D(R) || D(N).size === 0);
+												ue(f, {
 													small: !0,
 													outline: !0,
 													get disabled() {
-														return O(e);
+														return D(e);
 													},
-													onClick: () => U(!0),
+													onClick: () => H(!0),
 													children: (e, t) => {
-														be();
-														var n = ae("ZIP");
+														i();
+														var n = re("ZIP");
 														_(e, n);
 													},
 													$$slots: { default: !0 }
 												});
 											}
-											var u = T(l, 2), d = (e) => {
-												oe(e, {
+											var p = y(f, 2), m = (e) => {
+												ue(e, {
 													small: !0,
 													fill: !0,
-													onClick: () => O(x)?.abort(),
+													onClick: () => D(le)?.abort(),
 													children: (e, t) => {
-														be();
-														var n = ae();
-														w((e) => v(n, e), [() => M("stop")]), _(e, n);
+														i();
+														var n = re();
+														C((e) => v(n, e), [() => j("stop")]), _(e, n);
 													},
 													$$slots: { default: !0 }
 												});
 											};
-											A(u, (e) => {
-												O(I) && e(d);
-											}), m(n), w((e, t) => {
-												r(n, "aria-label", e), v(a, t);
-											}, [() => M("albumActions"), () => M("albumSelected", {
-												count: O(P).size,
-												total: O(D).length
+											pe(p, (e) => {
+												D(F) && e(m);
+											}), d(n), C((e, t) => {
+												o(n, "aria-label", e), v(s, t);
+											}, [() => j("albumActions"), () => j("albumSelected", {
+												count: D(N).size,
+												total: D(O).length
 											})]), _(e, n);
 										},
 										$$slots: { default: !0 }
@@ -1291,130 +1292,130 @@ function Pr(t, o) {
 								},
 								$$slots: { default: !0 }
 							});
-							var f = T(d, 2), p = k(f), y = (e) => {
-								var t = wr(), n = E(t, !0);
-								w(() => v(n, O(F))), _(e, t);
+							var p = y(l, 2), m = T(p), te = (e) => {
+								var t = wr(), n = w(t, !0);
+								C(() => v(n, D(P))), _(e, t);
 							};
-							A(p, (e) => {
-								O(F) && e(y);
+							pe(m, (e) => {
+								D(P) && e(te);
 							});
-							var b = T(p, 2);
-							g(b, 5, () => O(R), (e) => e.id, (t, n) => {
-								var o = Ar();
-								g(o, 5, () => O(n).items, (e) => e.index, (t, o) => {
-									let c = ne(() => O(ge)[O(o).index]);
-									var d = ee(), f = de(d), p = (t) => {
-										let i = ne(() => O(ue)[O(c).postIndex]);
-										var a = Dr(), s = k(a), l = k(s), u = k(l), d = (e) => {
-											var t = Tr(), n = E(t, !0);
-											w(() => {
-												r(t, "datetime", O(i).dateOnly), v(n, O(i).dateOnly);
+							var x = y(m, 2);
+							g(x, 5, () => D(L), (e) => e.id, (e, n) => {
+								var i = Ar();
+								g(i, 5, () => D(n).items, (e) => e.index, (e, i) => {
+									let a = r(() => D(be)[D(i).index]);
+									var l = ee(), p = ae(l), m = (e) => {
+										let s = r(() => D(ve)[D(a).postIndex]);
+										var c = Dr(), l = T(c), u = T(l), f = T(u), p = (e) => {
+											var t = Tr(), n = w(t, !0);
+											C(() => {
+												o(t, "datetime", D(s).dateOnly), v(n, D(s).dateOnly);
 											}), _(e, t);
 										};
-										A(u, (e) => {
-											O(i).dateOnly && e(d);
+										pe(f, (e) => {
+											D(s).dateOnly && e(p);
 										});
-										var f = T(u, 2), p = (e) => {
-											var t = Er(), n = E(t, !0);
-											w(() => v(n, O(i).timeOnly)), _(e, t);
+										var m = y(f, 2), h = (e) => {
+											var t = Er(), n = w(t, !0);
+											C(() => v(n, D(s).timeOnly)), _(e, t);
 										};
-										A(f, (e) => {
-											O(i).timeOnly && e(p);
-										}), m(l);
-										var h = T(l, 2), g = E(h, !0), ee = T(h, 2), te = E(ee, !0), y = T(ee, 2), b = E(y, !0);
-										m(s), m(a), w((t, r, i) => {
-											e(a, O(n).justified ? `flex: ${O(o).ratio} 1 0%;` : `flex: 0 0 ${O(o).width}px;`), v(g, t), v(te, r), v(b, i);
+										pe(m, (e) => {
+											D(s).timeOnly && e(h);
+										}), d(u);
+										var g = y(u, 2), ee = w(g, !0), te = y(g, 2), b = w(te, !0), x = y(te, 2), ne = w(x, !0);
+										d(l), d(c), C((e, r, a) => {
+											t(c, D(n).justified ? `flex: ${D(i).ratio} 1 0%;` : `flex: 0 0 ${D(i).width}px;`), v(ee, e), v(b, r), v(ne, a);
 										}, [
-											() => O(i).creator || O(i).title || O(i).siteName || M("post"),
-											() => O(i).description || O(i).title || M("postViewInfo"),
-											() => M("galleryMediaCount", { count: O(i).count })
-										]), fe("click", s, () => H(O(i))), _(t, a);
-									}, g = (t) => {
-										var r = Or(), a = k(r), s = k(a), c = (e) => {
-											te(e, { size: 32 });
+											() => D(s).creator || D(s).title || D(s).siteName || j("post"),
+											() => D(s).description || D(s).title || j("postViewInfo"),
+											() => j("galleryMediaCount", { count: D(s).count })
+										]), de("click", l, () => V(D(s))), _(e, c);
+									}, g = (e) => {
+										var r = Or(), a = T(r), o = T(a), c = (e) => {
+											ie(e, { size: 32 });
 										};
-										A(s, (e) => {
-											O(z) && e(c);
+										pe(o, (e) => {
+											D(R) && e(c);
 										});
-										var l = T(s, 2), u = E(l, !0), d = T(l, 2), f = E(d, !0);
-										m(a), m(r), i(r, (e, t) => hr?.(e, t), () => ({
-											load: Fe,
-											enabled: O(V) && O(C).timeline.hasMore && !O(z) && !O(I) && !O(Ne)
-										})), w((t, i) => {
-											e(r, O(n).justified ? `flex: ${O(o).ratio} 1 0%;` : `flex: 0 0 ${O(o).width}px;`), a.disabled = O(z) || O(I) || !O(C).timeline.hasMore, v(u, t), v(f, i);
-										}, [() => O(z) ? M("albumReading") : O(C).timeline.hasMore ? O(Ne) ? M("albumReadRetry") : M("albumReadMore") : M("albumReadDone"), () => O(Ne) || (O(C).timeline.hasMore ? M("albumReadHint") : M("albumNoMore"))]), fe("click", a, Fe), _(t, r);
-									}, y = (t) => {
-										let i = ne(() => O(c).mediaIndex), d = ne(() => O(D)[O(i)]);
-										var f = kr(), p = k(f), g = k(p), ee = k(g), te = (e) => {
+										var l = y(o, 2), u = w(l, !0), f = y(l, 2), p = w(f, !0);
+										d(a), d(r), s(r, (e, t) => hr?.(e, t), () => ({
+											load: Ie,
+											enabled: D(B) && D(E).timeline.hasMore && !D(R) && !D(F) && !D(Pe)
+										})), C((e, o) => {
+											t(r, D(n).justified ? `flex: ${D(i).ratio} 1 0%;` : `flex: 0 0 ${D(i).width}px;`), a.disabled = D(R) || D(F) || !D(E).timeline.hasMore, v(u, e), v(p, o);
+										}, [() => D(R) ? j("albumReading") : D(E).timeline.hasMore ? D(Pe) ? j("albumReadRetry") : j("albumReadMore") : j("albumReadDone"), () => D(Pe) || (D(E).timeline.hasMore ? j("albumReadHint") : j("albumNoMore"))]), de("click", a, Ie), _(e, r);
+									}, te = (e) => {
+										let s = r(() => D(a).mediaIndex), l = r(() => D(O)[D(s)]);
+										var p = kr(), m = T(p), g = T(m), ee = T(g), te = (e) => {
 											pr(e, {
 												get item() {
-													return O(d);
+													return D(l);
 												},
-												$$events: { load: (e) => Le(O(o).index, e.detail) }
+												$$events: { load: (e) => Re(D(i).index, e.detail) }
 											});
-										}, y = xe(() => we(O(d))), b = (e) => {
+										}, x = xe(() => we(D(l))), ne = (e) => {
 											cr(e, {
 												get item() {
-													return O(d);
+													return D(l);
 												},
 												get session() {
-													return u;
+													return b;
 												},
 												get index() {
-													return O(i);
+													return D(s);
 												},
-												$$events: { load: (e) => Le(O(o).index, e.detail) }
+												$$events: { load: (e) => Re(D(i).index, e.detail) }
 											});
 										};
-										A(ee, (e) => {
-											O(y) ? e(te) : e(b, -1);
-										}), m(g);
-										var x = T(g, 2), S = k(x);
-										l(S), m(x), m(p);
-										var re = T(p, 2), ie = k(re), ae = E(ie, !0);
-										m(re), m(f), w((t, i, s, c, l, u) => {
-											h(f, 1, t), e(f, O(n).justified ? `flex: ${O(o).ratio} 1 0%;` : `flex: 0 0 ${O(o).width}px;`), r(g, "aria-label", i), a(S, s), S.disabled = O(I) || O(z) && O(C).timeline?.postStart === 1, r(S, "aria-label", c), r(ie, "title", l), v(ae, u);
+										pe(ee, (e) => {
+											D(x) ? e(te) : e(ne, -1);
+										}), d(g);
+										var S = y(g, 2), re = T(S);
+										f(re), d(S), d(m);
+										var ie = y(m, 2), ae = T(ie), oe = w(ae, !0);
+										d(ie), d(p), C((e, r, a, s, l, u) => {
+											h(p, 1, e), t(p, D(n).justified ? `flex: ${D(i).ratio} 1 0%;` : `flex: 0 0 ${D(i).width}px;`), o(g, "aria-label", r), c(re, a), re.disabled = D(F) || D(R) && D(E).timeline?.postStart === 1, o(re, "aria-label", s), o(ae, "title", l), v(oe, u);
 										}, [
-											() => s(O(P).has(O(i)) ? "album-tile selected" : "album-tile"),
-											() => M("albumViewItem", { number: O(i) + 1 }),
-											() => O(P).has(O(i)),
-											() => M("albumSelectItem", { number: O(i) + 1 }),
-											() => Ee(O(d), O(i)),
-											() => Ee(O(d), O(i))
-										]), fe("click", g, () => Ve(O(i))), fe("change", S, () => Re(O(i))), _(t, f);
+											() => u(D(N).has(D(s)) ? "album-tile selected" : "album-tile"),
+											() => j("albumViewItem", { number: D(s) + 1 }),
+											() => D(N).has(D(s)),
+											() => j("albumSelectItem", { number: D(s) + 1 }),
+											() => Ee(D(l), D(s)),
+											() => Ee(D(l), D(s))
+										]), de("click", g, () => He(D(s))), de("change", re, () => ze(D(s))), _(e, p);
 									};
-									A(f, (e) => {
-										O(c).kind === "post" ? e(p) : O(c).kind === "continue" ? e(g, 1) : e(y, -1);
-									}), _(t, d);
-								}), m(o), w(() => {
-									h(o, 1, s(O(n).justified ? "album-row justified" : "album-row")), e(o, `height: ${O(n).height}px`);
-								}), _(t, o);
-							}), m(b), c(b, (e) => j(L, e), () => O(L)), m(f);
-							var S = T(f, 2), re = k(S), se = (e) => {
-								var t = Mr(), n = de(t), i = k(n), a = E(i, !0), o = T(i, 2);
-								m(n);
-								var s = T(n, 2), c = E(s, !0), l = T(s, 2), u = E(l, !0), d = T(l, 2), f = (e) => {
-									var t = jr(), n = E(t);
-									w((e) => {
-										r(t, "href", O(N).sourcePageUrl), v(n, `${e ?? ""} ↗`);
-									}, [() => M("postOpenOriginal")]), _(e, t);
-								}, p = xe(() => Ae(O(N).sourcePageUrl));
-								A(d, (e) => {
-									O(p) && e(f);
-								}), w((e, t, n, i) => {
-									v(a, e), r(o, "aria-label", t), v(c, n), v(u, i);
+									pe(p, (e) => {
+										D(a).kind === "post" ? e(m) : D(a).kind === "continue" ? e(g, 1) : e(te, -1);
+									}), _(e, l);
+								}), d(i), C(() => {
+									h(i, 1, u(D(n).justified ? "album-row justified" : "album-row")), t(i, `height: ${D(n).height}px`);
+								}), _(e, i);
+							}), d(x), se(x, (e) => k(I, e), () => D(I)), d(p);
+							var S = y(p, 2), oe = T(S), fe = (e) => {
+								var t = Mr(), n = ae(t), r = T(n), i = w(r, !0), a = y(r, 2);
+								d(n);
+								var s = y(n, 2), c = w(s, !0), l = y(s, 2), u = w(l, !0), f = y(l, 2), p = (e) => {
+									var t = jr(), n = w(t);
+									C((e) => {
+										o(t, "href", D(M).sourcePageUrl), v(n, `${e ?? ""} ↗`);
+									}, [() => j("postOpenOriginal")]), _(e, t);
+								}, m = xe(() => Ae(D(M).sourcePageUrl));
+								pe(f, (e) => {
+									D(m) && e(p);
+								}), C((e, t, n, r) => {
+									v(i, e), o(a, "aria-label", t), v(c, n), v(u, r);
 								}, [
-									() => O(N).creator || O(N).siteName || M("postInfo"),
-									() => M("postCloseInfo"),
-									() => [O(N).date, M("galleryMediaCount", { count: O(N).count })].filter(Boolean).join(" · "),
-									() => O(N).description || O(N).title || M("postEmpty")
-								]), fe("click", o, () => O(Ce)?.close()), _(e, t);
+									() => D(M).creator || D(M).siteName || j("postInfo"),
+									() => j("postCloseInfo"),
+									() => [D(M).date, j("galleryMediaCount", { count: D(M).count })].filter(Boolean).join(" · "),
+									() => D(M).description || D(M).title || j("postEmpty")
+								]), de("click", a, () => D(Ce)?.close()), _(e, t);
 							};
-							A(re, (e) => {
-								O(N) && e(se);
-							}), m(S), c(S, (e) => j(Ce, e), () => O(Ce)), w((e, t) => {
-								r(f, "aria-label", e), r(b, "aria-label", t);
-							}, [() => M("albumMedia"), () => M("albumGrid")]), pe("close", S, () => j(N, null)), _(t, o);
+							pe(oe, (e) => {
+								D(M) && e(fe);
+							}), d(S), se(S, (e) => k(Ce, e), () => D(Ce)), C((e, t) => {
+								o(p, "aria-label", e), o(x, "aria-label", t);
+							}, [() => j("albumMedia"), () => j("albumGrid")]), me("close", S, () => k(M, null)), _(e, a);
 						},
 						$$slots: { default: !0 }
 					});
@@ -1423,6 +1424,6 @@ function Pr(t, o) {
 			});
 		},
 		$$slots: { default: !0 }
-	}), f();
+	}), m();
 }
-ge(["click", "change"]), d.use(b), N(), o(Pr, { target: document.getElementById("app") });
+O(["click", "change"]), x.use(E), M(), l(Pr, { target: document.getElementById("app") });

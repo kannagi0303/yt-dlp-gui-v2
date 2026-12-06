@@ -858,5 +858,125 @@
   "sharedUnknownSizeFilter": { "message": "Filter out" },
   "sharedClearCache": { "message": "Clear cache" },
   "sharedClearCacheConfirm": { "message": "Clear regenerable application cache?" },
-  "sharedCacheCleared": { "message": "Cleared {count} cache entries." }
+  "sharedCacheCleared": { "message": "Cleared {count} cache entries." },
+  "musicAdded": {
+    "message": "Added to music playlist"
+  },
+  "musicOperationFailed": {
+    "message": "Music operation failed"
+  },
+  "musicAddToPlaylist": {
+    "message": "Add to music playlist"
+  },
+  "musicOpenPlaylist": {
+    "message": "Open"
+  },
+  "musicSavePlaylist": {
+    "message": "Save"
+  },
+  "musicImportGui": {
+    "message": "Import from GUI"
+  },
+  "musicInvalidPlaylist": {
+    "message": "No valid tracks in this playlist"
+  },
+  "musicImportTitle": {
+    "message": "Import playlist"
+  },
+  "musicImportCounts": {
+    "message": "Current: {current} · Import: {incoming}"
+  },
+  "musicReplace": {
+    "message": "Replace"
+  },
+  "musicMoveUp": {
+    "message": "Move up"
+  },
+  "musicMoveDown": {
+    "message": "Move down"
+  },
+  "musicRemote": {
+    "message": "Play on another device"
+  },
+  "musicMore": {
+    "message": "More"
+  },
+  "musicShuffle": {
+    "message": "Shuffle"
+  },
+  "musicPrevious": {
+    "message": "Previous"
+  },
+  "musicNext": {
+    "message": "Next"
+  },
+  "musicRepeatOff": {
+    "message": "Repeat off"
+  },
+  "musicRepeatAll": {
+    "message": "Repeat all"
+  },
+  "musicRepeatOne": {
+    "message": "Repeat one"
+  },
+  "musicDrag": {
+    "message": "Drag to reorder"
+  },
+  "musicReconnecting": {
+    "message": "Retrying playback…"
+  },
+  "musicTitle": {
+    "message": "Music"
+  },
+  "musicOpenFailed": {
+    "message": "Could not open the music page."
+  },
+  "musicUrl": {
+    "message": "Media URL"
+  },
+  "musicAdd": {
+    "message": "Add"
+  },
+  "musicInvalidUrl": {
+    "message": "Enter a valid HTTP or HTTPS URL."
+  },
+  "musicPlayer": {
+    "message": "Audio player"
+  },
+  "musicQueued": {
+    "message": "Queued"
+  },
+  "musicAnalyzing": {
+    "message": "Analyzing…"
+  },
+  "musicReady": {
+    "message": "Ready to play"
+  },
+  "musicNoAudio": {
+    "message": "No compatible direct audio found"
+  },
+  "musicAnalyzeFailed": {
+    "message": "Analysis failed"
+  },
+  "musicHostFailed": {
+    "message": "Native Host unavailable or disconnected"
+  },
+  "musicPlaybackFailed": {
+    "message": "Playback failed. Try playing again or reanalyze."
+  },
+  "musicPause": {
+    "message": "Pause"
+  },
+  "musicVolume": {
+    "message": "Volume"
+  },
+  "musicPlay": {
+    "message": "Play"
+  },
+  "musicRetry": {
+    "message": "Analyze again"
+  },
+  "musicRemove": {
+    "message": "Remove"
+  }
 }

@@ -1,57 +1,60 @@
-import { $ as e, A as t, B as n, Ct as r, D as i, Dt as a, E as o, Et as s, F as c, G as l, I as u, J as d, L as f, M as p, N as m, O as h, P as g, Q as _, R as v, S as y, St as b, T as x, Tt as S, U as C, V as w, W as T, X as E, Y as D, Z as O, _ as k, _t as A, a as j, at as M, b as ee, bt as N, c as P, ct as F, d as I, dt as L, et as R, f as z, ft as B, g as V, gt as H, h as te, ht as U, it as ne, j as re, k as W, l as ie, lt as G, m as ae, mt as K, n as oe, nt as q, o as se, ot as J, p as ce, pt as Y, q as X, r as le, rt as ue, s as de, t as fe, tt as pe, u as me, ut as he, v as ge, vt as _e, w as ve, wt as ye, x as be, xt as xe, y as Se, yt as Z, z as Ce } from "./chunks/framework7-interaction-policy-DAAAblpC.js";
-import { S as we, _ as Te, a as Ee, b as De, d as Oe, g as ke, h as Ae, i as je, m as Me, t as Ne, u as Pe, x as Fe, y as Ie } from "./chunks/native-host-Cr6GYjpr.js";
-import { t as Le } from "./chunks/url-validation-BEUVPhNz.js";
-import { n as Q, t as Re } from "./chunks/i18n-DHpEsNmA.js";
-import { t as ze } from "./chunks/site-permission-request-Bs_ZK7_e.js";
+import { $ as e, A as t, At as n, B as r, C as i, Ct as a, D as o, Dt as s, E as c, Et as l, F as u, G as d, I as f, J as p, L as m, M as h, O as g, Ot as _, P as v, Q as y, R as b, T as x, Tt as S, U as C, V as w, W as T, X as E, Y as D, Z as O, _ as k, _t as A, a as j, at as M, b as N, bt as P, c as F, ct as I, d as L, dt as R, et as z, f as B, g as V, gt as H, h as ee, ht as U, i as te, it as ne, j as re, k as ie, kt as ae, l as oe, lt as W, m as se, mt as G, n as ce, nt as K, o as le, ot as q, p as ue, pt as de, q as J, r as fe, rt as pe, s as me, t as he, tt as ge, u as _e, ut as ve, v as ye, w as Y, wt as be, xt as X, y as xe, yt as Z, z as Se } from "./chunks/framework7-interaction-policy-BochnyzF.js";
+import { t as Ce } from "./chunks/PlaylistPlay-DX_DG3Dk.js";
+import { b as we, g as Te, h as Ee, i as De, l as Oe, m as ke, p as Ae, r as je, u as Me, v as Ne, x as Pe, y as Fe } from "./chunks/gallery-item-completion-C-LJoB8l.js";
+import { t as Ie } from "./chunks/url-validation-CO6KZfkx.js";
+import { n as Q, t as Le } from "./chunks/i18n-CED-VmuF.js";
+import { t as Re } from "./chunks/site-permission-request-Bs_ZK7_e.js";
+import { n as ze, t as Be } from "./chunks/album-preferences-B1HVBD53.js";
+import { c as Ve, i as He, o as Ue, s as We, t as Ge } from "./chunks/native-host-Dq6s0qJ0.js";
 // src/popup/popup-host.js
-var Be = 480, Ve = 25, He = 600;
-function Ue(e) {
+var Ke = 480, qe = 25, Je = 600;
+function Ye(e) {
 	let t = Number.parseFloat(e);
 	return Number.isFinite(t) ? t : 0;
 }
-function We(e) {
-	return Math.max(Ve, Math.min(He, Math.ceil(e)));
+function Xe(e) {
+	return Math.max(qe, Math.min(Je, Math.ceil(e)));
 }
-function Ge(e) {
+function Ze(e) {
 	return e.querySelector(".page-current") || e.querySelector(".page");
 }
-function Ke(e) {
+function Qe(e) {
 	return e?.querySelector(":scope > .page-content") || null;
 }
-function qe(e) {
+function $e(e) {
 	return e?.dataset.name || "";
 }
-function Je(e) {
+function et(e) {
 	return [
 		"format-grid",
 		"smart-select-page",
 		"time-range",
 		"chapter-range",
 		"gallery-format"
-	].includes(qe(e));
+	].includes($e(e));
 }
-function Ye(e) {
-	let t = e.getBoundingClientRect(), n = getComputedStyle(e), r = Ue(n.paddingTop), i = Ue(n.paddingBottom), a = r;
+function tt(e) {
+	let t = e.getBoundingClientRect(), n = getComputedStyle(e), r = Ye(n.paddingTop), i = Ye(n.paddingBottom), a = r;
 	for (let n of e.children) {
 		if (!n.getClientRects().length) continue;
 		let r = n.getBoundingClientRect(), i = getComputedStyle(n), o = r.bottom - t.top + e.scrollTop;
-		a = Math.max(a, o + Ue(i.marginBottom));
+		a = Math.max(a, o + Ye(i.marginBottom));
 	}
-	return We(a + i);
+	return Xe(a + i);
 }
-function Xe(e, t) {
-	let n = `${We(e)}px`;
+function nt(e, t) {
+	let n = `${Xe(e)}px`;
 	document.documentElement.style.height = n, document.body.style.height = n, t.style.height = n;
 }
-function Ze(e) {
+function rt(e) {
 	if (!e) return () => {};
-	document.documentElement.style.width = `${Be}px`, document.body.style.width = `${Be}px`, e.style.width = `${Be}px`, Xe(Ve, e);
+	document.documentElement.style.width = `${Ke}px`, document.body.style.width = `${Ke}px`, e.style.width = `${Ke}px`, nt(qe, e);
 	let t = 0, n = !1, r = null, i = () => {
 		if (t = 0, n) return;
-		let i = Ge(e), a = Ke(i);
+		let i = Ze(e), a = Qe(i);
 		if (!a) return;
-		let o = qe(i);
-		o === "detail" || o === "gallery-detail" ? (r = Ye(a), Xe(r, e)) : r != null && Je(i) ? Xe(r, e) : (r = null, Xe(Ye(a), e));
+		let o = $e(i);
+		o === "detail" || o === "gallery-detail" ? (r = tt(a), nt(r, e)) : r != null && et(i) ? nt(r, e) : (r = null, nt(tt(a), e));
 	}, a = () => {
 		n || t || (t = requestAnimationFrame(i));
 	}, o = new MutationObserver(a);
@@ -66,39 +69,39 @@ function Ze(e) {
 	};
 }
 // src/popup/popup-navigation.js
-var Qe = "popupRoute", $e = /^\/gallery\/(0|[1-9]\d*)\/(?:format\/)?$/, et = /^\/item\/(0|[1-9]\d*)\/(?:format\/(video|audio)\/|range\/|subtitle\/)$/, tt = /^\/item\/(0|[1-9]\d*)\/(?:time-range|chapter-range)\/$/;
-function nt(e) {
+var it = "popupRoute", at = /^\/gallery\/(0|[1-9]\d*)\/(?:format\/)?$/, ot = /^\/item\/(0|[1-9]\d*)\/(?:format\/(video|audio)\/|range\/|subtitle\/)$/, st = /^\/item\/(0|[1-9]\d*)\/(?:time-range|chapter-range)\/$/;
+function ct(e) {
 	if (typeof e != "string") return "/";
-	let t = e.match(tt);
-	return t ? `/item/${t[1]}/range/` : et.test(e) || $e.test(e) ? e : "/";
+	let t = e.match(st);
+	return t ? `/item/${t[1]}/range/` : ot.test(e) || at.test(e) ? e : "/";
 }
-function rt(e, t) {
-	return `${Qe}:tab:${e}:${we(t)}`;
+function lt(e, t) {
+	return `${it}:tab:${e}:${Pe(t)}`;
 }
-async function it(e, t, n = async () => {}) {
+async function ut(e, t, n = async () => {}) {
 	let [r] = await e.query({
 		active: !0,
 		currentWindow: !0
-	}), i = Number.isInteger(r?.id) ? r.id : null, a = we(r?.url || "");
+	}), i = Number.isInteger(r?.id) ? r.id : null, a = Pe(r?.url || "");
 	if (i === null || !a) return {
 		key: null,
 		route: "/"
 	};
 	await n(i, a);
-	let o = rt(i, a);
+	let o = lt(i, a);
 	return r.status === "loading" ? {
 		key: o,
 		route: "/"
 	} : {
 		key: o,
-		route: nt((await t.get(o))[o]?.route)
+		route: ct((await t.get(o))[o]?.route)
 	};
 }
-function at(e, t, n) {
-	return !t?.key || nt(n) !== n ? Promise.resolve() : e.set({ [t.key]: { route: nt(n) } });
+function dt(e, t, n) {
+	return !t?.key || ct(n) !== n ? Promise.resolve() : e.set({ [t.key]: { route: ct(n) } });
 }
 // ../assets/site-icons/catalog.json
-var ot = [
+var ft = [
 	{
 		id: "youtube",
 		rustVariant: "YouTube",
@@ -224,7 +227,7 @@ var ot = [
 	}
 ];
 // src/shared/builtin-site-icons.js
-function st(e) {
+function pt(e) {
 	let t;
 	try {
 		let n = new URL(e);
@@ -233,28 +236,28 @@ function st(e) {
 	} catch {
 		return "";
 	}
-	let n = ot.find((e) => e.hosts.some((e) => t === e || t.endsWith(`.${e}`)));
+	let n = ft.find((e) => e.hosts.some((e) => t === e || t.endsWith(`.${e}`)));
 	return n ? `resources/site-icons/${n.file}` : "";
 }
 // src/shared/gallery-download-mode.js
-var ct = "galleryDownloadMode", lt = Object.freeze(["browser-files", "v2-direct"]);
-function ut(e) {
-	return e === "v2-zip" ? "v2-direct" : lt.includes(e) ? e : "browser-files";
+var mt = "galleryDownloadMode", ht = Object.freeze(["browser-files", "v2-direct"]);
+function gt(e) {
+	return e === "v2-zip" ? "v2-direct" : ht.includes(e) ? e : "browser-files";
 }
-function dt(e) {
-	return ut(e) === "v2-direct" ? "galleryModeV2Direct" : "galleryModeBrowserFiles";
+function _t(e) {
+	return gt(e) === "v2-direct" ? "galleryModeV2Direct" : "galleryModeBrowserFiles";
 }
-function ft(e) {
-	return ut(e) === "browser-files";
+function vt(e) {
+	return gt(e) === "browser-files";
 }
-function pt(e) {
+function yt(e) {
 	return [...new Set(e.flatMap((e) => e.media || []).map((e) => {
 		let t = new URL(e.url);
 		if (!["http:", "https:"].includes(t.protocol) || t.username || t.password) throw Error("Invalid media download URL.");
 		return `${t.origin}/*`;
 	}))];
 }
-function mt(e, t) {
+function bt(e, t) {
 	return e.filter((e) => e.downloadUrl).map((e) => ({
 		action: "download",
 		backend: "g",
@@ -262,13 +265,13 @@ function mt(e, t) {
 		archiveMode: "files",
 		title: e.title,
 		sourcePageUrl: t.sourceUrl,
-		...e.sourceScope === "timeline" ? { timelineRange: Ae(e, t) } : {},
+		...e.sourceScope === "timeline" ? { timelineRange: ke(e, t) } : {},
 		sourceTabId: t.sourceTabId,
 		sourceItemIndex: e.index
 	}));
 }
 // src/shared/analysis-backend-routing.js
-function ht(e) {
+function xt(e) {
 	if (!e) return e;
 	let t = e.y || null, n = e.g || null;
 	return {
@@ -283,7 +286,7 @@ function ht(e) {
 	};
 }
 // src/shared/analysis-state.js
-function gt(e, t) {
+function St(e, t) {
 	let n = {
 		y: null,
 		g: null
@@ -296,14 +299,14 @@ function gt(e, t) {
 	});
 	return n;
 }
-function _t(e, t, n) {
+function Ct(e, t, n) {
 	if (!["y", "g"].includes(t) || !n || !Array.isArray(n.items)) return !1;
 	let r = e.analysisByBackend?.[t];
 	if (!r) return !0;
 	let i = Number(r.startedAt || 0), a = Number(n.startedAt || 0);
 	return i && a && i !== a ? a > i : !(!r.analyzing && n.analyzing && i === a);
 }
-function vt(e, t, n) {
+function wt(e, t, n) {
 	let r = e.analysisByBackend?.[t], i = r ? {
 		...r,
 		analyzing: !1
@@ -322,12 +325,12 @@ function vt(e, t, n) {
 	};
 }
 // src/shared/download-chapter-range.js
-function yt(e, t = {}) {
+function Tt(e, t = {}) {
 	let n = Array.isArray(e?.chapters) ? e.chapters.length : 0;
 	return !Array.isArray(t.chapterIndices) || n === 0 ? [] : [...new Set(t.chapterIndices)].filter((e) => Number.isSafeInteger(e) && e >= 0 && e < n).sort((e, t) => e - t);
 }
-function bt(e, t = {}) {
-	let n = Array.isArray(e?.chapters) ? e.chapters : [], r = yt(e, t), i = [];
+function Et(e, t = {}) {
+	let n = Array.isArray(e?.chapters) ? e.chapters : [], r = Tt(e, t), i = [];
 	for (let e of r) {
 		let t = i.at(-1);
 		t && e === t.endIndex + 1 ? t.endIndex = e : i.push({
@@ -341,19 +344,19 @@ function bt(e, t = {}) {
 	})).filter((e) => Number.isSafeInteger(e.startMillis) && Number.isSafeInteger(e.endMillis) && e.startMillis >= 0 && e.endMillis > e.startMillis);
 }
 // src/shared/download-time-range.js
-function xt(e) {
+function Dt(e) {
 	if (e == null || e === "") return null;
 	let t = Number(e);
 	return Number.isSafeInteger(t) && t >= 0 ? t : null;
 }
-function St(e = {}) {
-	let t = xt(e.rangeStartSeconds), n = xt(e.rangeEndSeconds);
+function Ot(e = {}) {
+	let t = Dt(e.rangeStartSeconds), n = Dt(e.rangeEndSeconds);
 	return t !== null && n !== null && n > t ? {
 		startSeconds: t,
 		endSeconds: n
 	} : null;
 }
-function Ct(e) {
+function kt(e) {
 	let t = String(e || "").trim();
 	if (!t) return null;
 	let n = t.split(":");
@@ -361,8 +364,8 @@ function Ct(e) {
 	let r = n.map(Number);
 	return r.some((e) => !Number.isSafeInteger(e)) || n.length >= 2 && r.at(-1) >= 60 || n.length === 3 && r[1] >= 60 ? null : n.length === 1 ? r[0] : n.length === 2 ? r[0] * 60 + r[1] : r[0] * 3600 + r[1] * 60 + r[2];
 }
-function wt(e) {
-	let t = xt(e) || 0;
+function At(e) {
+	let t = Dt(e) || 0;
 	return [
 		Math.floor(t / 3600),
 		Math.floor(t % 3600 / 60),
@@ -370,19 +373,19 @@ function wt(e) {
 	].map((e) => String(e).padStart(2, "0")).join(":");
 }
 // src/shared/download-sections.js
-function Tt(e) {
+function jt(e) {
 	if (Number.isSafeInteger(e?.durationMillis) && e.durationMillis > 0) return e.durationMillis;
-	let t = Ct(e?.duration), n = Math.max(0, ...(e?.chapters || []).map((e) => Number(e.endMillis) || 0));
+	let t = kt(e?.duration), n = Math.max(0, ...(e?.chapters || []).map((e) => Number(e.endMillis) || 0));
 	return Math.max(t === null ? 0 : t * 1e3, n) || null;
 }
-function Et(e, t = {}) {
-	let n = St(t), r = Array.isArray(t.customTimeRanges) ? t.customTimeRanges : n ? [{
+function Mt(e, t = {}) {
+	let n = Ot(t), r = Array.isArray(t.customTimeRanges) ? t.customTimeRanges : n ? [{
 		startMillis: n.startSeconds * 1e3,
 		endMillis: n.endSeconds * 1e3
-	}] : [], i = Tt(e);
-	return Dt(r.filter((e) => e && Number.isSafeInteger(e.startMillis) && Number.isSafeInteger(e.endMillis) && e.startMillis >= 0 && e.endMillis > e.startMillis && (i === null || e.endMillis <= i)));
+	}] : [], i = jt(e);
+	return Nt(r.filter((e) => e && Number.isSafeInteger(e.startMillis) && Number.isSafeInteger(e.endMillis) && e.startMillis >= 0 && e.endMillis > e.startMillis && (i === null || e.endMillis <= i)));
 }
-function Dt(e) {
+function Nt(e) {
 	let t = /* @__PURE__ */ new Set();
 	return e.map(({ startMillis: e, endMillis: t }) => ({
 		startMillis: e,
@@ -392,23 +395,23 @@ function Dt(e) {
 		return !t.has(n) && (t.add(n), !0);
 	});
 }
-function Ot(e, t) {
-	return Dt([...bt(e, t), ...Et(e, t)]);
+function Pt(e, t) {
+	return Nt([...Et(e, t), ...Mt(e, t)]);
 }
-function kt(e, t) {
-	let n = yt(e, t).length, r = Et(e, t).length;
+function Ft(e, t) {
+	let n = Tt(e, t).length, r = Mt(e, t).length;
 	if (!n && !r) return Q("fullVideo");
-	let i = Math.max(1, Ot(e, t).length);
+	let i = Math.max(1, Pt(e, t).length);
 	return Q(n && r ? "rangeSummaryCombined" : n ? "rangeSummaryChapters" : "rangeSummaryCustom", {
 		chapters: n,
 		ranges: r,
 		outputs: i
 	});
 }
-function At(e) {
-	return wt(Math.floor(e / 1e3)) + (e % 1e3 ? `.${String(e % 1e3).padStart(3, "0")}` : "");
+function It(e) {
+	return At(Math.floor(e / 1e3)) + (e % 1e3 ? `.${String(e % 1e3).padStart(3, "0")}` : "");
 }
-function jt(e, t, n, r) {
+function Lt(e, t, n, r) {
 	let i = Math.max(0, Math.min(t, Math.round(e)));
 	if (!t || n <= 0 || i === 0 || i === t) return i;
 	let a = r.flatMap((e) => [e.startMillis, e.endMillis]).filter((e) => Number.isFinite(e) && e > 0 && e < t).sort((e, t) => e - t);
@@ -417,38 +420,38 @@ function jt(e, t, n, r) {
 	return Math.abs(o - i) <= Math.round(t * 10 / n) ? o : i;
 }
 // src/shared/media-download-options.js
-function Mt(e) {
+function Rt(e) {
 	let t = String(e.resolution || "").match(/(\d+)\s*x\s*(\d+)/i);
 	return t ? Number(t[1]) * Number(t[2]) : 0;
 }
-function Nt(e, t) {
+function zt(e, t) {
 	let n = Number(e[t]);
 	return Number.isFinite(n) ? n : 0;
 }
-function Pt(e, t) {
-	return Mt(t) - Mt(e) || Nt(t, "fps") - Nt(e, "fps") || Nt(t, "bitrate") - Nt(e, "bitrate") || Nt(t, "filesize") - Nt(e, "filesize");
+function Bt(e, t) {
+	return Rt(t) - Rt(e) || zt(t, "fps") - zt(e, "fps") || zt(t, "bitrate") - zt(e, "bitrate") || zt(t, "filesize") - zt(e, "filesize");
 }
-function Ft(e, t) {
-	return Nt(t, "bitrate") - Nt(e, "bitrate") || Nt(t, "sampleRate") - Nt(e, "sampleRate") || Nt(t, "filesize") - Nt(e, "filesize");
+function Vt(e, t) {
+	return zt(t, "bitrate") - zt(e, "bitrate") || zt(t, "sampleRate") - zt(e, "sampleRate") || zt(t, "filesize") - zt(e, "filesize");
 }
-function It(e, t) {
+function Ht(e, t) {
 	let n = e.formats || [];
 	if (t === "audio") {
-		let e = n.filter((e) => e.kind === "audio" && zt(e)), t = n.filter((e) => e.kind === "muxed" && zt(e));
-		return (e.length ? e : t).slice().sort(Ft);
+		let e = n.filter((e) => e.kind === "audio" && Gt(e)), t = n.filter((e) => e.kind === "muxed" && Gt(e));
+		return (e.length ? e : t).slice().sort(Vt);
 	}
-	return n.filter((e) => e.kind === "video" || e.kind === "muxed").slice().sort(Pt);
+	return n.filter((e) => e.kind === "video" || e.kind === "muxed").slice().sort(Bt);
 }
-function Lt(e) {
-	return ["video", "audio"].filter((t) => It(e, t).length > 0);
+function Ut(e) {
+	return ["video", "audio"].filter((t) => Ht(e, t).length > 0);
 }
-function Rt(e) {
+function Wt(e) {
 	return (e.subtitles || []).filter((e) => e.language?.toLowerCase() !== "live_chat");
 }
-function zt(e) {
-	return Bt(e) === "present";
+function Gt(e) {
+	return Kt(e) === "present";
 }
-function Bt(e) {
+function Kt(e) {
 	if ([
 		"present",
 		"absent",
@@ -457,16 +460,16 @@ function Bt(e) {
 	let t = String(e.audioCodec || (e.kind === "audio" ? e.codec : "")).trim().toLowerCase();
 	return t && t !== "none" || Number(e.sampleRate) > 0 ? "present" : e.kind === "video" ? "unknown" : "absent";
 }
-function Vt(e, t) {
+function qt(e, t) {
 	let n = String(e || "").trim().toLowerCase();
 	return t.some((e) => n.startsWith(e));
 }
-function Ht(e) {
+function Jt(e) {
 	return [...new Set(e.filter(Boolean))];
 }
-function Ut(e) {
+function Yt(e) {
 	let t = e?.audioCodec || e?.codec;
-	return Vt(t, ["mp4a", "aac"]) ? "m4a" : Vt(t, ["opus"]) ? "opus" : Vt(t, ["vorbis"]) ? "vorbis" : Vt(t, ["mp3"]) ? "mp3" : [
+	return qt(t, ["mp4a", "aac"]) ? "m4a" : qt(t, ["opus"]) ? "opus" : qt(t, ["vorbis"]) ? "vorbis" : qt(t, ["mp3"]) ? "mp3" : [
 		"m4a",
 		"opus",
 		"aac",
@@ -476,10 +479,10 @@ function Ut(e) {
 		"alac"
 	].includes(e?.audioExt || e?.ext) ? e.audioExt || e.ext : "m4a";
 }
-function Wt(e, t) {
+function Xt(e, t) {
 	let n = e.formats || [];
-	if (t.contentKind === "audio") return Ht([
-		Ut(n.find((e) => e.id === t.audioFormatId)),
+	if (t.contentKind === "audio") return Jt([
+		Yt(n.find((e) => e.id === t.audioFormatId)),
 		"mp3",
 		"m4a",
 		"flac",
@@ -489,7 +492,7 @@ function Wt(e, t) {
 		"alac"
 	]);
 	let r = n.find((e) => e.id === t.videoFormatId), i = r?.kind === "muxed" ? r : n.find((e) => e.id === t.audioFormatId), a = [];
-	return Vt(r?.codec, [
+	return qt(r?.codec, [
 		"h264",
 		"h.264",
 		"avc",
@@ -498,17 +501,17 @@ function Wt(e, t) {
 		"h.265",
 		"av1",
 		"av01"
-	]) && Vt(i?.audioCodec || i?.codec, [
+	]) && qt(i?.audioCodec || i?.codec, [
 		"aac",
 		"mp4a",
 		"mp3"
-	]) && a.push("mp4"), Vt(r?.codec, [
+	]) && a.push("mp4"), qt(r?.codec, [
 		"vp8",
 		"vp9",
 		"vp09",
 		"av1",
 		"av01"
-	]) && Vt(i?.audioCodec || i?.codec, ["opus", "vorbis"]) && a.push("webm"), r?.kind === "muxed" && [
+	]) && qt(i?.audioCodec || i?.codec, ["opus", "vorbis"]) && a.push("webm"), r?.kind === "muxed" && [
 		"mp4",
 		"webm",
 		"mkv"
@@ -516,12 +519,12 @@ function Wt(e, t) {
 		"mp4",
 		"webm",
 		"mkv"
-	].includes(r?.ext) && a.unshift(r.ext), Ht([...a, "mkv"]);
+	].includes(r?.ext) && a.unshift(r.ext), Jt([...a, "mkv"]);
 }
-function Gt(e, t) {
-	return t.outputFormat ? t.outputFormat : Wt(e, t).at(0) || (t.contentKind === "audio" ? "m4a" : "mkv");
+function Zt(e, t) {
+	return t.outputFormat ? t.outputFormat : Xt(e, t).at(0) || (t.contentKind === "audio" ? "m4a" : "mkv");
 }
-function Kt(e, t = "unknown") {
+function Qt(e, t = "unknown") {
 	let n = new URL(e), r = n.hostname.toLowerCase().replace(/^www\./, "");
 	return !(r === "youtu.be" || r === "youtube.com" || r.endsWith(".youtube.com")) || !n.searchParams.get("list") ? {
 		value: t === "playlist" ? "playlist" : "current",
@@ -534,14 +537,14 @@ function Kt(e, t = "unknown") {
 		selectable: !1
 	};
 }
-function qt(e, t) {
+function $t(e, t) {
 	if (!t.contentKind) throw Error(Q("noFormats"));
 	let n = t.contentKind === "audio", r = e.formats || [], i = n ? null : r.find((e) => e.id === t.videoFormatId), a = r.find((e) => e.id === t.audioFormatId);
 	if (n && !a) throw Error(Q("selectAudioFormat"));
 	if (!n && !i) throw Error(Q("selectVideoFormat"));
-	let o = r.some((e) => e.kind === "audio" && zt(e));
+	let o = r.some((e) => e.kind === "audio" && Gt(e));
 	if (!n && i.kind === "video" && o && (!a || a.kind !== "audio")) throw Error(Q("selectMergeAudioFormat"));
-	let s = !n && i.kind === "muxed", c = Ot(e, t), l = [
+	let s = !n && i.kind === "muxed", c = Pt(e, t), l = [
 		"off",
 		"download",
 		"embed"
@@ -570,33 +573,33 @@ function qt(e, t) {
 		splitChapters: l !== "off",
 		downloadTimeRange: null,
 		downloadChapterRanges: c,
-		outputFormat: t.outputFormat || Gt(e, t),
+		outputFormat: t.outputFormat || Zt(e, t),
 		playlistScope: "current"
 	};
 }
 // src/popup/subtitle-picker-model.js
-var Jt = (e) => e ? e.automatic ? "automatic" : "original" : "none", Yt = (e) => e ? JSON.stringify([!!e.automatic, e.language]) : "", Xt = (e) => String(e.sourceLanguage || e.language || ""), Zt = (e) => `${e.sourceLabel || e.label || e.language} (${Xt(e)})`;
-function Qt(e) {
+var en = (e) => e ? e.automatic ? "automatic" : "original" : "none", tn = (e) => e ? JSON.stringify([!!e.automatic, e.language]) : "", nn = (e) => String(e.sourceLanguage || e.language || ""), rn = (e) => `${e.sourceLabel || e.label || e.language} (${nn(e)})`;
+function an(e) {
 	return e.targetLanguage ? e.targetLabel ? `${e.targetLabel} (${e.targetLanguage})` : e.targetLanguage : e.autoTranslated ? e.label || e.language : Q("subtitleNoTranslation");
 }
-function $t(e) {
-	return e ? `${Q(e.automatic ? "subtitleAutomaticTab" : "subtitleOriginalTab")} / ${Qt(e)}` : Q("noSubtitles");
+function on(e) {
+	return e ? `${Q(e.automatic ? "subtitleAutomaticTab" : "subtitleOriginalTab")} / ${an(e)}` : Q("noSubtitles");
 }
-function en(e, t = {}) {
-	return typeof t.subtitleTrackKey == "string" ? e.find((e) => Yt(e) === t.subtitleTrackKey) : e.find((e) => e.language === t.subtitleLanguage && (typeof t.subtitleAutomatic != "boolean" || !!e.automatic === t.subtitleAutomatic));
+function sn(e, t = {}) {
+	return typeof t.subtitleTrackKey == "string" ? e.find((e) => tn(e) === t.subtitleTrackKey) : e.find((e) => e.language === t.subtitleLanguage && (typeof t.subtitleAutomatic != "boolean" || !!e.automatic === t.subtitleAutomatic));
 }
-var tn = (e, t) => e < t ? -1 : +(e > t);
-function nn(e, t) {
+var cn = (e, t) => e < t ? -1 : +(e > t);
+function ln(e, t) {
 	let n = /* @__PURE__ */ new Map();
-	for (let r of e) Jt(r) === t && !n.has(Xt(r)) && n.set(Xt(r), r);
-	return [...n.values()].sort((e, t) => tn(e.sourceLabel || e.label || e.language, t.sourceLabel || t.label || t.language) || tn(Xt(e), Xt(t)));
+	for (let r of e) en(r) === t && !n.has(nn(r)) && n.set(nn(r), r);
+	return [...n.values()].sort((e, t) => cn(e.sourceLabel || e.label || e.language, t.sourceLabel || t.label || t.language) || cn(nn(e), nn(t)));
 }
-function rn(e, t) {
+function un(e, t) {
 	let n = (e) => e.targetLanguage ? `${e.targetLabel || e.targetLanguage} (${e.targetLanguage})` : e.autoTranslated ? e.label || e.language : "No translation";
-	return e.filter((e) => e.automatic && Xt(e) === t).sort((e, t) => Number(!!(e.targetLanguage || e.autoTranslated)) - Number(!!(t.targetLanguage || t.autoTranslated)) || tn(n(e), n(t)));
+	return e.filter((e) => e.automatic && nn(e) === t).sort((e, t) => Number(!!(e.targetLanguage || e.autoTranslated)) - Number(!!(t.targetLanguage || t.autoTranslated)) || cn(n(e), n(t)));
 }
 // src/shared/page-snapshot.js
-function an(e = document, t = location.href) {
+function dn(e = document, t = location.href) {
 	let n = (e) => String(e || "").replace(/\s+/g, " ").trim().slice(0, 500), r = (t) => n(e.querySelector(t)?.content), i = (e) => {
 		try {
 			let n = new URL(e, t), r = n.hostname.replace(/^www\./, ""), i = n.pathname.replace(/\/+$/, "") || "/";
@@ -689,17 +692,17 @@ function an(e = document, t = location.href) {
 		}
 	})(), b = y ? e.querySelector("ytd-watch-flexy[video-id]") : null, x = b && b.getAttribute("video-id") === y.searchParams.get("v"), S = !(!b || x);
 	S && (f = null);
-	let C = x ? n(b.querySelector("ytd-watch-metadata h1, #title h1")?.textContent) : "", w = b ? x ? b.querySelector("video") : null : e.querySelector("video"), T = w || e.querySelector("audio"), E = s("meta[property=\"og:type\"]").toLowerCase(), D = (Array.isArray(f?.["@type"]) ? f["@type"] : [f?.["@type"]]).map((e) => String(e || "").toLowerCase()), O = _ > 0 || E.includes("video") || D.includes("videoobject"), k = v > 0 || E.includes("audio") || D.includes("audioobject"), A = O && k ? "mixed" : O ? "video" : k ? "audio" : "", j = [...e.querySelectorAll("main video, [role=\"main\"] video, article video")].filter((e) => !e.closest?.("aside, nav, footer, header, [aria-hidden=\"true\"]")), M = x ? w : o && j.length === 1 ? j[0] : o && _ === 1 && (f || E.includes("video")) ? w : null, ee = /^https?:\/\/(?:www\.)?instagram\.com\//i.test(t) && /^https?:\/\/[^/]+\/(?:p|reels?|tv)\/[^/?#]+/i.test(t), N = e.querySelector("[role=\"dialog\"]") || e, P = ee && N.querySelectorAll("article").length <= 1 ? [...N.querySelectorAll("article img, main img, [role=\"main\"] img")].filter((e) => e.complete && e.naturalWidth >= 160 && e.naturalHeight >= 160).map((e) => l(e.currentSrc || e.src)).filter(Boolean).slice(0, 4) : [], F = r("meta[property=\"og:url\"]"), I = F ? i(F) === i(t) : o, L = r("meta[name=\"twitter:url\"]"), R = L ? i(L) === i(t) : I, z = [
-		...I ? [r("meta[property=\"og:image:secure_url\"]"), r("meta[property=\"og:image\"]")] : [],
-		...R ? [r("meta[name=\"twitter:image\"]")] : [],
+	let C = x ? n(b.querySelector("ytd-watch-metadata h1, #title h1")?.textContent) : "", w = b ? x ? b.querySelector("video") : null : e.querySelector("video"), T = w || e.querySelector("audio"), E = s("meta[property=\"og:type\"]").toLowerCase(), D = (Array.isArray(f?.["@type"]) ? f["@type"] : [f?.["@type"]]).map((e) => String(e || "").toLowerCase()), O = _ > 0 || E.includes("video") || D.includes("videoobject"), k = v > 0 || E.includes("audio") || D.includes("audioobject"), A = O && k ? "mixed" : O ? "video" : k ? "audio" : "", j = [...e.querySelectorAll("main video, [role=\"main\"] video, article video")].filter((e) => !e.closest?.("aside, nav, footer, header, [aria-hidden=\"true\"]")), M = x ? w : o && j.length === 1 ? j[0] : o && _ === 1 && (f || E.includes("video")) ? w : null, N = /^https?:\/\/(?:www\.)?instagram\.com\//i.test(t) && /^https?:\/\/[^/]+\/(?:p|reels?|tv)\/[^/?#]+/i.test(t), P = e.querySelector("[role=\"dialog\"]") || e, F = N && P.querySelectorAll("article").length <= 1 ? [...P.querySelectorAll("article img, main img, [role=\"main\"] img")].filter((e) => e.complete && e.naturalWidth >= 160 && e.naturalHeight >= 160).map((e) => l(e.currentSrc || e.src)).filter(Boolean).slice(0, 4) : [], I = r("meta[property=\"og:url\"]"), L = I ? i(I) === i(t) : o, R = r("meta[name=\"twitter:url\"]"), z = R ? i(R) === i(t) : L, B = [
+		...L ? [r("meta[property=\"og:image:secure_url\"]"), r("meta[property=\"og:image\"]")] : [],
+		...z ? [r("meta[name=\"twitter:image\"]")] : [],
 		...o ? [s("meta[itemprop=\"thumbnailUrl\"]"), e.querySelector("link[rel=\"image_src\"]")?.href] : []
-	].map(l).filter(Boolean), B = f?.thumbnailUrl || f?.image, V = [...new Set([
-		...(Array.isArray(B) ? B : [B]).slice(0, 8).map(l),
+	].map(l).filter(Boolean), V = f?.thumbnailUrl || f?.image, H = [...new Set([
+		...(Array.isArray(V) ? V : [V]).slice(0, 8).map(l),
 		...p,
-		...z
-	].filter(Boolean))], H = [...new Set([
-		...P,
-		...V,
+		...B
+	].filter(Boolean))], ee = [...new Set([
+		...F,
+		...H,
 		l(M?.poster)
 	].filter(Boolean))];
 	if (y) {
@@ -713,7 +716,7 @@ function an(e = document, t = location.href) {
 			f?.thumbnailUrl,
 			e.querySelector("link[rel=\"image_src\"]")?.href
 		];
-		H = [...new Set(t.map(l).filter(Boolean))].filter((e) => {
+		ee = [...new Set(t.map(l).filter(Boolean))].filter((e) => {
 			let t = new URL(e), n = t.pathname.match(/\/(?:vi|vi_webp)\/([^/]+)\//)?.[1];
 			return n && /(^|\.)ytimg\.com$/i.test(t.hostname) ? n === y.searchParams.get("v") : o && !S;
 		});
@@ -725,9 +728,9 @@ function an(e = document, t = location.href) {
 		siteName: n(r("meta[property=\"og:site_name\"]") || r("meta[name=\"application-name\"]") || h),
 		iconUrl: l(e.querySelector("link[rel~=\"icon\"]")?.href || e.querySelector("link[rel=\"apple-touch-icon\"]")?.href),
 		title: S ? "" : n(C || (y ? e.title : "") || s("meta[property=\"og:title\"]") || s("meta[name=\"twitter:title\"]") || f?.name || f?.headline || e.title),
-		thumbnailUrl: H[0] || "",
-		thumbnailCandidates: H,
-		thumbnailMetadataCandidates: V,
+		thumbnailUrl: ee[0] || "",
+		thumbnailCandidates: ee,
+		thumbnailMetadataCandidates: H,
 		brandingImageUrls: [...new Set(m)],
 		creator: c(s("meta[name=\"author\"]") || f?.author || f?.creator || f?.publisher),
 		uploadDate: n(f?.uploadDate || f?.datePublished),
@@ -742,7 +745,7 @@ function an(e = document, t = location.href) {
 	};
 }
 // src/shared/youtube-page-thumbnail.js
-function on() {
+function fn() {
 	let e = new URL(location.href);
 	if (!/(^|\.)youtube\.com$/i.test(e.hostname)) return null;
 	let t = e.pathname === "/watch" ? e.searchParams.get("v") : e.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)?.[1];
@@ -845,7 +848,7 @@ function on() {
 		thumbnailCandidates: [...new Set(n.map((e) => e.url))].slice(0, 8)
 	};
 }
-function sn(e) {
+function pn(e) {
 	try {
 		let t = new URL(e);
 		if (!/(^|\.)youtube\.com$/i.test(t.hostname)) return "";
@@ -855,8 +858,8 @@ function sn(e) {
 		return "";
 	}
 }
-function cn(e) {
-	let t = sn(e?.url);
+function mn(e) {
+	let t = pn(e?.url);
 	if (!t || new URL(e.url).pathname.replace(/\/+$/, "") !== `/shorts/${t}`) return e;
 	let n = [...e.thumbnailCandidates || [], ...e.thumbnailUrl ? [e.thumbnailUrl] : []].filter((e) => {
 		if (typeof e != "string" || e.length > 4096) return !1;
@@ -877,9 +880,9 @@ function cn(e) {
 		thumbnailCandidates: r
 	};
 }
-function ln(e, t) {
-	let n = sn(e?.url);
-	if (!n || n !== t?.videoId || n !== sn(t?.url)) return e;
+function hn(e, t) {
+	let n = pn(e?.url);
+	if (!n || n !== t?.videoId || n !== pn(t?.url)) return e;
 	let r = (Array.isArray(t.thumbnailCandidates) ? t.thumbnailCandidates : []).slice(0, 8).filter((e) => {
 		if (typeof e != "string" || e.length > 4096) return !1;
 		try {
@@ -898,7 +901,7 @@ function ln(e, t) {
 	};
 }
 // src/shared/twitter-page-thumbnail.js
-function un(e = document, t = location.href) {
+function gn(e = document, t = location.href) {
 	let n = (e) => {
 		if (typeof e != "string" || !e) return "";
 		try {
@@ -951,7 +954,7 @@ function un(e = document, t = location.href) {
 		thumbnailCandidates: [...new Set(c)].slice(0, 8)
 	};
 }
-function dn(e) {
+function _n(e) {
 	try {
 		let t = new URL(e);
 		return /(^|\.)(?:x|twitter)\.com$/i.test(t.hostname) && t.pathname.match(/\/(?:status|statuses)\/(\d+)(?:\/|$)/)?.[1] || "";
@@ -959,10 +962,10 @@ function dn(e) {
 		return "";
 	}
 }
-function fn(e, t) {
-	let n = dn(e?.url);
+function vn(e, t) {
+	let n = _n(e?.url);
 	if (!n) return e;
-	let r = t?.postId === n && dn(t?.url) === n && Array.isArray(t.thumbnailCandidates) ? [...new Set(t.thumbnailCandidates.slice(0, 8).filter((e) => {
+	let r = t?.postId === n && _n(t?.url) === n && Array.isArray(t.thumbnailCandidates) ? [...new Set(t.thumbnailCandidates.slice(0, 8).filter((e) => {
 		if (typeof e != "string" || e.length > 4096) return !1;
 		try {
 			let t = new URL(e);
@@ -977,7 +980,7 @@ function fn(e, t) {
 		thumbnailCandidates: r
 	};
 }
-function pn(e) {
+function yn(e) {
 	try {
 		let t = new URL(e);
 		if (!/(^|\.)(?:x|twitter)\.com$/i.test(t.hostname)) return "";
@@ -1000,7 +1003,7 @@ function pn(e) {
 		return "";
 	}
 }
-function mn(e = document, t = location.href) {
+function bn(e = document, t = location.href) {
 	let n = (e) => {
 		if (typeof e != "string" || !e) return "";
 		try {
@@ -1040,10 +1043,10 @@ function mn(e = document, t = location.href) {
 		thumbnailCandidates: [.../* @__PURE__ */ new Set([...l, ...o])].slice(0, 8)
 	};
 }
-function hn(e, t) {
-	let n = pn(e?.url);
+function xn(e, t) {
+	let n = yn(e?.url);
 	if (!n) return e;
-	let r = t?.profileHandle === n && pn(t?.url) === n, i = [.../* @__PURE__ */ new Set([...e.thumbnailMetadataCandidates || [], ...r && Array.isArray(t.thumbnailCandidates) ? t.thumbnailCandidates : []])].slice(0, 20).filter((e) => {
+	let r = t?.profileHandle === n && yn(t?.url) === n, i = [.../* @__PURE__ */ new Set([...e.thumbnailMetadataCandidates || [], ...r && Array.isArray(t.thumbnailCandidates) ? t.thumbnailCandidates : []])].slice(0, 20).filter((e) => {
 		if (typeof e != "string" || e.length > 4096) return !1;
 		try {
 			let t = new URL(e);
@@ -1059,7 +1062,7 @@ function hn(e, t) {
 	};
 }
 // src/shared/page-thumbnail-policy.js
-function gn(e) {
+function Sn(e) {
 	if (!e) return e;
 	let t = (e) => {
 		try {
@@ -1084,7 +1087,7 @@ function gn(e) {
 	};
 }
 // src/shared/capture-page-preview.js
-async function _n(e) {
+async function Cn(e) {
 	if (!Number.isInteger(e) || !chrome.scripting?.executeScript) return null;
 	let t = async (t, n = "ISOLATED") => {
 		let [r] = await chrome.scripting.executeScript({
@@ -1095,41 +1098,41 @@ async function _n(e) {
 		return r?.result;
 	};
 	try {
-		let e = await t(an);
+		let e = await t(dn);
 		if (!(e?.schemaVersion >= 1 && e.schemaVersion <= 3)) return null;
 		let n = e;
-		if (dn(e.url)) {
+		if (_n(e.url)) {
 			let r = null;
 			try {
-				r = await t(un);
+				r = await t(gn);
 			} catch {}
-			n = fn(e, r);
+			n = vn(e, r);
+		} else if (yn(e.url)) {
+			let r = null;
+			try {
+				r = await t(bn);
+			} catch {}
+			n = xn(e, r);
 		} else if (pn(e.url)) {
 			let r = null;
 			try {
-				r = await t(mn);
+				r = await t(fn, "MAIN");
 			} catch {}
-			n = hn(e, r);
-		} else if (sn(e.url)) {
-			let r = null;
-			try {
-				r = await t(on, "MAIN");
-			} catch {}
-			n = cn(ln(e, r));
+			n = mn(hn(e, r));
 		}
-		return gn(n);
+		return Sn(n);
 	} catch {
 		return null;
 	}
 }
 // src/popup/popup-track-export.js
-var vn = [
+var wn = [
 	"mp4",
 	"mkv",
 	"webm",
 	"mov",
 	"flv"
-], yn = [
+], Tn = [
 	"mp3",
 	"m4a",
 	"flac",
@@ -1138,9 +1141,9 @@ var vn = [
 	"aac",
 	"vorbis",
 	"alac"
-], bn = (e, ...t) => t.map((e) => String(e || "").trim().toLowerCase().replace(/^\./, "")).find((t) => e.includes(t));
-function xn(e, t, n) {
-	let r = It(e, "video").find((e) => e.id === t.videoFormatId), i = r?.kind === "muxed" ? r : It(e, "audio").find((e) => e.id === t.audioFormatId), a = en(Rt(e), t);
+], En = (e, ...t) => t.map((e) => String(e || "").trim().toLowerCase().replace(/^\./, "")).find((t) => e.includes(t));
+function Dn(e, t, n) {
+	let r = Ht(e, "video").find((e) => e.id === t.videoFormatId), i = r?.kind === "muxed" ? r : Ht(e, "audio").find((e) => e.id === t.audioFormatId), a = sn(Wt(e), t);
 	return n === "video" && !r || n === "audio" && !i || n === "subtitle" && !a || ![
 		"video",
 		"audio",
@@ -1149,11 +1152,11 @@ function xn(e, t, n) {
 		video: r,
 		audio: i,
 		subtitle: a,
-		preferredExtension: n === "video" ? bn(vn, r.ext) || "mkv" : n === "audio" ? bn(yn, i.audioCodec || i.codec, i.audioExt, i.ext) || "m4a" : "srt"
+		preferredExtension: n === "video" ? En(wn, r.ext) || "mkv" : n === "audio" ? En(Tn, i.audioCodec || i.codec, i.audioExt, i.ext) || "m4a" : "srt"
 	};
 }
-function Sn(e, t, n) {
-	let r = xn(e, t, n);
+function On(e, t, n) {
+	let r = Dn(e, t, n);
 	if (!r) return null;
 	let { video: i, audio: a, subtitle: o, preferredExtension: s } = r;
 	return {
@@ -1175,39 +1178,39 @@ function Sn(e, t, n) {
 		subtitleAutoTranslated: n === "subtitle" && !!o.autoTranslated,
 		thumbnailMode: n === "video" ? t.thumbnailMode : "off",
 		downloadTimeRange: null,
-		downloadChapterRanges: n === "subtitle" ? [] : Ot(e, t),
+		downloadChapterRanges: n === "subtitle" ? [] : Pt(e, t),
 		playlistScope: "current"
 	};
 }
 // src/popup/popup-download-choice.js
-var Cn = [
+var kn = [
 	"off",
 	"download",
 	"embed"
 ];
-function wn(e, t = "off") {
-	return Cn.includes(e) ? e : t;
+function An(e, t = "off") {
+	return kn.includes(e) ? e : t;
 }
-function Tn(e, t, n) {
+function jn(e, t, n) {
 	return [t, n].find((t) => e.some((e) => e.id === t)) || e[0]?.id || "";
 }
-function En(e, t) {
-	let n = It(e, "audio");
+function Mn(e, t) {
+	let n = Ht(e, "audio");
 	return t === "audio" ? n : n.filter((e) => e.kind === "audio");
 }
-function Dn(e) {
-	return JSON.stringify([we(e.url), String(e.id || "")]);
+function Nn(e) {
+	return JSON.stringify([Pe(e.url), String(e.id || "")]);
 }
-function On(e, t = {}) {
-	return !t.sourceItemIdentity || t.sourceItemIdentity === Dn(e) ? t : {};
+function Pn(e, t = {}) {
+	return !t.sourceItemIdentity || t.sourceItemIdentity === Nn(e) ? t : {};
 }
-function kn(e, t = {}, n) {
-	t = On(e, t);
-	let r = It(e, "video"), i = It(e, "audio"), a = r.length ? "video" : i.length ? "audio" : "", o = {
+function Fn(e, t = {}, n) {
+	t = Pn(e, t);
+	let r = Ht(e, "video"), i = Ht(e, "audio"), a = r.length ? "video" : i.length ? "audio" : "", o = {
 		contentKind: a,
-		videoFormatId: a === "video" ? Tn(r, t.videoFormat, e.defaultVideo) : "",
-		audioFormatId: Tn(a === "audio" ? i : i.filter((e) => e.kind === "audio"), t.audioFormat, e.defaultAudio)
-	}, s = yt(e, t), c = Et(e, t), l = wn(n?.thumbnailMode), u = a === "video" ? en(Rt(e), t) : null, d = !c.length && !s.length && e.chapterCount > 0 ? wn(n?.chapterMode) : "off", f = a ? Wt(e, o) : [], p = f.includes(t.outputFormat) ? t.outputFormat : f[0] || "", m = l === "embed" && p === "webm" && t.outputFormat === "webm" ? "download" : l;
+		videoFormatId: a === "video" ? jn(r, t.videoFormat, e.defaultVideo) : "",
+		audioFormatId: jn(a === "audio" ? i : i.filter((e) => e.kind === "audio"), t.audioFormat, e.defaultAudio)
+	}, s = Tt(e, t), c = Mt(e, t), l = An(n?.thumbnailMode), u = a === "video" ? sn(Wt(e), t) : null, d = !c.length && !s.length && e.chapterCount > 0 ? An(n?.chapterMode) : "off", f = a ? Xt(e, o) : [], p = f.includes(t.outputFormat) ? t.outputFormat : f[0] || "", m = l === "embed" && p === "webm" && t.outputFormat === "webm" ? "download" : l;
 	return {
 		...o,
 		fileName: typeof t.fileName == "string" ? t.fileName : e.title || "",
@@ -1215,20 +1218,20 @@ function kn(e, t = {}, n) {
 		rangeEndSeconds: null,
 		customTimeRanges: c,
 		chapterIndices: s,
-		subtitleTrackKey: Yt(u),
+		subtitleTrackKey: tn(u),
 		subtitleLanguage: u?.language || "",
 		subtitleAutomatic: !!u?.automatic,
 		subtitleAutoTranslated: !!(u?.automatic && u?.autoTranslated),
-		subtitleMode: u ? wn(n?.subtitleMode) : "off",
+		subtitleMode: u ? An(n?.subtitleMode) : "off",
 		chapterMode: d,
 		splitChapters: d !== "off",
 		thumbnailMode: m,
 		outputFormat: m === "embed" && p === "webm" ? "mkv" : p
 	};
 }
-function An(e, t) {
+function In(e, t) {
 	return JSON.stringify([
-		Dn(e),
+		Nn(e),
 		t.contentKind,
 		t.videoFormatId,
 		t.audioFormatId,
@@ -1246,13 +1249,13 @@ function An(e, t) {
 	]);
 }
 // src/popup/popup-page-source.js
-function jn({ captureSnapshot: e, onPage: t, onSnapshot: n, onError: r }) {
-	let i = 0, a = !1, o = null, s, c, l = (e, t) => e?.id === t?.id && we(e?.url) === we(t?.url);
+function Ln({ captureSnapshot: e, onPage: t, onSnapshot: n, onError: r }) {
+	let i = 0, a = !1, o = null, s, c, l = (e, t) => e?.id === t?.id && Pe(e?.url) === Pe(t?.url);
 	async function u(t, r) {
 		let o = await e(t.id);
 		if (a || r !== i) return;
 		let s = await chrome.tabs.get(t.id);
-		a || r !== i || (l(t, s) ? o?.url && we(o.url) !== we(s.url) || n(s, o) : await d(s));
+		a || r !== i || (l(t, s) ? o?.url && Pe(o.url) !== Pe(s.url) || n(s, o) : await d(s));
 	}
 	async function d(e, n = !1) {
 		if (a) return;
@@ -1303,17 +1306,17 @@ function jn({ captureSnapshot: e, onPage: t, onSnapshot: n, onError: r }) {
 	};
 }
 // src/popup/popup-result-list.js
-function Mn(e, t) {
+function Rn(e, t) {
 	let n = e.analysisByBackend.y?.items?.[t], r = e.removedQueueItems;
-	return !!(n && r && r.startedAt === e.unifiedAnalysis?.request?.startedAt && r.items?.[t] === Dn(n));
+	return !!(n && r && r.startedAt === e.unifiedAnalysis?.request?.startedAt && r.items?.[t] === Nn(n));
 }
-function Nn(e) {
+function zn(e) {
 	let t = (e.analysisByBackend.y?.items || []).map((e, t) => ({
 		backend: "y",
 		index: t,
 		key: `y:${t}`,
 		item: e
-	})).filter((t) => !Mn(e, t.index)), n = Fe(e.analysisByBackend.g?.items || [], e.sourceUrl).map((e, t) => ({
+	})).filter((t) => !Rn(e, t.index)), n = we(e.analysisByBackend.g?.items || [], e.sourceUrl).map((e, t) => ({
 		backend: "g",
 		index: t,
 		key: `g:${e.key}`,
@@ -1321,79 +1324,79 @@ function Nn(e) {
 	})).filter((t) => e.removedQueueItems?.startedAt !== e.unifiedAnalysis?.request?.startedAt || !e.removedQueueItems?.items?.[t.key]);
 	return [...t, ...n];
 }
-function Pn(e, t, n = Nn(e).length) {
+function Bn(e, t, n = zn(e).length) {
 	if (n === 1) return !0;
 	let r = e.selectionsByBackend[t.backend];
 	return t.backend === "y" ? r.has(t.index) : t.item.sourceItemIndices.every((e) => r.has(e));
 }
-function Fn(e) {
-	let t = Nn(e);
-	return t.filter((n) => Pn(e, n, t.length));
+function Vn(e) {
+	let t = zn(e);
+	return t.filter((n) => Bn(e, n, t.length));
 }
-function In(e, t) {
-	return ut(e.galleryModes[t.key] ?? e.galleryDownloadMode);
+function Hn(e, t) {
+	return gt(e.galleryModes[t.key] ?? e.galleryDownloadMode);
 }
-function Ln(e) {
-	let t = Fn(e);
+function Un(e) {
+	let t = Vn(e);
 	return {
 		selected: t,
-		browserOnly: t.length > 0 && t.every((t) => t.backend === "g" && ft(In(e, t.item))),
-		disabled: !t.length || e.busy || e.analysisRunning || e.downloadRunning || t.some((t) => t.backend === "y" && !kn(t.item, e.choices[t.index], e.analysis).contentKind) || t.some((t) => t.backend === "g" && !ft(In(e, t.item)) && !t.item.downloadUrl)
+		browserOnly: t.length > 0 && t.every((t) => t.backend === "g" && vt(Hn(e, t.item))),
+		disabled: !t.length || e.busy || e.analysisRunning || e.downloadRunning || t.some((t) => t.backend === "y" && !Fn(t.item, e.choices[t.index], e.analysis).contentKind) || t.some((t) => t.backend === "g" && !vt(Hn(e, t.item)) && !t.item.downloadUrl)
 	};
 }
 // src/options/options-source.js
-var Rn = "optionsSource";
-async function zn(e, t, n) {
+var Wn = "optionsSource";
+async function Gn(e, t, n) {
 	let r = null;
 	if (Number.isInteger(e)) try {
 		r = {
 			tabId: e,
-			origin: new URL(Le(t)).origin
+			origin: new URL(Ie(t)).origin
 		};
 	} catch {}
-	await chrome.storage.session.set({ [Rn]: r }), n === "about" ? await chrome.tabs.create({ url: chrome.runtime.getURL("options.html#about") }) : await chrome.runtime.openOptionsPage();
+	await chrome.storage.session.set({ [Wn]: r }), n === "about" ? await chrome.tabs.create({ url: chrome.runtime.getURL("options.html#about") }) : await chrome.runtime.openOptionsPage();
 }
-async function Bn() {
-	let e = (await chrome.storage.session.get(Rn))[Rn];
-	return e !== void 0 && await chrome.storage.session.remove(Rn), e;
+async function Kn() {
+	let e = (await chrome.storage.session.get(Wn))[Wn];
+	return e !== void 0 && await chrome.storage.session.remove(Wn), e;
 }
-async function Vn(e) {
+async function qn(e) {
 	if (!e || !Number.isInteger(e.tabId)) return "";
 	let t = await chrome.tabs.get(e.tabId).catch(() => null);
 	try {
-		let n = Le(t?.url);
+		let n = Ie(t?.url);
 		return new URL(n).origin === e.origin ? n : "";
 	} catch {
 		return "";
 	}
 }
 // src/popup/popup-view-model.js
-function Hn(e) {
+function Jn(e) {
 	return e.sourcePageSnapshot?.creator || "";
 }
-function Un(e, t) {
+function Yn(e, t) {
 	let n = e.analysis?.items?.[t];
-	if (!n || Mn(e, t)) return null;
-	let r = kn(n, e.choices[t], e.analysis), { contentKind: i } = r, a = It(n, "video"), o = En(n, i), s = a.find((e) => e.id === r.videoFormatId), c = o.find((e) => e.id === r.audioFormatId), l = Et(n, r), u = yt(n, r), d = !!n.chapters?.length;
+	if (!n || Rn(e, t)) return null;
+	let r = Fn(n, e.choices[t], e.analysis), { contentKind: i } = r, a = Ht(n, "video"), o = Mn(n, i), s = a.find((e) => e.id === r.videoFormatId), c = o.find((e) => e.id === r.audioFormatId), l = Mt(n, r), u = Tt(n, r), d = !!n.chapters?.length;
 	return {
 		item: n,
 		choice: r,
-		contentKinds: Lt(n),
+		contentKinds: Ut(n),
 		videoFormats: a,
 		audioFormats: o,
 		selectedVideo: s,
 		selectedAudio: c,
 		host: e.analysis?.host,
-		outputs: i ? Wt(n, r) : [],
-		subtitles: Rt(n),
+		outputs: i ? Xt(n, r) : [],
+		subtitles: Wt(n),
 		customTimeRanges: l,
 		chapterIndices: u,
 		hasChapters: d,
 		showRange: !!(l.length || u.length || d || e.analysis?.alwaysShowDownloadRange),
-		rangeSummary: kt(n, r)
+		rangeSummary: Ft(n, r)
 	};
 }
-function Wn(e, t) {
+function Xn(e, t) {
 	let n = ["running", "stopping"].includes(e?.state) && !Number.isFinite(e?.streamProgress?.postprocess), r = (t) => Number.isFinite(e?.streamProgress?.[t]) ? Math.max(0, Math.min(100, e.streamProgress[t])) : 0, i = r("video"), a = r("audio"), o = Math.max(i, a), s = !e?.exportKind || [i, a].some((e) => e > 0 && e < 100);
 	return {
 		visible: n && s && (i > 0 || a > 0),
@@ -1401,18 +1404,18 @@ function Wn(e, t) {
 		audio: t ? o : a
 	};
 }
-function Gn(e) {
+function Zn(e) {
 	return {
 		sourceTabId: e.sourceTabId,
 		sourcePageUrl: e.sourceUrl,
 		sourceAnalysisStartedAt: e.unifiedAnalysis?.request?.startedAt
 	};
 }
-function Kn(e, t) {
-	return !(!e || Number.isInteger(e.sourceTabId) && e.sourceTabId !== t.sourceTabId || we(e.sourcePageUrl) !== we(t.sourceUrl) || e.sourceAnalysisStartedAt && e.sourceAnalysisStartedAt !== t.unifiedAnalysis?.request?.startedAt);
+function Qn(e, t) {
+	return !(!e || Number.isInteger(e.sourceTabId) && e.sourceTabId !== t.sourceTabId || Pe(e.sourcePageUrl) !== Pe(t.sourceUrl) || e.sourceAnalysisStartedAt && e.sourceAnalysisStartedAt !== t.unifiedAnalysis?.request?.startedAt);
 }
-function qn(e, t, n = `y:${t}`) {
-	let r = n.startsWith("y:"), i = e.browserDownloadTask, a = e.currentTask, o = (t) => Kn(t, e) && (n === t.currentSourceItemKey || t.queuedSourceItemKeys?.includes(n) || t.completedSourceItemKeys?.includes(n)), s = (e) => o(e) && ["running", "stopping"].includes(e.state) && (n === e.currentSourceItemKey || e.queuedSourceItemKeys?.includes(n)), c = !r && (s(i) || !s(a) && o(i) && (!o(a) || (i.startedAt || 0) >= (a.startedAt || 0))) ? i : a, l = Kn(c, e), u = l && ["running", "stopping"].includes(c.state), d = c === i ? "browser" : "native";
+function $n(e, t, n = `y:${t}`) {
+	let r = n.startsWith("y:"), i = e.browserDownloadTask, a = e.currentTask, o = (t) => Qn(t, e) && (n === t.currentSourceItemKey || t.queuedSourceItemKeys?.includes(n) || t.completedSourceItemKeys?.includes(n)), s = (e) => o(e) && ["running", "stopping"].includes(e.state) && (n === e.currentSourceItemKey || e.queuedSourceItemKeys?.includes(n)), c = !r && (s(i) || !s(a) && o(i) && (!o(a) || (i.startedAt || 0) >= (a.startedAt || 0))) ? i : a, l = Qn(c, e), u = l && ["running", "stopping"].includes(c.state), d = c === i ? "browser" : "native";
 	if (u && n === c.currentSourceItemKey) {
 		let e = Math.max(0, Math.min(100, Number(c.itemPercent) || 0)), t = c.itemStoppingKey === n ? "stopping" : c.state;
 		return {
@@ -1434,8 +1437,8 @@ function qn(e, t, n = `y:${t}`) {
 		transport: d
 	};
 	if (r) {
-		let r = Pe(e.currentTask, Gn(e), n), i = Un(e, t);
-		if (r && i && r.selectionKey === An(i.item, i.choice)) return {
+		let r = Oe(e.currentTask, Zn(e), n), i = Yn(e, t);
+		if (r && i && r.selectionKey === In(i.item, i.choice)) return {
 			state: "completed",
 			percent: 100,
 			label: Q("completed")
@@ -1456,66 +1459,66 @@ function qn(e, t, n = `y:${t}`) {
 		label: Q("downloadStopped")
 	} : null;
 }
-function Jn(e, t, n) {
-	let r = ft(n) ? e.browserDownloadTask : e.currentTask;
-	return je(r, Gn(e), t);
+function er(e, t, n) {
+	let r = vt(n) ? e.browserDownloadTask : e.currentTask;
+	return je(r, Zn(e), t);
 }
-function Yn(e, t, n) {
-	let r = qn(e, t.index, t.key);
+function tr(e, t, n) {
+	let r = $n(e, t.index, t.key);
 	if (r || !n || n.superseded) return r;
-	let i = t.item.sourceScope === "timeline" ? Ae(t.item, e) : null;
-	return n.rangeKey === Ee(i) ? {
+	let i = t.item.sourceScope === "timeline" ? ke(t.item, e) : null;
+	return n.rangeKey === De(i) ? {
 		state: "completed",
 		label: Q("completed"),
 		galleryFeedback: n
 	} : null;
 }
-function Xn(e, t) {
-	if (!e.analysis?.items?.[t] || Mn(e, t)) return null;
-	let n = Pe(e.currentTask, Gn(e), `y:${t}`);
+function nr(e, t) {
+	if (!e.analysis?.items?.[t] || Rn(e, t)) return null;
+	let n = Oe(e.currentTask, Zn(e), `y:${t}`);
 	return n ? {
 		taskId: n.taskId,
 		path: n.path
 	} : null;
 }
-function Zn(e) {
+function rr(e) {
 	return [
 		"queued",
 		"running",
 		"stopping"
 	].includes(e?.state) ? "pending" : e?.state === "completed" ? "completed" : e?.state === "failed" ? "failed" : "ready";
 }
-function Qn(e) {
+function ir(e) {
 	let t = Number(e?.streamProgress?.subtitle) || 0;
 	return {
 		percent: t,
 		visible: ["running", "stopping"].includes(e?.state) && !Number.isFinite(e?.streamProgress?.postprocess) && t > 0 && t < 100
 	};
 }
-function $n(e) {
+function ar(e) {
 	let t = e?.streamProgress?.postprocess, n = Number.isFinite(t) ? Math.max(0, Math.min(100, t)) : 0;
 	return {
 		percent: n,
 		visible: ["running", "stopping"].includes(e?.state) && n > 0 && n < 100
 	};
 }
-function er(e, t) {
-	return !!(e.busy || e.analysisRunning || Mn(e, t) || [
+function or(e, t) {
+	return !!(e.busy || e.analysisRunning || Rn(e, t) || [
 		"queued",
 		"running",
 		"stopping"
-	].includes(qn(e, t)?.state));
+	].includes($n(e, t)?.state));
 }
-function tr(e, t) {
+function sr(e, t) {
 	return !t || e.busy || e.analysisRunning || [
 		"queued",
 		"running",
 		"stopping"
-	].includes(qn(e, t.index, t.key)?.state);
+	].includes($n(e, t.index, t.key)?.state);
 }
 // src/popup/popup-controller.js
-var nr = "YT_DLP_GUI_ANALYSIS_EVENT", rr = 32;
-function ir() {
+var cr = "YT_DLP_GUI_ANALYSIS_EVENT", lr = 32;
+function ur() {
 	return {
 		analysisView: "idle",
 		recognized: null,
@@ -1574,7 +1577,7 @@ function ir() {
 		toolDetection: null
 	};
 }
-function ar(e) {
+function dr(e) {
 	return chrome.runtime.sendMessage({
 		type: "YT_DLP_GUI_NATIVE_REQUEST",
 		request: e
@@ -1586,108 +1589,108 @@ function ar(e) {
 		return e;
 	});
 }
-function or() {
-	let e = t(ir()), n, r = chrome.runtime.getURL("resources/extractor-index.json"), i = 0, a = 0, o = "", s = !1, c = (t) => e.update((e) => ({
+function fr() {
+	let e = ie(ur()), t, n = chrome.runtime.getURL("resources/extractor-index.json"), r = 0, i = 0, a = "", o = !1, s = (t) => e.update((e) => ({
 		...e,
 		...t
-	})), l = jn({
-		captureSnapshot: _n,
+	})), c = Ln({
+		captureSnapshot: Cn,
 		onPage(t, n, r) {
-			if (c({
+			if (s({
 				sourceTabId: t.id,
 				sourceUrl: t.url || ""
 			}), !n) return;
-			let i = W(e);
-			c({
+			let i = g(e);
+			s({
 				pageResetRevision: i.pageResetRevision + +!!r,
 				sourcePageSnapshot: null,
 				sourcePageTitle: "",
-				sourceSiteIconUrl: chrome.runtime.getURL(st(t.url || "") || "resources/site-icons/Web.svg"),
+				sourceSiteIconUrl: chrome.runtime.getURL(pt(t.url || "") || "resources/site-icons/Web.svg"),
 				analysisRunning: !1,
 				busy: !i.analysisRunning && i.busy,
 				messageText: "",
 				messageError: !1,
 				helpUrl: ""
 			}), w(t.url || "").catch((n) => {
-				!s && W(e).sourceUrl === (t.url || "") && d(n.message, !0);
+				!o && g(e).sourceUrl === (t.url || "") && u(n.message, !0);
 			});
 		},
 		onSnapshot(e, t) {
-			c({
+			s({
 				sourcePageSnapshot: t,
 				sourcePageTitle: String(t?.title || e.title || "").trim()
 			});
 		},
 		onError(e) {
-			d(e.message, !0);
+			u(e.message, !0);
 		}
-	}), u = (e) => {
-		o = e.message || Q("matcherIndexLoadFailed"), s || c({
+	}), l = (e) => {
+		a = e.message || Q("matcherIndexLoadFailed"), o || s({
 			recognized: null,
 			recognitionPending: !1,
-			recognitionText: o,
+			recognitionText: a,
 			recognitionVisible: !0
 		});
-	}, d = (e = "", t = !1, n = "") => c({
+	}, u = (e = "", t = !1, n = "") => s({
 		messageText: e,
 		messageError: t,
 		helpUrl: n
-	}), f = (e, t = "") => {
+	}), d = (e, t = "") => {
 		let n = String(e || "").trim();
-		d(Q("analysisFailed", { message: n }), !0, t);
-	}, p = (t, n = W(e)) => `${t}:tab:${n.sourceTabId}:${n.analysisStorageScope ?? n.playlistScope}:${we(n.sourceUrl)}`;
-	function m(e) {
-		c({ choices: e }), chrome.storage.session.set({ [p("choices")]: e });
+		u(Q("analysisFailed", { message: n }), !0, t);
+	}, f = (t, n = g(e)) => `${t}:tab:${n.sourceTabId}:${n.analysisStorageScope ?? n.playlistScope}:${Pe(n.sourceUrl)}`;
+	function p(e) {
+		s({ choices: e }), chrome.storage.session.set({ [f("choices")]: e });
 	}
-	function h(t, n) {
-		let r = W(e).analysis?.items?.[t];
+	function m(t, n) {
+		let r = g(e).analysis?.items?.[t];
 		if (!r) return;
-		let i = Rt(r).find((e) => Yt(e) === n);
-		(!n || i) && g(t, {
-			subtitleTrackKey: Yt(i),
+		let i = Wt(r).find((e) => tn(e) === n);
+		(!n || i) && h(t, {
+			subtitleTrackKey: tn(i),
 			subtitleLanguage: i?.language || "",
 			subtitleAutomatic: !!i?.automatic
 		});
 	}
-	function g(t, n) {
-		let r = W(e), i = r.analysis?.items?.[t];
-		if (!i || er(r, t)) return;
-		let a = On(i, r.choices[t]);
-		m({
+	function h(t, n) {
+		let r = g(e), i = r.analysis?.items?.[t];
+		if (!i || or(r, t)) return;
+		let a = Pn(i, r.choices[t]);
+		p({
 			...r.choices,
 			[t]: {
 				...a,
 				...n,
-				sourceItemIdentity: Dn(i)
+				sourceItemIdentity: Nn(i)
 			}
 		});
 	}
 	function _(t, n) {
-		let r = W(e), i = Nn(r).find((e) => e.backend === "g" && e.index === t);
-		if (tr(r, i)) return;
+		let r = g(e), i = zn(r).find((e) => e.backend === "g" && e.index === t);
+		if (sr(r, i)) return;
 		let a = new Set(r.selectionsByBackend.g);
 		for (let e of i.item.sourceItemIndices) n ? a.add(e) : a.delete(e);
-		c({ selectionsByBackend: {
+		s({ selectionsByBackend: {
 			...r.selectionsByBackend,
 			g: new Set(a)
-		} }), chrome.storage.session.set({ [`${p("selection", r)}:g`]: [...a].sort((e, t) => e - t) });
+		} }), chrome.storage.session.set({ [`${f("selection", r)}:g`]: [...a].sort((e, t) => e - t) });
 	}
-	function v(t, n = W(e)) {
+	function v(t, n = g(e)) {
 		if (n.playlistScope !== "current" || t.items?.length !== 1 || !n.sourcePageSnapshot) return;
 		let r = t.items[0];
 		!String(r.title || "").trim() && n.sourcePageSnapshot.title && (r.title = n.sourcePageSnapshot.title), !String(r.thumbnail || "").trim() && n.sourcePageSnapshot.thumbnailUrl && (r.thumbnail = n.sourcePageSnapshot.thumbnailUrl), !String(r.creator || "").trim() && n.sourcePageSnapshot.creator && (r.creator = n.sourcePageSnapshot.creator), !String(r.duration || "").trim() && Number.isFinite(n.sourcePageSnapshot.mediaDurationSeconds) && n.sourcePageSnapshot.mediaDurationSeconds >= 0 && (r.duration = String(n.sourcePageSnapshot.mediaDurationSeconds));
 	}
 	function y(t) {
 		if (!t?.ok || !t.data?.request) {
-			t?.message && f(t.message, t.helpUrl);
+			t?.message && d(t.message, t.helpUrl);
 			return;
 		}
-		let n = t.data, r = W(e), i = r.unifiedAnalysis ? {
+		let n = t.data, r = g(e), i = r.unifiedAnalysis ? {
 			ok: !0,
 			data: r.unifiedAnalysis
 		} : null;
-		if (Ie(i, t)?.data !== n) return;
-		c({
+		if (Ne(i, t)?.data !== n) return;
+		s({
 			unifiedAnalysis: n,
 			analysisStorageScope: n.request.playlistScope ?? r.analysisStorageScope ?? r.playlistScope
 		});
@@ -1704,8 +1707,8 @@ function or() {
 				schemaVersion: 22,
 				startedAt: n.request.startedAt,
 				updatedAt: n.request.updatedAt
-			}), c({ analysisErrors: {
-				...W(e).analysisErrors,
+			}), s({ analysisErrors: {
+				...g(e).analysisErrors,
 				[t]: ["failed", "interrupted"].includes(i) || i === "unavailable" && n.request.status === "unavailable" ? a.message || n.request.message || Q("nativeAnalysisFailed") : ""
 			} });
 		}
@@ -1715,25 +1718,25 @@ function or() {
 			"pending",
 			"unavailable"
 		].includes(n[e === "y" ? "yt-dlp" : "gallery-dl"]?.status)), o = n.request.status === "analyzing";
-		if (c({ analysisRunning: o }), !o && n["yt-dlp"]?.info?.playlistRequired && c({
+		if (s({ analysisRunning: o }), !o && n["yt-dlp"]?.info?.playlistRequired && s({
 			playlistScope: "playlist",
 			playlistSelectable: !1,
 			scopeLabel: Q("fullPlaylist")
-		}), !o && n.request.status === "notFound") d(Q("noDownloadableMedia"));
-		else if (!o && n.request.status === "unavailable") d();
-		else if (!o && n.request.status === "notMatched") c({
+		}), !o && n.request.status === "notFound") u(Q("noDownloadableMedia"));
+		else if (!o && n.request.status === "unavailable") u();
+		else if (!o && n.request.status === "notMatched") s({
 			analysis: null,
 			analysisView: "idle"
-		}), d(Q("noMatchingExtractor"), !0);
-		else if (!o && a.length && !a.some((t) => W(e).analysisByBackend[t]?.items?.length)) {
+		}), u(Q("noMatchingExtractor"), !0);
+		else if (!o && a.length && !a.some((t) => g(e).analysisByBackend[t]?.items?.length)) {
 			let r = a.map((e) => n[e === "y" ? "yt-dlp" : "gallery-dl"]?.info?.message || "").filter(Boolean).join(" / ");
-			r && !Object.values(W(e).analysisErrors).some(Boolean) && f(r, t.helpUrl);
+			r && !Object.values(g(e).analysisErrors).some(Boolean) && d(r, t.helpUrl);
 		}
 	}
 	function b(t, n) {
 		if (!["y", "g"].includes(t)) return;
-		let r = W(e);
-		if (!_t(r, t, n)) return;
+		let r = g(e);
+		if (!Ct(r, t, n)) return;
 		t === "y" && v(n, r);
 		let i = {
 			...r.analysisByBackend,
@@ -1741,8 +1744,8 @@ function or() {
 		}, a = new Set(r.selectionsByBackend[t]), o = r.knownCountsByBackend[t] || 0;
 		for (let e = o; e < n.items.length; e += 1) a.add(e);
 		for (let e of a) e >= n.items.length && a.delete(e);
-		let s = Object.values(i).some((e) => !!e?.analyzing);
-		if (c({
+		let c = Object.values(i).some((e) => !!e?.analyzing);
+		if (s({
 			analysisByBackend: i,
 			analysis: i.y,
 			selectionsByBackend: {
@@ -1753,49 +1756,49 @@ function or() {
 				...r.knownCountsByBackend,
 				[t]: Math.max(o, n.items.length)
 			},
-			analysisView: Object.values(i).some((e) => e?.items?.length) ? "results" : s ? "loading" : "idle",
-			analysisRunning: s
+			analysisView: Object.values(i).some((e) => e?.items?.length) ? "results" : c ? "loading" : "idle",
+			analysisRunning: c
 		}), !n.analyzing && !n.stopped) {
-			let e = `${p("selection")}${t === "g" ? ":g" : ""}`;
+			let e = `${f("selection")}${t === "g" ? ":g" : ""}`;
 			chrome.storage.session.set({ [e]: [...a].sort((e, t) => e - t) });
 		}
 	}
-	async function x(t = i) {
-		let n = ++a, r = W(e);
-		if (!Number.isInteger(r.sourceTabId) || !r.sourceUrl) return;
-		let o = p("choices", r), l = p("removedVideoItems", r), u = p("selection", r), d = p("galleryModes", r), [f, m] = await Promise.all([chrome.storage.session.get([
-			o,
+	async function x(t = r) {
+		let n = ++i, a = g(e);
+		if (!Number.isInteger(a.sourceTabId) || !a.sourceUrl) return;
+		let c = f("choices", a), l = f("removedVideoItems", a), u = f("selection", a), d = f("galleryModes", a), [p, m] = await Promise.all([chrome.storage.session.get([
+			c,
 			l,
 			u,
 			`${u}:g`,
 			d,
-			p("galleryRanges", r)
+			f("galleryRanges", a)
 		]), chrome.runtime.sendMessage({
 			type: "YT_DLP_GUI_ANALYSIS_SNAPSHOT",
 			request: {
-				sourceTabId: r.sourceTabId,
-				playlistScope: r.analysisStorageScope ?? r.playlistScope,
-				url: r.sourceUrl
+				sourceTabId: a.sourceTabId,
+				playlistScope: a.analysisStorageScope ?? a.playlistScope,
+				url: a.sourceUrl
 			}
 		}).catch(() => null)]);
-		if (s || t !== i || n !== a) return;
-		let h = W(e);
-		if (h.unifiedAnalysis !== r.unifiedAnalysis || h.sourceTabId !== r.sourceTabId || h.playlistScope !== r.playlistScope || we(h.sourceUrl) !== we(r.sourceUrl)) return;
-		let g = {
-			y: new Set(f[u] || []),
-			g: new Set(f[`${u}:g`] || [])
+		if (o || t !== r || n !== i) return;
+		let h = g(e);
+		if (h.unifiedAnalysis !== a.unifiedAnalysis || h.sourceTabId !== a.sourceTabId || h.playlistScope !== a.playlistScope || Pe(h.sourceUrl) !== Pe(a.sourceUrl)) return;
+		let _ = {
+			y: new Set(p[u] || []),
+			g: new Set(p[`${u}:g`] || [])
 		};
-		c({
-			choices: f[o] || {},
-			removedQueueItems: f[l] || null,
-			galleryModes: f[d] || {},
-			galleryRanges: f[p("galleryRanges", r)] || {},
-			selectionsByBackend: g,
+		s({
+			choices: p[c] || {},
+			removedQueueItems: p[l] || null,
+			galleryModes: p[d] || {},
+			galleryRanges: p[f("galleryRanges", a)] || {},
+			selectionsByBackend: _,
 			knownCountsByBackend: {
-				y: Array.isArray(f[u]) && m?.data?.data?.["yt-dlp"]?.items?.length || 0,
-				g: Array.isArray(f[`${u}:g`]) && m?.data?.data?.["gallery-dl"]?.items?.length || 0
+				y: Array.isArray(p[u]) && m?.data?.data?.["yt-dlp"]?.items?.length || 0,
+				g: Array.isArray(p[`${u}:g`]) && m?.data?.data?.["gallery-dl"]?.items?.length || 0
 			},
-			analysisStorageScope: r.analysisStorageScope ?? r.playlistScope,
+			analysisStorageScope: a.analysisStorageScope ?? a.playlistScope,
 			analysisByBackend: {
 				y: null,
 				g: null
@@ -1808,10 +1811,10 @@ function or() {
 		}), m?.ok && m.data && y(m.data);
 	}
 	function S(t = { state: "idle" }) {
-		let n = W(e).currentTask;
+		let n = g(e).currentTask;
 		if (n.id && (!t.id || t.id !== n.id && (t.startedAt || 0) < (n.startedAt || 0)) || t.id && t.id === n.id && (t.revision || 0) <= (n.revision || 0)) return;
-		let r = ["running", "stopping"].includes(t.state) || ["running", "stopping"].includes(W(e).browserDownloadTask.state);
-		if (c({
+		let r = ["running", "stopping"].includes(t.state) || ["running", "stopping"].includes(g(e).browserDownloadTask.state);
+		if (s({
 			currentTask: t,
 			downloadRunning: r
 		}), t.state === "running") {
@@ -1821,8 +1824,8 @@ function or() {
 				t.speed,
 				t.eta ? Q("remaining", { eta: t.eta }) : ""
 			].filter(Boolean).join(" · ");
-			d(`${t.title || Q("downloading")} · ${e.toFixed(0)}%${n ? ` · ${n}` : ""}`);
-		} else t.state === "stopping" ? d(Q("downloadStopping")) : t.state === "stopped" ? d(t.dialogDismissed ? "" : Q("downloadStopped")) : t.state === "completed" ? d(t.itemCount > 1 ? Q("completedItems", { count: t.itemCount }) : Q("completedValue", { value: t.outputPath || t.title || Q("downloadComplete") })) : t.state === "failed" && d(t.message || Q("downloadFailed"), !0, t.helpUrl);
+			u(`${t.title || Q("downloading")} · ${e.toFixed(0)}%${n ? ` · ${n}` : ""}`);
+		} else t.state === "stopping" ? u(Q("downloadStopping")) : t.state === "stopped" ? u(t.dialogDismissed ? "" : Q("downloadStopped")) : t.state === "completed" ? u(t.itemCount > 1 ? Q("completedItems", { count: t.itemCount }) : Q("completedValue", { value: t.outputPath || t.title || Q("downloadComplete") })) : t.state === "failed" && u(t.message || Q("downloadFailed"), !0, t.helpUrl);
 	}
 	function C(e, t) {
 		if (t.value === "playlist") return "fullPlaylist";
@@ -1832,9 +1835,9 @@ function or() {
 		} catch {}
 		return "currentPage";
 	}
-	async function w(t) {
-		let a = ++i, s = t.trim();
-		c({
+	async function w(i) {
+		let o = ++r, c = i.trim();
+		s({
 			recognized: null,
 			recognitionPending: !0,
 			analysis: null,
@@ -1860,23 +1863,23 @@ function or() {
 			removedQueueItems: null,
 			galleryModes: {},
 			galleryRanges: {},
-			sourceUrl: s,
+			sourceUrl: c,
 			sourceSiteName: Q("recognizing"),
 			recognitionText: Q("recognizing"),
 			recognitionVisible: !0,
 			analysisView: "idle"
 		});
 		try {
-			Le(s);
-			let t = Kt(s), n = new URL(s).hostname.toLowerCase(), r = n.startsWith("www.") ? n.slice(4) : n, i = String(W(e).sourcePageSnapshot?.siteName || "").trim();
-			c({
+			Ie(c);
+			let t = Qt(c), n = new URL(c).hostname.toLowerCase(), r = n.startsWith("www.") ? n.slice(4) : n, i = String(g(e).sourcePageSnapshot?.siteName || "").trim();
+			s({
 				sourceSiteName: i || r || Q("genericDownload"),
 				playlistScope: t.value,
 				playlistSelectable: t.selectable,
-				scopeLabel: Q(C(s, t))
+				scopeLabel: Q(C(c, t))
 			});
 		} catch (e) {
-			c({
+			s({
 				recognized: null,
 				recognitionPending: !1,
 				sourceSiteName: Q("unavailable"),
@@ -1885,20 +1888,20 @@ function or() {
 			});
 			return;
 		}
-		o ? c({
+		a ? s({
 			recognitionPending: !1,
-			recognitionText: o,
+			recognitionText: a,
 			recognitionVisible: !0
-		}) : n.postMessage({
-			id: a,
-			url: s,
-			indexUrl: r
-		}), await x(a);
+		}) : t.postMessage({
+			id: o,
+			url: c,
+			indexUrl: n
+		}), await x(o);
 	}
 	let T = async ({ data: t }) => {
-		if (s || t.id !== i) return;
+		if (o || t.id !== r) return;
 		if (t.error) {
-			c({
+			s({
 				recognized: null,
 				recognitionPending: !1,
 				recognitionText: t.error,
@@ -1906,10 +1909,10 @@ function or() {
 			});
 			return;
 		}
-		let n = ht(t.result, W(e).sourceUrl), r = String(n.name || "").trim(), a = W(e), o = String(a.sourcePageSnapshot?.siteName || "").trim(), l = a.unifiedAnalysis?.["yt-dlp"]?.info?.playlistRequired ? {
+		let n = xt(t.result, g(e).sourceUrl), i = String(n.name || "").trim(), a = g(e), c = String(a.sourcePageSnapshot?.siteName || "").trim(), l = a.unifiedAnalysis?.["yt-dlp"]?.info?.playlistRequired ? {
 			value: "playlist",
 			selectable: !1
-		} : Kt(a.sourceUrl, n.y?.sourceScope), u = "";
+		} : Qt(a.sourceUrl, n.y?.sourceScope), u = "";
 		try {
 			u = new URL(a.sourceUrl).hostname.toLowerCase().replace(/^www\./, "");
 		} catch {}
@@ -1917,8 +1920,8 @@ function or() {
 			youtube: "YouTube",
 			reddit: "Reddit",
 			twitter: "X / Twitter"
-		}[r.toLowerCase()] || r || Q("supportedSite") : o || u || Q("genericDownload");
-		c({
+		}[i.toLowerCase()] || i || Q("supportedSite") : c || u || Q("genericDownload");
+		s({
 			recognized: n,
 			playlistScope: l.value,
 			playlistSelectable: l.selectable,
@@ -1927,121 +1930,121 @@ function or() {
 			sourceSiteName: d,
 			recognitionText: n.kind === "known" ? "" : Q("generic"),
 			recognitionVisible: n.kind !== "known"
-		}), l.value !== a.playlistScope && !a.unifiedAnalysis && (c({ analysisStorageScope: l.value }), await x(t.id));
+		}), l.value !== a.playlistScope && !a.unifiedAnalysis && (s({ analysisStorageScope: l.value }), await x(t.id));
 	};
 	function E(t = { state: "idle" }) {
-		let n = W(e);
-		(t.revision || 0) < (n.browserDownloadTask.revision || 0) || (c({
+		let n = g(e);
+		(t.revision || 0) < (n.browserDownloadTask.revision || 0) || (s({
 			browserDownloadTask: t,
 			downloadRunning: ["running", "stopping"].includes(t.state) || ["running", "stopping"].includes(n.currentTask.state)
-		}), t.state === "failed" && d(t.message || Q("downloadFailed"), !0));
+		}), t.state === "failed" && u(t.message || Q("downloadFailed"), !0));
 	}
 	let D = (e) => {
-		e?.type === "YT_DLP_GUI_TASK_EVENT" ? S(e.task) : e?.type === "YT_DLP_GUI_BROWSER_DOWNLOAD_EVENT" ? E(e.task) : e?.type === nr && e.key === p("analysis") && y(e.response);
+		e?.type === "YT_DLP_GUI_TASK_EVENT" ? S(e.task) : e?.type === "YT_DLP_GUI_BROWSER_DOWNLOAD_EVENT" ? E(e.task) : e?.type === cr && e.key === f("analysis") && y(e.response);
 	}, O = (e, t) => {
 		t === "session" && e.activeTask?.newValue && S(e.activeTask.newValue), t === "session" && e.browserDownloadTask?.newValue && E(e.browserDownloadTask.newValue), t === "local" && (e.v2DownloadDirectory || e.galleryDownloadMode || e.analysisToolDetection || e.albumWheelMode) && k();
 	};
 	async function k() {
 		let e = await chrome.storage.local.get([
 			"v2DownloadDirectory",
-			ct,
-			Oe,
-			oe
+			mt,
+			Me,
+			Be
 		]);
-		c({
+		s({
 			outputDirectory: e.v2DownloadDirectory || "",
-			galleryDownloadMode: ut(e[ct]),
-			albumWheelMode: le(e[oe]),
+			galleryDownloadMode: gt(e[mt]),
+			albumWheelMode: ze(e[Be]),
 			toolDetection: e.analysisToolDetection || null,
 			preferencesLoaded: !0
 		});
 	}
 	async function A(t) {
-		let n = W(e);
+		let n = g(e);
 		if (!n.preferencesLoaded || n.albumPreferenceSaving) return;
-		let r = le(t);
-		c({
+		let r = ze(t);
+		s({
 			albumWheelMode: r,
 			albumPreferenceSaving: !0,
 			albumSettingsMessage: ""
 		});
 		try {
-			await chrome.storage.local.set({ [oe]: r });
+			await chrome.storage.local.set({ [Be]: r });
 		} catch (e) {
-			c({
+			s({
 				albumWheelMode: n.albumWheelMode,
 				albumSettingsMessage: Q("albumSettingsFailed", { message: e.message })
 			});
 		} finally {
-			c({ albumPreferenceSaving: !1 });
+			s({ albumPreferenceSaving: !1 });
 		}
 	}
-	function j(t, n = W(e)) {
-		return ut(n.galleryModes[t.key] ?? n.galleryDownloadMode);
+	function j(t, n = g(e)) {
+		return gt(n.galleryModes[t.key] ?? n.galleryDownloadMode);
 	}
 	async function M(t, n) {
-		let r = W(e), i = Nn(r).find((e) => e.key === `g:${t}`);
-		if (tr(r, i) || i.item.sourceScope !== "timeline") return;
+		let r = g(e), i = zn(r).find((e) => e.key === `g:${t}`);
+		if (sr(r, i) || i.item.sourceScope !== "timeline") return;
 		let a = {
 			...r.galleryRanges,
-			[t]: ke(n)
+			[t]: Ee(n)
 		};
-		c({ galleryRanges: a });
+		s({ galleryRanges: a });
 		try {
-			await chrome.storage.session.set({ [p("galleryRanges", r)]: a });
+			await chrome.storage.session.set({ [f("galleryRanges", r)]: a });
 		} catch (e) {
-			c({ galleryRanges: r.galleryRanges }), d(e.message, !0);
+			s({ galleryRanges: r.galleryRanges }), u(e.message, !0);
 		}
 	}
-	function ee(e, t) {
-		let n = De([e], t.sourceSiteName, t.sourceUrl);
+	function N(e, t) {
+		let n = Fe([e], t.sourceSiteName, t.sourceUrl);
 		return n.timeline &&= {
 			...n.timeline,
-			range: Ae(e, t),
+			range: ke(e, t),
 			sourceTabId: t.sourceTabId
 		}, n;
 	}
-	async function N(t, n) {
-		let r = W(e);
-		if (tr(r, Nn(r).find((e) => e.key === `g:${n}`))) return;
-		let i = ut(t), a = { ...r.galleryModes };
-		for (let e of Fe(r.analysisByBackend.g?.items, r.sourceUrl)) a[e.key] = j(e, r);
-		a[n] = i, c({
+	async function P(t, n) {
+		let r = g(e);
+		if (sr(r, zn(r).find((e) => e.key === `g:${n}`))) return;
+		let i = gt(t), a = { ...r.galleryModes };
+		for (let e of we(r.analysisByBackend.g?.items, r.sourceUrl)) a[e.key] = j(e, r);
+		a[n] = i, s({
 			galleryDownloadMode: i,
 			galleryModes: a
 		});
 		try {
-			await Promise.all([chrome.storage.local.set({ [ct]: i }), chrome.storage.session.set({ [p("galleryModes", r)]: a })]);
+			await Promise.all([chrome.storage.local.set({ [mt]: i }), chrome.storage.session.set({ [f("galleryModes", r)]: a })]);
 		} catch (e) {
-			d(Q("galleryDownloadChoiceSaveFailed", { message: e.message }), !0);
+			u(Q("galleryDownloadChoiceSaveFailed", { message: e.message }), !0);
 		}
 	}
-	function P() {
-		!s && document.visibilityState === "visible" && F().catch((e) => console.warn("[download-status]", e?.name || "Error"));
+	function F() {
+		!o && document.visibilityState === "visible" && I().catch((e) => console.warn("[download-status]", e?.name || "Error"));
 	}
-	async function F() {
+	async function I() {
 		await Promise.all([chrome.runtime.sendMessage({ type: "YT_DLP_GUI_TASK_STATUS" }).then((e) => {
 			e?.ok && S(e.data.task);
 		}), chrome.runtime.sendMessage({ type: "YT_DLP_GUI_BROWSER_DOWNLOAD_STATUS" }).then((e) => {
 			e?.ok && E(e.task);
 		})]);
 	}
-	async function I(t = null) {
-		let n = W(e), r = i;
+	async function L(t = null) {
+		let n = g(e), a = r;
 		if (!n.preferencesLoaded || n.busy || n.analysisRunning || n.downloadRunning || n.recognitionPending || !n.recognized || t != null && (!["y", "g"].includes(t) || !n.analysisErrors[t])) return;
-		let o = t ? [t] : ["y", "g"];
-		if (!await ze([new URL(n.sourceUrl).origin + "/*"])) {
-			d(Q("permissionRequired"), !0);
+		let c = t ? [t] : ["y", "g"];
+		if (!await Re([new URL(n.sourceUrl).origin + "/*"])) {
+			u(Q("permissionRequired"), !0);
 			return;
 		}
-		if (s || r !== i) return;
-		let l = W(e);
+		if (o || a !== r) return;
+		let l = g(e);
 		if (l.busy || l.analysisRunning || l.downloadRunning || l.recognitionPending || l.recognized !== n.recognized || l.playlistScope !== n.playlistScope || t && l.unifiedAnalysis !== n.unifiedAnalysis) return;
-		let u = t ? n.analysisStorageScope ?? n.playlistScope : n.playlistScope, h = t ? n.unifiedAnalysis?.request?.itemLimit ?? rr : rr;
-		if (a += 1, o.includes("y")) {
-			c({ removedQueueItems: null }), chrome.storage.session.remove(p("removedVideoItems", {
+		let m = t ? n.analysisStorageScope ?? n.playlistScope : n.playlistScope, h = t ? n.unifiedAnalysis?.request?.itemLimit ?? lr : lr;
+		if (i += 1, c.includes("y")) {
+			s({ removedQueueItems: null }), chrome.storage.session.remove(f("removedVideoItems", {
 				...n,
-				analysisStorageScope: u
+				analysisStorageScope: m
 			})).catch(console.warn);
 			let e = { ...l.choices };
 			for (let [t, n] of Object.entries(e)) {
@@ -2049,21 +2052,21 @@ function or() {
 				let r = l.analysis?.items?.[t];
 				r ? e[t] = {
 					...n,
-					sourceItemIdentity: Dn(r)
+					sourceItemIdentity: Nn(r)
 				} : delete e[t];
 			}
-			m(e);
+			p(e);
 		}
-		let g = gt(o, h === "all" ? null : h), _ = t ? {
+		let _ = St(c, h === "all" ? null : h), v = t ? {
 			...n.analysisByBackend,
-			[t]: g[t]
-		} : g;
-		c({
+			[t]: _[t]
+		} : _;
+		s({
 			busy: !0,
-			analysisStorageScope: u,
+			analysisStorageScope: m,
 			unifiedAnalysis: t ? n.unifiedAnalysis : null,
-			analysis: _.y,
-			analysisByBackend: _,
+			analysis: v.y,
+			analysisByBackend: v,
 			analysisRunning: !0,
 			analysisErrors: t ? {
 				...n.analysisErrors,
@@ -2087,28 +2090,28 @@ function or() {
 				g: 0
 			},
 			analysisView: "loading"
-		}), d();
+		}), u();
 		try {
-			let a = await ar({
+			let i = await dr({
 				action: "analyzeIndexedSources",
-				analysisTools: o,
+				analysisTools: c,
 				...t ? {
 					retryBackend: t,
 					retryStartedAt: n.unifiedAnalysis?.request?.startedAt
 				} : {},
 				url: n.sourceUrl,
-				playlistScope: u,
+				playlistScope: m,
 				itemLimit: h,
-				usePlaylistSettings: u === "playlist",
+				usePlaylistSettings: m === "playlist",
 				sourceTabId: n.sourceTabId
 			});
-			!s && r === i && n.sourceUrl === W(e).sourceUrl && y(a.data);
-		} catch (a) {
-			if (!s && r === i && n.sourceUrl === W(e).sourceUrl) {
+			!o && a === r && n.sourceUrl === g(e).sourceUrl && y(i.data);
+		} catch (i) {
+			if (!o && a === r && n.sourceUrl === g(e).sourceUrl) {
 				if (t) {
-					let { switchTo: n, ...r } = vt(W(e), t, a.message);
-					c(r);
-				} else W(e).unifiedAnalysis || c({
+					let { switchTo: n, ...r } = wt(g(e), t, i.message);
+					s(r);
+				} else g(e).unifiedAnalysis || s({
 					analysisRunning: !1,
 					analysisView: "idle",
 					analysis: null,
@@ -2116,47 +2119,47 @@ function or() {
 						y: null,
 						g: null
 					}
-				}), f(a.message, a.helpUrl);
+				}), d(i.message, i.helpUrl);
 			}
 		} finally {
-			!s && r === i && n.sourceUrl === W(e).sourceUrl && c({ busy: !1 });
+			!o && a === r && n.sourceUrl === g(e).sourceUrl && s({ busy: !1 });
 		}
 	}
-	async function L() {
-		let t = W(e);
+	async function R() {
+		let t = g(e);
 		if (!t.busy && t.analysisRunning) {
-			c({ busy: !0 });
+			s({ busy: !0 });
 			try {
 				try {
-					y((await ar({
+					y((await dr({
 						action: "cancelAnalysis",
 						url: t.sourceUrl,
 						playlistScope: t.analysisStorageScope ?? t.playlistScope,
 						sourceTabId: t.sourceTabId
 					})).data);
 				} catch (e) {
-					f(e.message, e.helpUrl);
+					d(e.message, e.helpUrl);
 				}
 			} finally {
-				c({ busy: !1 });
+				s({ busy: !1 });
 			}
 		}
 	}
-	async function R(t) {
-		let n = W(e), r = Nn(n), a = r.find((e) => e.key === t);
+	async function z(t) {
+		let n = g(e), i = zn(n), a = i.find((e) => e.key === t);
 		if (!a || n.busy || n.analysisRunning) return;
-		let o = qn(n, a.index, t), l = o?.state === "running", u = o?.state === "queued", f = o?.transport === "browser", m = f ? n.browserDownloadTask : n.currentTask;
-		if (o?.state === "stopping" || u && m.state !== "running" || !l && r.length <= 1) return;
+		let c = $n(n, a.index, t), l = c?.state === "running", d = c?.state === "queued", p = c?.transport === "browser", m = p ? n.browserDownloadTask : n.currentTask;
+		if (c?.state === "stopping" || d && m.state !== "running" || !l && i.length <= 1) return;
 		let h = n.unifiedAnalysis?.request?.startedAt;
 		if (h == null) return;
-		let g = i, _ = p("removedVideoItems", n);
-		c({ busy: !0 });
+		let _ = r, v = f("removedVideoItems", n);
+		s({ busy: !0 });
 		try {
 			let n = {
 				sourceItemKey: t,
 				operation: l ? "stop" : "remove"
 			};
-			if ((l || u) && f) {
+			if ((l || d) && p) {
 				let e = await chrome.runtime.sendMessage({
 					type: "YT_DLP_GUI_BROWSER_DOWNLOAD_ITEM",
 					traceId: m.traceId,
@@ -2164,84 +2167,84 @@ function or() {
 				});
 				if (!e?.ok) throw Error(e?.message || Q("downloadItemChanged"));
 				E(e.task);
-			} else (l || u) && S((await ar({
+			} else (l || d) && S((await dr({
 				action: "changeDownloadItem",
 				taskId: m.id,
 				...n
 			})).data.task);
 			if (!l) {
-				let n = W(e);
-				if (s || g !== i || h !== n.unifiedAnalysis?.request?.startedAt) return;
-				let r = n.removedQueueItems?.startedAt === h ? n.removedQueueItems.items : {}, o = a.backend === "y" ? { [a.index]: Dn(a.item) } : { [t]: !0 }, l = {
+				let n = g(e);
+				if (o || _ !== r || h !== n.unifiedAnalysis?.request?.startedAt) return;
+				let i = n.removedQueueItems?.startedAt === h ? n.removedQueueItems.items : {}, c = a.backend === "y" ? { [a.index]: Nn(a.item) } : { [t]: !0 }, l = {
 					startedAt: h,
 					items: {
-						...r,
-						...o
+						...i,
+						...c
 					}
 				};
-				c({ removedQueueItems: l }), await chrome.storage.session.set({ [_]: l });
+				s({ removedQueueItems: l }), await chrome.storage.session.set({ [v]: l });
 			}
 		} catch (e) {
-			d(e.message, !0, e.helpUrl);
+			u(e.message, !0, e.helpUrl);
 		} finally {
-			c({ busy: !1 });
+			s({ busy: !1 });
 		}
 	}
-	async function z(t, n) {
-		let r = W(e), i = Nn(r).find((e) => e.backend === "g" && e.index === t);
-		if (tr(r, i)) return;
-		let a = Jn(r, i.key, j(i.item, r));
+	async function B(t, n) {
+		let r = g(e), i = zn(r).find((e) => e.backend === "g" && e.index === t);
+		if (sr(r, i)) return;
+		let a = er(r, i.key, j(i.item, r));
 		if (a && a.taskId === n?.taskId && a.sourceItemKey === n?.sourceItemKey) try {
 			if (Number.isInteger(a.lastId)) {
 				let e = await chrome.downloads.search({ id: a.lastId });
 				if (e[0]?.state !== "complete" || e[0]?.exists === !1) throw Error(Q("downloadItemChanged"));
 				await chrome.downloads.show(a.lastId);
-			} else if (a.folder) await ar({
+			} else if (a.folder) await dr({
 				action: "itemOutputAction",
 				operation: "folder",
 				taskId: a.taskId,
 				sourceItemKey: i.key
 			});
 			else return;
-			d(Q("outputFolderOpened"));
+			u(Q("outputFolderOpened"));
 		} catch (e) {
-			d(e.message, !0, e.helpUrl);
+			u(e.message, !0, e.helpUrl);
 		}
 	}
-	async function B(t, n, r) {
-		let i = W(e), a = Xn(i, t);
-		if (!a || a.taskId !== r?.taskId || a.path !== r?.path || er(i, t)) return null;
+	async function V(t, n, r) {
+		let i = g(e), a = nr(i, t);
+		if (!a || a.taskId !== r?.taskId || a.path !== r?.path || or(i, t)) return null;
 		try {
-			if (n === "copy") return await navigator.clipboard.writeText(a.path), d(Q("outputPathCopied")), null;
-			let e = await ar({
+			if (n === "copy") return await navigator.clipboard.writeText(a.path), u(Q("outputPathCopied")), null;
+			let e = await dr({
 				action: "itemOutputAction",
 				taskId: a.taskId,
 				sourceItemKey: `y:${t}`,
 				operation: n
 			});
-			return e.data?.menu || d(e.data?.openedFolder ? Q("outputFolderOpened") : Q("outputFileOpened")), e.data;
+			return e.data?.menu || u(e.data?.openedFolder ? Q("outputFolderOpened") : Q("outputFileOpened")), e.data;
 		} catch (e) {
-			return d(e.message, !0, e.helpUrl), null;
+			return u(e.message, !0, e.helpUrl), null;
 		}
 	}
-	async function V(t, n) {
-		let r = W(e);
+	async function H(t, n) {
+		let r = g(e);
 		if (r.busy || r.analysisRunning || r.downloadRunning) return;
 		let i = r.analysis?.items?.[t];
-		if (!i || Mn(r, t)) return;
-		let a = Sn(i, kn(i, r.choices[t], r.analysis), n);
+		if (!i || Rn(r, t)) return;
+		let a = On(i, Fn(i, r.choices[t], r.analysis), n);
 		if (a) {
-			c({ busy: !0 });
+			s({ busy: !0 });
 			try {
-				if (!await ze([`${new URL(i.url).origin}/*`])) {
-					d(Q("permissionRequired"), !0);
+				if (!await Re([`${new URL(i.url).origin}/*`])) {
+					u(Q("permissionRequired"), !0);
 					return;
 				}
-				if (!(await ar({ action: "status" })).data?.protocol?.capabilities?.includes("download.track-export.v1")) {
-					d(Q("nativeTrackExportUpgradeRequired"), !0);
+				if (!(await dr({ action: "status" })).data?.protocol?.capabilities?.includes("download.track-export.v1")) {
+					u(Q("nativeTrackExportUpgradeRequired"), !0);
 					return;
 				}
-				S((await ar({
+				S((await dr({
 					...a,
 					sourcePageUrl: r.sourceUrl,
 					sourceTabId: r.sourceTabId,
@@ -2250,32 +2253,32 @@ function or() {
 					sourceAnalysisStartedAt: r.unifiedAnalysis?.request?.startedAt
 				})).data.task);
 			} catch (e) {
-				d(e.message || Q("downloadFailed"), !0, e.helpUrl);
+				u(e.message || Q("downloadFailed"), !0, e.helpUrl);
 			} finally {
-				c({ busy: !1 });
+				s({ busy: !1 });
 			}
 		}
 	}
-	async function H(t = null) {
-		let n = W(e);
+	async function ee(t = null) {
+		let n = g(e);
 		if (n.busy || n.downloadRunning || n.analysisRunning) return;
-		let r = t === null ? Fn(n) : Nn(n).filter((e) => e.backend === "g" && e.index === t);
+		let r = t === null ? Vn(n) : zn(n).filter((e) => e.backend === "g" && e.index === t);
 		if (r.length) try {
 			let e = r.filter((e) => e.backend === "g").map((e) => ({
 				group: e.item,
 				mode: j(e.item, n),
 				key: e.key,
 				index: e.index
-			})), t = e.filter(({ mode: e }) => !ft(e)), i = e.filter(({ mode: e }) => ft(e)), a = n.analysisByBackend.g?.host?.capabilities || [];
+			})), t = e.filter(({ mode: e }) => !vt(e)), i = e.filter(({ mode: e }) => vt(e)), a = n.analysisByBackend.g?.host?.capabilities || [];
 			if (e.some(({ group: e }) => e.sourceScope === "timeline") && !a.includes("gallery.timeline.v1")) {
-				d(Q("galleryTimelineUpgradeRequired"), !0);
+				u(Q("galleryTimelineUpgradeRequired"), !0);
 				return;
 			}
 			if (t.length && !a.includes("download.gallery-post.v1")) {
-				d(Q("nativeGalleryDownloadUpgradeRequired"), !0);
+				u(Q("nativeGalleryDownloadUpgradeRequired"), !0);
 				return;
 			}
-			let o = t.flatMap(({ group: e, key: t, index: r }) => mt([{
+			let o = t.flatMap(({ group: e, key: t, index: r }) => bt([{
 				...e,
 				index: r
 			}], n).map((e) => ({
@@ -2284,27 +2287,27 @@ function or() {
 				sourceAnalysisStartedAt: n.unifiedAnalysis?.request?.startedAt
 			})));
 			if (o.length !== t.length) {
-				d(Q("galleryDownloadUrlUnavailable"), !0);
+				u(Q("galleryDownloadUrlUnavailable"), !0);
 				return;
 			}
-			let s = r.filter((e) => e.backend === "y").map((e) => {
-				let t = kn(e.item, n.choices[e.index], n.analysis);
+			let c = r.filter((e) => e.backend === "y").map((e) => {
+				let t = Fn(e.item, n.choices[e.index], n.analysis);
 				return {
-					...qt(e.item, t),
-					sourceSelectionKey: An(e.item, t),
+					...$t(e.item, t),
+					sourceSelectionKey: In(e.item, t),
 					sourcePageUrl: n.sourceUrl,
 					sourceTabId: n.sourceTabId,
 					sourceItemIndex: e.index,
 					sourceItemKey: e.key,
 					sourceAnalysisStartedAt: n.unifiedAnalysis?.request?.startedAt
 				};
-			}), l = [...s, ...o], u = i.map(({ group: e }) => e), f = [.../* @__PURE__ */ new Set([...pt(u), ...s.map((e) => `${new URL(e.url).origin}/*`)])];
-			if (!await ze(f)) {
-				d(Q("permissionRequired"), !0);
+			}), l = [...c, ...o], d = i.map(({ group: e }) => e), f = [.../* @__PURE__ */ new Set([...yt(d), ...c.map((e) => `${new URL(e.url).origin}/*`)])];
+			if (!await Re(f)) {
+				u(Q("permissionRequired"), !0);
 				return;
 			}
-			let p = (e) => ee(e, n);
-			c({ busy: !0 });
+			let p = (e) => N(e, n);
+			s({ busy: !0 });
 			try {
 				if (i.length) {
 					let e = await chrome.runtime.sendMessage({
@@ -2321,72 +2324,72 @@ function or() {
 					if (!e?.ok) throw Error(e?.message || Q("browserDownloadUnavailable"));
 					E(e.task);
 				}
-				l.length && S((await ar({
+				l.length && S((await dr({
 					action: "downloadBatch",
 					requests: l
 				})).data.task);
 			} catch (e) {
-				d(e.message || Q("browserDownloadUnavailable"), !0, e.helpUrl);
+				u(e.message || Q("browserDownloadUnavailable"), !0, e.helpUrl);
 			} finally {
-				c({ busy: !1 });
+				s({ busy: !1 });
 			}
 		} catch (e) {
-			d(e.message, !0, e.helpUrl);
+			u(e.message, !0, e.helpUrl);
 		}
 	}
-	async function te(t) {
-		let n = W(e), r = Fe(n.analysisByBackend.g?.items, n.sourceUrl)[t];
+	async function U(t) {
+		let n = g(e), r = we(n.analysisByBackend.g?.items, n.sourceUrl)[t];
 		if (r) try {
 			if (r.sourceScope === "timeline" && !n.analysisByBackend.g?.host?.capabilities?.includes("gallery.timeline.v1")) throw Error(Q("galleryTimelineUpgradeRequired"));
-			if (!await ze(pt([r]))) {
-				d(Q("permissionRequired"), !0);
+			if (!await Re(yt([r]))) {
+				u(Q("permissionRequired"), !0);
 				return;
 			}
 			let e = await chrome.runtime.sendMessage({
 				type: "YT_DLP_GUI_OPEN_GALLERY",
-				gallery: ee(r, n)
+				gallery: N(r, n)
 			});
 			if (!e?.ok) throw Error(e?.message || Q("galleryAlbumOpenFailed"));
 		} catch (e) {
-			d(e.message || Q("galleryAlbumOpenFailed"), !0);
+			u(e.message || Q("galleryAlbumOpenFailed"), !0);
 		}
 	}
-	async function U() {
-		let t = W(e), n = Fe(t.analysisByBackend.g?.items, t.sourceUrl);
+	async function te() {
+		let t = g(e), n = we(t.analysisByBackend.g?.items, t.sourceUrl);
 		if (!(n.length < 2 || t.busy || t.analysisRunning)) try {
-			if (!await ze(pt(n))) {
-				d(Q("permissionRequired"), !0);
+			if (!await Re(yt(n))) {
+				u(Q("permissionRequired"), !0);
 				return;
 			}
 			let e = await chrome.runtime.sendMessage({
 				type: "YT_DLP_GUI_OPEN_GALLERY",
-				gallery: De(n, t.sourceSiteName, t.sourceUrl)
+				gallery: Fe(n, t.sourceSiteName, t.sourceUrl)
 			});
 			if (!e?.ok) throw Error(e?.message || Q("galleryAlbumOpenFailed"));
 		} catch (e) {
-			d(e.message || Q("galleryAlbumOpenFailed"), !0);
+			u(e.message || Q("galleryAlbumOpenFailed"), !0);
 		}
 	}
 	async function ne() {
-		let t = W(e);
+		let t = g(e);
 		if (!t.busy && t.downloadRunning) {
-			c({ busy: !0 });
+			s({ busy: !0 });
 			try {
 				let e = [];
 				t.browserDownloadTask.state === "running" && e.push(chrome.runtime.sendMessage({ type: "YT_DLP_GUI_BROWSER_DOWNLOAD_STOP" }).then((e) => {
 					if (!e?.ok) throw Error(e?.message || Q("downloadStopFailed"));
 					E(e.task);
-				})), t.currentTask.state === "running" && e.push(ar({ action: "cancelDownload" }).then((e) => S(e.data.task)));
+				})), t.currentTask.state === "running" && e.push(dr({ action: "cancelDownload" }).then((e) => S(e.data.task)));
 				let n = (await Promise.allSettled(e)).filter((e) => e.status === "rejected").map((e) => String(e.reason?.message || e.reason));
-				n.length && d(Q("downloadStopFailed", { message: n.join(" / ") }), !0);
+				n.length && u(Q("downloadStopFailed", { message: n.join(" / ") }), !0);
 			} finally {
-				c({ busy: !1 });
+				s({ busy: !1 });
 			}
 		}
 	}
 	async function re(t) {
-		let n = W(e);
-		n.busy || n.analysisRunning || n.downloadRunning || n.playlistScope === t || (c({
+		let n = g(e);
+		n.busy || n.analysisRunning || n.downloadRunning || n.playlistScope === t || (s({
 			playlistScope: t,
 			analysisStorageScope: t,
 			analysis: null,
@@ -2412,275 +2415,275 @@ function or() {
 				g: 0
 			},
 			analysisView: "idle"
-		}), d(), await x());
+		}), u(), await x());
 	}
-	function ie(t, n) {
-		let r = W(e);
-		if (er(r, t)) return;
+	function ae(t, n) {
+		let r = g(e);
+		if (or(r, t)) return;
 		let i = new Set(r.selectionsByBackend.y);
-		n ? i.add(t) : i.delete(t), c({ selectionsByBackend: {
+		n ? i.add(t) : i.delete(t), s({ selectionsByBackend: {
 			...r.selectionsByBackend,
 			y: new Set(i)
-		} }), chrome.storage.session.set({ [p("selection")]: [...i].sort((e, t) => e - t) });
+		} }), chrome.storage.session.set({ [f("selection")]: [...i].sort((e, t) => e - t) });
 	}
-	async function G(t) {
-		let n = W(e);
+	async function oe(t) {
+		let n = g(e);
 		if (!(n.busy || n.analysisRunning || n.downloadRunning || n.cookieSaveRunning)) {
-			c({
+			s({
 				cookieSaveRunning: !0,
 				cookieSaveMessage: "",
 				cookieSaveError: !1
 			});
 			try {
-				let e = await Vn(t);
+				let e = await qn(t);
 				if (!e) {
-					c({
+					s({
 						cookieSaveMessage: Q("cookieSaveNoPage"),
 						cookieSaveError: !0
 					});
 					return;
 				}
-				let n = await Me(e);
-				if (!await ze(n)) {
-					c({
+				let n = await Ae(e);
+				if (!await Re(n)) {
+					s({
 						cookieSaveMessage: Q("permissionRequired"),
 						cookieSaveError: !0
 					});
 					return;
 				}
-				let r = await Vn(t);
+				let r = await qn(t);
 				if (!r) {
-					c({
+					s({
 						cookieSaveMessage: Q("cookieSaveNoPage"),
 						cookieSaveError: !0
 					});
 					return;
 				}
-				let i = await ar({
+				let i = await dr({
 					action: "saveBrowserCookies",
 					url: r,
 					sourceTabId: t.tabId
 				});
-				c({
+				s({
 					cookieSaveMessage: Q(i.data?.autoUpdateEnabled === !0 ? "cookieSaveSuccess" : "cookieSaveAutoUpdateUnavailable"),
 					cookieSaveError: i.data?.autoUpdateEnabled !== !0
 				});
 			} catch (e) {
-				c({
+				s({
 					cookieSaveMessage: e.message || Q("cookieSaveFailed"),
 					cookieSaveError: !0
 				});
 			} finally {
-				c({ cookieSaveRunning: !1 });
+				s({ cookieSaveRunning: !1 });
 			}
 		}
 	}
-	async function ae() {
-		let t = W(e);
+	async function W() {
+		let t = g(e);
 		if (!(t.busy || t.analysisRunning || t.downloadRunning)) {
-			c({ busy: !0 });
+			s({ busy: !0 });
 			try {
-				await ar({ action: "chooseDirectory" }), await k();
+				await dr({ action: "chooseDirectory" }), await k();
 			} catch (e) {
-				d(e.message, !0);
+				u(e.message, !0);
 			} finally {
-				c({ busy: !1 });
+				s({ busy: !1 });
 			}
 		}
-	}
-	async function K() {
-		let t = W(e);
-		if (!(t.busy || t.analysisRunning || t.downloadRunning || !t.outputDirectory)) {
-			c({ busy: !0 });
-			try {
-				await ar({ action: "openDirectory" });
-			} catch (e) {
-				d(Q("openFolderFailed", { message: e.message }), !0);
-			} finally {
-				c({ busy: !1 });
-			}
-		}
-	}
-	function q() {
-		s = !0, i += 1, l.destroy(), n?.terminate(), chrome.runtime.onMessage.removeListener(D), chrome.storage.onChanged.removeListener(O), window.removeEventListener("focus", P), document.removeEventListener("visibilitychange", P);
 	}
 	async function se() {
-		chrome.storage.onChanged.addListener(O), await k().catch((e) => d(Q("toolSettingsFailed", { message: e.message }), !0));
+		let t = g(e);
+		if (!(t.busy || t.analysisRunning || t.downloadRunning || !t.outputDirectory)) {
+			s({ busy: !0 });
+			try {
+				await dr({ action: "openDirectory" });
+			} catch (e) {
+				u(Q("openFolderFailed", { message: e.message }), !0);
+			} finally {
+				s({ busy: !1 });
+			}
+		}
 	}
-	async function J() {
-		n = new Worker(chrome.runtime.getURL("build/matcher-worker.js"), { type: "module" }), n.onerror = u, n.onmessage = T, chrome.runtime.onMessage.addListener(D), window.addEventListener("focus", P), document.addEventListener("visibilitychange", P), await Promise.all([
-			se(),
-			l.start(),
-			F()
+	function G() {
+		o = !0, r += 1, c.destroy(), t?.terminate(), chrome.runtime.onMessage.removeListener(D), chrome.storage.onChanged.removeListener(O), window.removeEventListener("focus", F), document.removeEventListener("visibilitychange", F);
+	}
+	async function ce() {
+		chrome.storage.onChanged.addListener(O), await k().catch((e) => u(Q("toolSettingsFailed", { message: e.message }), !0));
+	}
+	async function K() {
+		t = new Worker(chrome.runtime.getURL("build/matcher-worker.js"), { type: "module" }), t.onerror = l, t.onmessage = T, chrome.runtime.onMessage.addListener(D), window.addEventListener("focus", F), document.addEventListener("visibilitychange", F), await Promise.all([
+			ce(),
+			c.start(),
+			I()
 		]);
 	}
 	return {
 		subscribe: e.subscribe,
-		init: J,
-		initOptions: se,
-		destroy: q,
-		analyze: I,
-		retryAnalysis: (e) => I(e),
-		stopAnalysis: L,
-		setGalleryDownloadMode: N,
+		init: K,
+		initOptions: ce,
+		destroy: G,
+		analyze: L,
+		retryAnalysis: (e) => L(e),
+		stopAnalysis: R,
+		setGalleryDownloadMode: P,
 		setGalleryRange: M,
 		galleryModeForGroup: j,
 		toggleGalleryGroup: _,
-		downloadSelected: H,
-		downloadGalleryItem: (e) => H(e),
-		exportTrack: V,
-		queueItemAction: R,
-		outputItemAction: B,
-		galleryOutputAction: z,
-		openGalleryAlbum: te,
-		openGalleryAlbumAll: U,
+		downloadSelected: ee,
+		downloadGalleryItem: (e) => ee(e),
+		exportTrack: H,
+		queueItemAction: z,
+		outputItemAction: V,
+		galleryOutputAction: B,
+		openGalleryAlbum: U,
+		openGalleryAlbumAll: te,
 		stopDownload: ne,
 		setPlaylistScope: re,
-		toggleSelection: ie,
-		setChoice: g,
-		setSubtitle: h,
-		chooseDirectory: ae,
-		openDirectory: K,
-		saveSiteCookies: G,
+		toggleSelection: ae,
+		setChoice: h,
+		setSubtitle: m,
+		chooseDirectory: W,
+		openDirectory: se,
+		saveSiteCookies: oe,
 		setAlbumWheelMode: A
 	};
 }
 // src/popup/popup-runtime.js
-var $ = or(), sr = _("<img class=\"blur-cover svelte-147hc70\" alt=\"\" aria-hidden=\"true\"/>"), cr = _("<!> <img class=\"foreground svelte-147hc70\" alt=\"\"/>", 1), lr = _("<img class=\"fallback-icon svelte-147hc70\" alt=\"\"/>"), ur = _("<span class=\"fallback-glyph svelte-147hc70\" aria-hidden=\"true\">▧</span>"), dr = _("<div><!></div>");
-function fr(e, t) {
-	r(t, !1);
-	let n = A(), i = x(t, "sources", 24, () => []), a = x(t, "siteIcon", 8, ""), o = A(0), s = A(!1), l = A(!1), u = A("");
-	function d() {
-		Z(l, !1), Z(o, J(o) + 1);
+var $ = fr(), pr = y("<img class=\"blur-cover svelte-147hc70\" alt=\"\" aria-hidden=\"true\"/>"), mr = y("<!> <img class=\"foreground svelte-147hc70\" alt=\"\"/>", 1), hr = y("<img class=\"fallback-icon svelte-147hc70\" alt=\"\"/>"), gr = y("<span class=\"fallback-glyph svelte-147hc70\" aria-hidden=\"true\">▧</span>"), _r = y("<div><!></div>");
+function vr(e, n) {
+	l(n, !1);
+	let r = Z(), i = Y(n, "sources", 24, () => []), a = Y(n, "siteIcon", 8, ""), o = Z(0), s = Z(!1), c = Z(!1), d = Z("");
+	function f() {
+		X(c, !1), X(o, q(o) + 1);
 	}
-	G(() => M(i()), () => {
-		Z(n, [...new Set(i().filter((e) => typeof e == "string" && e))]);
-	}), G(() => (J(n), J(u)), () => {
-		J(n).join("\n") !== J(u) && (Z(u, J(n).join("\n")), Z(o, 0), Z(l, !1), Z(s, !1));
-	}), he(), re();
-	var f = dr();
-	let p;
-	var m = Y(f), h = (e) => {
-		var t = cr(), r = K(t), i = (e) => {
-			var t = sr();
-			L(() => c(t, "src", (J(n), J(o), F(() => J(n)[J(o)])))), E(e, t);
+	W(() => M(i()), () => {
+		X(r, [...new Set(i().filter((e) => typeof e == "string" && e))]);
+	}), W(() => (q(r), q(d)), () => {
+		q(r).join("\n") !== q(d) && (X(d, q(r).join("\n")), X(o, 0), X(c, !1), X(s, !1));
+	}), ve(), t();
+	var p = _r();
+	let m;
+	var h = G(p), g = (e) => {
+		var t = mr(), n = U(t), i = (e) => {
+			var t = pr();
+			R(() => u(t, "src", (q(r), q(o), I(() => q(r)[q(o)])))), E(e, t);
 		};
-		X(r, (e) => {
-			J(l) && e(i);
+		J(n, (e) => {
+			q(c) && e(i);
 		});
-		var a = H(r, 2);
-		L(() => c(a, "src", (J(n), J(o), F(() => J(n)[J(o)])))), ue("load", a, () => {
-			Z(l, !0);
-		}), ue("error", a, d), ne(a), E(e, t);
-	}, g = (e) => {
-		var t = lr();
-		L(() => c(t, "src", a())), ue("error", t, () => {
-			Z(s, !0);
+		var a = A(n, 2);
+		R(() => u(a, "src", (q(r), q(o), I(() => q(r)[q(o)])))), pe("load", a, () => {
+			X(c, !0);
+		}), pe("error", a, f), ne(a), E(e, t);
+	}, v = (e) => {
+		var t = hr();
+		R(() => u(t, "src", a())), pe("error", t, () => {
+			X(s, !0);
 		}), ne(t), E(e, t);
-	}, _ = (e) => {
-		var t = ur();
+	}, y = (e) => {
+		var t = gr();
 		E(e, t);
 	};
-	X(m, (e) => {
-		J(o), J(n), F(() => J(o) < J(n).length) ? e(h) : a() && !J(s) ? e(g, 1) : e(_, -1);
-	}), S(f), L(() => p = w(f, 1, "source-cover svelte-147hc70", null, p, { loaded: J(l) })), E(e, f), b();
+	J(h, (e) => {
+		q(o), q(r), I(() => q(o) < q(r).length) ? e(g) : a() && !q(s) ? e(v, 1) : e(y, -1);
+	}), _(p), R(() => m = w(p, 1, "source-cover svelte-147hc70", null, m, { loaded: q(c) })), E(e, p), S();
 }
 // ../assets/icons/Download.svg?raw
-var pr = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"Download\">\n  <path d=\"M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z\" fill=\"currentColor\"/>\n</svg>\n", mr = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"Check\">\n  <path d=\"M9,16.17L4.83,12L3.41,13.41L9,19L21,7L19.59,5.59L9,16.17Z\" fill=\"currentColor\"/>\n</svg>\n", hr = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"Close\">\n  <path d=\"M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z\" fill=\"currentColor\"/>\n</svg>\n", gr = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\">\n  <path fill=\"currentColor\" d=\"M6 6h12v12H6Z\"/>\n</svg>\n", _r = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M12 4l1.41 1.41L8.83 10H20v2H8.83l4.58 4.59L12 18l-7-7 7-7z\" transform=\"rotate(180 12 11)\"/></svg>", vr = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"WindowClose\">\n  <path d=\"M13.46,12L19,17.54V19H17.54L12,13.46L6.46,19H5V17.54L10.54,12L5,6.46V5H6.46L12,10.54L17.54,5H19V6.46L13.46,12Z\" fill=\"currentColor\"/>\n</svg>\n", yr = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"LinkVariant\">\n  <path d=\"M10.59,13.41C11,13.8 11,14.44 10.59,14.83C10.2,15.22 9.56,15.22 9.17,14.83C7.22,12.88 7.22,9.71 9.17,7.76V7.76L12.71,4.22C14.66,2.27 17.83,2.27 19.78,4.22C21.73,6.17 21.73,9.34 19.78,11.29L18.29,12.78C18.3,11.96 18.17,11.14 17.89,10.36L18.36,9.88C19.54,8.71 19.54,6.81 18.36,5.64C17.19,4.46 15.29,4.46 14.12,5.64L10.59,9.17C9.41,10.34 9.41,12.24 10.59,13.41M13.41,9.17C13.8,8.78 14.44,8.78 14.83,9.17C16.78,11.12 16.78,14.29 14.83,16.24V16.24L11.29,19.78C9.34,21.73 6.17,21.73 4.22,19.78C2.27,17.83 2.27,14.66 4.22,12.71L5.71,11.22C5.7,12.04 5.83,12.86 6.11,13.65L5.64,14.12C4.46,15.29 4.46,17.19 5.64,18.36C6.81,19.54 8.71,19.54 9.88,18.36L13.41,14.83C14.59,13.66 14.59,11.76 13.41,10.59C13,10.2 13,9.56 13.41,9.17Z\" fill=\"currentColor\"/>\n</svg>\n", br = e("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M14 3h7v7M21 3L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5\"></path></svg>"), xr = e("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M4 11h12.17l-5.59-5.59L12 4l8 8-8 8-1.41-1.41L16.17 13H4z\"></path></svg>"), Sr = _("<span class=\"action-icon svelte-jns3ii\" aria-hidden=\"true\"><!></span>");
-function Cr(e, t) {
-	r(t, !1);
-	let n = x(t, "name", 8, "next");
-	re();
-	var i = Sr(), a = Y(i), o = (e) => {
-		var t = br();
+var yr = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"Download\">\n  <path d=\"M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z\" fill=\"currentColor\"/>\n</svg>\n", br = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"Check\">\n  <path d=\"M9,16.17L4.83,12L3.41,13.41L9,19L21,7L19.59,5.59L9,16.17Z\" fill=\"currentColor\"/>\n</svg>\n", xr = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"Close\">\n  <path d=\"M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z\" fill=\"currentColor\"/>\n</svg>\n", Sr = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\">\n  <path fill=\"currentColor\" d=\"M6 6h12v12H6Z\"/>\n</svg>\n", Cr = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M12 4l1.41 1.41L8.83 10H20v2H8.83l4.58 4.59L12 18l-7-7 7-7z\" transform=\"rotate(180 12 11)\"/></svg>", wr = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"WindowClose\">\n  <path d=\"M13.46,12L19,17.54V19H17.54L12,13.46L6.46,19H5V17.54L10.54,12L5,6.46V5H6.46L12,10.54L17.54,5H19V6.46L13.46,12Z\" fill=\"currentColor\"/>\n</svg>\n", Tr = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"LinkVariant\">\n  <path d=\"M10.59,13.41C11,13.8 11,14.44 10.59,14.83C10.2,15.22 9.56,15.22 9.17,14.83C7.22,12.88 7.22,9.71 9.17,7.76V7.76L12.71,4.22C14.66,2.27 17.83,2.27 19.78,4.22C21.73,6.17 21.73,9.34 19.78,11.29L18.29,12.78C18.3,11.96 18.17,11.14 17.89,10.36L18.36,9.88C19.54,8.71 19.54,6.81 18.36,5.64C17.19,4.46 15.29,4.46 14.12,5.64L10.59,9.17C9.41,10.34 9.41,12.24 10.59,13.41M13.41,9.17C13.8,8.78 14.44,8.78 14.83,9.17C16.78,11.12 16.78,14.29 14.83,16.24V16.24L11.29,19.78C9.34,21.73 6.17,21.73 4.22,19.78C2.27,17.83 2.27,14.66 4.22,12.71L5.71,11.22C5.7,12.04 5.83,12.86 6.11,13.65L5.64,14.12C4.46,15.29 4.46,17.19 5.64,18.36C6.81,19.54 8.71,19.54 9.88,18.36L13.41,14.83C14.59,13.66 14.59,11.76 13.41,10.59C13,10.2 13,9.56 13.41,9.17Z\" fill=\"currentColor\"/>\n</svg>\n", Er = e("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M14 3h7v7M21 3L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5\"></path></svg>"), Dr = e("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M4 11h12.17l-5.59-5.59L12 4l8 8-8 8-1.41-1.41L16.17 13H4z\"></path></svg>"), Or = y("<span class=\"action-icon svelte-jns3ii\" aria-hidden=\"true\"><!></span>");
+function kr(e, n) {
+	l(n, !1);
+	let r = Y(n, "name", 8, "next");
+	t();
+	var i = Or(), a = G(i), o = (e) => {
+		var t = Er();
 		E(e, t);
 	}, s = (e) => {
-		var t = O(), n = K(t);
-		C(n, () => (M(yr), F(() => yr.replace(/<\?xml[^?]*\?>\s*/, "")))), E(e, t);
+		var t = O(), n = U(t);
+		C(n, () => (M(Tr), I(() => Tr.replace(/<\?xml[^?]*\?>\s*/, "")))), E(e, t);
 	}, c = (e) => {
-		var t = O(), r = K(t);
-		C(r, () => (M(n()), M(pr), M(mr), M(gr), M(vr), M(_r), M(hr), F(() => (n() === "download" ? pr : n() === "check" ? mr : n() === "stop" ? gr : n() === "window-close" ? vr : n() === "arrow-right" ? _r : hr).replace(/<\?xml[^?]*\?>\s*/, "")))), E(e, t);
-	}, l = (e) => {
-		var t = xr();
+		var t = O(), n = U(t);
+		C(n, () => (M(r()), M(yr), M(br), M(Sr), M(wr), M(Cr), M(xr), I(() => (r() === "download" ? yr : r() === "check" ? br : r() === "stop" ? Sr : r() === "window-close" ? wr : r() === "arrow-right" ? Cr : xr).replace(/<\?xml[^?]*\?>\s*/, "")))), E(e, t);
+	}, u = (e) => {
+		var t = Dr();
 		E(e, t);
 	};
-	X(a, (e) => {
-		n() === "external" ? e(o) : n() === "link-variant" ? e(s, 1) : n() === "download" || n() === "check" || n() === "close" || n() === "stop" || n() === "window-close" || n() === "arrow-right" ? e(c, 2) : e(l, -1);
-	}), S(i), E(e, i), b();
+	J(a, (e) => {
+		r() === "external" ? e(o) : r() === "link-variant" ? e(s, 1) : r() === "download" || r() === "check" || r() === "close" || r() === "stop" || r() === "window-close" || r() === "arrow-right" ? e(c, 2) : e(u, -1);
+	}), _(i), E(e, i), S();
 }
 // src/popup/components/QueueOutputAction.svelte
-var wr = _("<button type=\"button\" class=\"output-arrow svelte-7jzuq7\"><!></button>"), Tr = _("<div class=\"output-menu svelte-7jzuq7\"><button type=\"button\" class=\"svelte-7jzuq7\"> </button> <button type=\"button\" class=\"svelte-7jzuq7\"> </button> <button type=\"button\" class=\"svelte-7jzuq7\"> </button></div>"), Er = _("<div class=\"output-action svelte-7jzuq7\"><!> <!></div>");
-function Dr(e, t) {
-	r(t, !1);
-	let n = x(t, "index", 8), i = x(t, "record", 8, null), a = x(t, "locked", 8, !1), o = A(null), s = A(!1), l = A(null), u = A();
-	async function d() {
-		if (J(s) || a() || !i()) return;
-		if (J(o)) {
-			Z(o, null);
+var Ar = y("<button type=\"button\" class=\"output-arrow svelte-7jzuq7\"><!></button>"), jr = y("<div class=\"output-menu svelte-7jzuq7\"><button type=\"button\" class=\"svelte-7jzuq7\"> </button> <button type=\"button\" class=\"svelte-7jzuq7\"> </button> <button type=\"button\" class=\"svelte-7jzuq7\"> </button></div>"), Mr = y("<div class=\"output-action svelte-7jzuq7\"><!> <!></div>");
+function Nr(e, n) {
+	l(n, !1);
+	let r = Y(n, "index", 8), i = Y(n, "record", 8, null), a = Y(n, "locked", 8, !1), o = Z(null), s = Z(!1), c = Z(null), d = Z();
+	async function f() {
+		if (q(s) || a() || !i()) return;
+		if (q(o)) {
+			X(o, null);
 			return;
 		}
 		let e = i();
-		Z(s, !0);
+		X(s, !0);
 		try {
-			let t = await $.outputItemAction(n(), "prepare", e);
-			t?.menu && !a() && i()?.taskId === e.taskId && i()?.path === e.path && (Z(l, e), Z(o, t));
+			let t = await $.outputItemAction(r(), "prepare", e);
+			t?.menu && !a() && i()?.taskId === e.taskId && i()?.path === e.path && (X(c, e), X(o, t));
 		} finally {
-			Z(s, !1);
+			X(s, !1);
 		}
 	}
-	async function f(e) {
-		let t = J(l);
-		Z(o, null), await $.outputItemAction(n(), e, t);
+	async function p(e) {
+		let t = q(c);
+		X(o, null), await $.outputItemAction(r(), e, t);
 	}
-	G(() => (M(a()), M(i()), J(l)), () => {
-		(a() || i()?.taskId !== J(l)?.taskId || i()?.path !== J(l)?.path) && Z(o, null);
-	}), he(), re();
-	var m = Er();
-	ue("pointerdown", B, (e) => {
-		J(o) && !J(u)?.contains(e.target) && Z(o, null);
-	}), ue("keydown", B, (e) => {
-		e.key === "Escape" && Z(o, null);
+	W(() => (M(a()), M(i()), q(c)), () => {
+		(a() || i()?.taskId !== q(c)?.taskId || i()?.path !== q(c)?.path) && X(o, null);
+	}), ve(), t();
+	var m = Mr();
+	pe("pointerdown", de, (e) => {
+		q(o) && !q(d)?.contains(e.target) && X(o, null);
+	}), pe("keydown", de, (e) => {
+		e.key === "Escape" && X(o, null);
 	});
-	var h = Y(m), g = (e) => {
-		var t = wr();
-		Cr(Y(t), { name: "arrow-right" }), S(t), L((e, n, r) => {
-			c(t, "title", e), c(t, "aria-label", n), c(t, "aria-expanded", r), c(t, "aria-busy", J(s)), t.disabled = a() || !i();
+	var h = G(m), g = (e) => {
+		var t = Ar();
+		kr(G(t), { name: "arrow-right" }), _(t), R((e, n, r) => {
+			u(t, "title", e), u(t, "aria-label", n), u(t, "aria-expanded", r), u(t, "aria-busy", q(s)), t.disabled = a() || !i();
 		}, [
-			() => (M(Q), F(() => Q("outputActions"))),
-			() => (M(Q), F(() => Q("outputActions"))),
-			() => (J(o), F(() => !!J(o)))
-		]), q("click", t, d), E(e, t);
+			() => (M(Q), I(() => Q("outputActions"))),
+			() => (M(Q), I(() => Q("outputActions"))),
+			() => (q(o), I(() => !!q(o)))
+		]), K("click", t, f), E(e, t);
 	};
-	X(h, (e) => {
+	J(h, (e) => {
 		(a() || i()) && e(g);
 	});
-	var _ = H(h, 2), v = (e) => {
-		var t = Tr(), n = Y(t), r = U(n, !0), i = H(n, 2), a = U(i, !0), s = H(i, 2), c = U(s, !0);
-		S(t), L((e, t, s) => {
-			n.disabled = (J(o), F(() => !J(o).fileExists)), D(r, e), i.disabled = (J(o), F(() => !J(o).folderExists)), D(a, t), D(c, s);
+	var v = A(h, 2), y = (e) => {
+		var t = jr(), n = G(t), r = H(n, !0), i = A(n, 2), a = H(i, !0), s = A(i, 2), c = H(s, !0);
+		_(t), R((e, t, s) => {
+			n.disabled = (q(o), I(() => !q(o).fileExists)), D(r, e), i.disabled = (q(o), I(() => !q(o).folderExists)), D(a, t), D(c, s);
 		}, [
-			() => (M(Q), F(() => Q("outputOpenFile"))),
-			() => (M(Q), F(() => Q("outputOpenFolder"))),
-			() => (M(Q), F(() => Q("outputCopyPath")))
-		]), q("click", n, () => f("file")), q("click", i, () => f("folder")), q("click", s, () => f("copy")), E(e, t);
+			() => (M(Q), I(() => Q("outputOpenFile"))),
+			() => (M(Q), I(() => Q("outputOpenFolder"))),
+			() => (M(Q), I(() => Q("outputCopyPath")))
+		]), K("click", n, () => p("file")), K("click", i, () => p("folder")), K("click", s, () => p("copy")), E(e, t);
 	};
-	X(_, (e) => {
-		J(o) && e(v);
-	}), S(m), p(m, (e) => Z(u, e), () => J(u)), q("focusout", m, (e) => {
-		e.currentTarget.contains(e.relatedTarget) || Z(o, null);
-	}), E(e, m), b();
+	J(v, (e) => {
+		q(o) && e(y);
+	}), _(m), re(m, (e) => X(d, e), () => q(d)), K("focusout", m, (e) => {
+		e.currentTarget.contains(e.relatedTarget) || X(o, null);
+	}), E(e, m), S();
 }
-pe(["focusout", "click"]);
+ge(["focusout", "click"]);
 // src/shared/format-display.js
-function Or(e) {
+function Pr(e) {
 	let t = String(e || "").trim().toLowerCase();
 	return t ? /^(av01|av1)/.test(t) ? "AV1" : /^(avc|h\.264|h264)/.test(t) ? "H.264" : /^(hev|hvc|h\.265|h265)/.test(t) ? "H.265" : /^(vp09|vp9)/.test(t) ? "VP9" : /^(vp08|vp8)/.test(t) ? "VP8" : /^(mp4a|aac)/.test(t) ? "AAC" : t.startsWith("opus") ? "Opus" : t.startsWith("vorbis") ? "Vorbis" : t.startsWith("mp3") ? "MP3" : t.split(".")[0].toUpperCase() : "";
 }
-function kr(e) {
+function Fr(e) {
 	let t = Number(e) / 1e3;
 	return !Number.isFinite(t) || t <= 0 ? "" : `${Number.isInteger(t) ? t.toFixed(0) : t.toFixed(1)} kHz`;
 }
-function Ar(e) {
+function Ir(e) {
 	let t = String(e ?? "").trim();
 	if (!t) return "";
 	let n;
@@ -2696,613 +2699,613 @@ function Ar(e) {
 	let r = Math.floor(n / 3600), i = Math.floor(n % 3600 / 60), a = n % 60;
 	return r > 0 ? `${r}:${String(i).padStart(2, "0")}:${String(a).padStart(2, "0")}` : `${String(i).padStart(2, "0")}:${String(a).padStart(2, "0")}`;
 }
-function jr(e) {
+function Lr(e) {
 	let t = Number(e);
 	return Number.isFinite(t) && t > 0 ? `${Math.round(t)} kbps` : "";
 }
-function Mr(e, t = !1) {
+function Rr(e, t = !1) {
 	let n = Number(e);
 	if (!Number.isFinite(n) || n <= 0) return "";
 	let r = n >= 0x40000000 ? `${(n / 0x40000000).toFixed(1)} GB` : `${(n / 1048576).toFixed(n >= 0x6400000 ? 0 : 1)} MB`;
 	return t ? Q("approximate", { value: r }) : r;
 }
-function Nr(e, t) {
+function zr(e, t) {
 	if (!e) return Q("noFormats");
 	if (t) return [
 		e.kind === "muxed" ? "V+A" : "",
 		String(e.language || "").trim(),
-		kr(e.sampleRate),
-		Or(e.audioCodec || e.codec),
-		jr(e.bitrate),
-		Mr(e.filesize, e.filesizeApproximate)
+		Fr(e.sampleRate),
+		Pr(e.audioCodec || e.codec),
+		Lr(e.bitrate),
+		Rr(e.filesize, e.filesizeApproximate)
 	].filter(Boolean).join(" · ") || e.id;
-	let n = [Or(e.codec), e.kind === "muxed" ? Or(e.audioCodec) : ""].filter(Boolean).join(" + ");
+	let n = [Pr(e.codec), e.kind === "muxed" ? Pr(e.audioCodec) : ""].filter(Boolean).join(" + ");
 	return [
 		e.kind === "muxed" ? "V+A" : "",
 		e.resolution,
 		e.dynamicRange,
 		e.fps ? `${e.fps} fps` : "",
 		n,
-		Mr(e.filesize, e.filesizeApproximate)
+		Rr(e.filesize, e.filesizeApproximate)
 	].filter(Boolean).join(" · ") || e.id;
 }
 // src/popup/components/VideoQueueFields.svelte
-var Pr = _("<div class=\"result-task\"> </div>"), Fr = _("<div class=\"result-field queue-progress svelte-jd0a12\" role=\"progressbar\"><span class=\"field-value\"> </span> <span class=\"queue-progress-inverted svelte-jd0a12\" aria-hidden=\"true\"><span class=\"field-value\"> </span></span></div>"), Ir = _("<span class=\"result-field muxed-audio svelte-jd0a12\" aria-disabled=\"true\"> </span>"), Lr = _("<span class=\"field-value\"> </span>"), Rr = _("<span class=\"queue-label svelte-jd0a12\"> </span> <!> <button type=\"button\" class=\"queue-export svelte-jd0a12\"><!></button>", 1), zr = _("<span class=\"queue-label svelte-jd0a12\"> </span> <!>", 1), Br = _("<div class=\"result-field queue-progress queue-file-display svelte-jd0a12\" role=\"progressbar\"><span class=\"field-value\"> </span> <span class=\"queue-progress-inverted svelte-jd0a12\" aria-hidden=\"true\"><span class=\"field-value\"> </span></span></div>"), Vr = _("<span class=\"result-field queue-file-display svelte-jd0a12\"><span class=\"field-value\"> </span></span>"), Hr = _("<input type=\"text\" class=\"shared-text-field svelte-jd0a12\" maxlength=\"200\" spellcheck=\"false\"/>"), Ur = _("<option> </option>"), Wr = _("<div class=\"result-fields svelte-jd0a12\"><!> <!> <!> <label class=\"queue-label svelte-jd0a12\"> </label> <div class=\"queue-file svelte-jd0a12\"><!> <select class=\"shared-select-field svelte-jd0a12\"></select></div> <!></div>");
-function Gr(e, t) {
-	r(t, !1);
-	let i = A(), a = A(), o = A(), s = A(), l = A(), u = A(), d = A(), p = A(), m = A(), h = A(), _ = A(), y = A(), C = A(), w = A(), k = A(), j = A(), ee = x(t, "model", 8), P = x(t, "index", 8), I = x(t, "locked", 8), R = x(t, "task", 8), z = x(t, "outputRecord", 8, null), B = x(t, "exportLocked", 8, !1);
-	G(() => (J(i), J(a), J(o), J(s), J(l), J(u), J(d), M(ee())), () => {
+var Br = y("<div class=\"result-task\"> </div>"), Vr = y("<div class=\"result-field queue-progress svelte-jd0a12\" role=\"progressbar\"><span class=\"field-value\"> </span> <span class=\"queue-progress-inverted svelte-jd0a12\" aria-hidden=\"true\"><span class=\"field-value\"> </span></span></div>"), Hr = y("<span class=\"result-field muxed-audio svelte-jd0a12\" aria-disabled=\"true\"> </span>"), Ur = y("<span class=\"field-value\"> </span>"), Wr = y("<span class=\"queue-label svelte-jd0a12\"> </span> <!> <button type=\"button\" class=\"queue-export svelte-jd0a12\"><!></button>", 1), Gr = y("<span class=\"queue-label svelte-jd0a12\"> </span> <!>", 1), Kr = y("<div class=\"result-field queue-progress queue-file-display svelte-jd0a12\" role=\"progressbar\"><span class=\"field-value\"> </span> <span class=\"queue-progress-inverted svelte-jd0a12\" aria-hidden=\"true\"><span class=\"field-value\"> </span></span></div>"), qr = y("<span class=\"result-field queue-file-display svelte-jd0a12\"><span class=\"field-value\"> </span></span>"), Jr = y("<input type=\"text\" class=\"shared-text-field svelte-jd0a12\" maxlength=\"200\" spellcheck=\"false\"/>"), Yr = y("<option> </option>"), Xr = y("<div class=\"result-fields svelte-jd0a12\"><!> <!> <!> <label class=\"queue-label svelte-jd0a12\"> </label> <div class=\"queue-file svelte-jd0a12\"><!> <select class=\"shared-select-field svelte-jd0a12\"></select></div> <!></div>");
+function Zr(e, n) {
+	l(n, !1);
+	let i = Z(), o = Z(), s = Z(), c = Z(), d = Z(), f = Z(), p = Z(), h = Z(), g = Z(), y = Z(), x = Z(), C = Z(), w = Z(), k = Z(), j = Z(), N = Z(), P = Y(n, "model", 8), F = Y(n, "index", 8), L = Y(n, "locked", 8), z = Y(n, "task", 8), B = Y(n, "outputRecord", 8, null), V = Y(n, "exportLocked", 8, !1);
+	W(() => (q(i), q(o), q(s), q(c), q(d), q(f), q(p), M(P())), () => {
 		((e) => {
-			Z(i, e.item), Z(a, e.choice), Z(o, e.selectedVideo), Z(s, e.selectedAudio), Z(l, e.audioFormats), Z(u, e.subtitles), Z(d, e.outputs);
-		})(ee());
-	}), G(() => (J(a), J(o)), () => {
-		Z(p, J(a).contentKind === "video" && J(o)?.kind === "muxed");
-	}), G(() => (J(a), J(l)), () => {
-		Z(m, J(a).contentKind === "audio" || J(l).length > 0);
-	}), G(() => (M(R()), J(p)), () => {
-		Z(h, Wn(R(), J(p)));
-	}), G(() => M(R()), () => {
-		Z(_, Qn(R()));
-	}), G(() => M(R()), () => {
-		Z(y, $n(R()));
-	}), G(() => (J(a), J(i)), () => {
-		Z(C, J(a).fileName || J(i).title || "");
-	}), G(() => (J(u), J(a)), () => {
-		Z(w, en(J(u), J(a)));
-	}), G(() => J(w), () => {
-		Z(k, $t(J(w)));
-	}), G(() => (J(a), J(o), J(m), J(p), J(s)), () => {
-		Z(j, [...J(a).contentKind === "video" ? [{
+			X(i, e.item), X(o, e.choice), X(s, e.selectedVideo), X(c, e.selectedAudio), X(d, e.audioFormats), X(f, e.subtitles), X(p, e.outputs);
+		})(P());
+	}), W(() => (q(o), q(s)), () => {
+		X(h, q(o).contentKind === "video" && q(s)?.kind === "muxed");
+	}), W(() => (q(o), q(d)), () => {
+		X(g, q(o).contentKind === "audio" || q(d).length > 0);
+	}), W(() => (M(z()), q(h)), () => {
+		X(y, Xn(z(), q(h)));
+	}), W(() => M(z()), () => {
+		X(x, ir(z()));
+	}), W(() => M(z()), () => {
+		X(C, ar(z()));
+	}), W(() => (q(o), q(i)), () => {
+		X(w, q(o).fileName || q(i).title || "");
+	}), W(() => (q(f), q(o)), () => {
+		X(k, sn(q(f), q(o)));
+	}), W(() => q(k), () => {
+		X(j, on(q(k)));
+	}), W(() => (q(o), q(s), q(g), q(h), q(c)), () => {
+		X(N, [...q(o).contentKind === "video" ? [{
 			kind: "video",
 			label: Q("summaryVideo"),
-			format: J(o)
-		}] : [], ...J(m) ? [{
+			format: q(s)
+		}] : [], ...q(g) ? [{
 			kind: "audio",
 			label: Q("summaryAudio"),
-			format: J(p) ? J(o) : J(s)
+			format: q(h) ? q(s) : q(c)
 		}] : []]);
-	}), he(), re();
-	var V = O(), ne = K(V), W = (e) => {
-		var t = Pr(), n = U(t, !0);
-		L((e) => D(n, e), [() => (M(Q), F(() => Q("noFormats")))]), E(e, t);
-	}, ie = (e) => {
-		var t = Wr(), r = Y(t);
-		T(r, 1, () => J(j), (e) => e.kind, (e, t) => {
-			let r = N(() => (J(t), J(p), M(Q), M(Nr), F(() => J(t).kind === "audio" && J(p) ? Q("audioFromVideo") : Nr(J(t).format, J(t).kind === "audio")))), o = N(() => (J(h), J(t), F(() => J(h)[J(t).kind])));
-			var s = Rr(), l = K(s), u = U(l, !0), d = H(l, 2), f = (e) => {
-				var i = Fr();
-				c(i, "aria-valuemin", 0), c(i, "aria-valuemax", 100);
+	}), ve(), t();
+	var ee = O(), te = U(ee), ne = (e) => {
+		var t = Br(), n = H(t, !0);
+		R((e) => D(n, e), [() => (M(Q), I(() => Q("noFormats")))]), E(e, t);
+	}, re = (e) => {
+		var t = Xr(), n = G(t);
+		T(n, 1, () => q(N), (e) => e.kind, (e, t) => {
+			let n = a(() => (q(t), q(h), M(Q), M(zr), I(() => q(t).kind === "audio" && q(h) ? Q("audioFromVideo") : zr(q(t).format, q(t).kind === "audio")))), s = a(() => (q(y), q(t), I(() => q(y)[q(t).kind])));
+			var c = Wr(), l = U(c), d = H(l, !0), f = A(l, 2), p = (e) => {
+				var i = Vr();
+				u(i, "aria-valuemin", 0), u(i, "aria-valuemax", 100);
 				let a;
-				var s = Y(i), l = U(s, !0), u = H(s, 2), d = Y(u), f = U(d, !0);
-				S(u), S(i), L(() => {
-					c(i, "aria-label", (J(t), M(J(r)), F(() => `${J(t).label} · ${J(r)}`))), c(i, "aria-valuenow", J(o)), c(i, "title", J(r)), a = n(i, "", a, { "--queue-progress": `${J(o)}%` }), D(l, J(r)), D(f, J(r));
+				var o = G(i), c = H(o, !0), l = A(o, 2), d = G(l), f = H(d, !0);
+				_(l), _(i), R(() => {
+					u(i, "aria-label", (q(t), M(q(n)), I(() => `${q(t).label} · ${q(n)}`))), u(i, "aria-valuenow", q(s)), u(i, "title", q(n)), a = r(i, "", a, { "--queue-progress": `${q(s)}%` }), D(c, q(n)), D(f, q(n));
 				}), E(e, i);
 			}, m = (e) => {
-				var t = Ir(), n = U(t, !0);
-				L(() => {
-					c(t, "title", J(r)), D(n, J(r));
+				var t = Hr(), r = H(t, !0);
+				R(() => {
+					u(t, "title", q(n)), D(r, q(n));
 				}), E(e, t);
 			}, g = (e) => {
 				{
-					let n = N(() => (M(P()), J(t), F(() => `/item/${P()}/format/${J(t).kind}/`))), i = N(() => I() ? !0 : void 0), a = N(() => I() ? -1 : void 0), o = N(() => (J(t), M(J(r)), F(() => `${J(t).label} · ${J(r)}`)));
-					te(e, {
+					let r = a(() => (M(F()), q(t), I(() => `/item/${F()}/format/${q(t).kind}/`))), i = a(() => L() ? !0 : void 0), o = a(() => L() ? -1 : void 0), s = a(() => (q(t), M(q(n)), I(() => `${q(t).label} · ${q(n)}`)));
+					ue(e, {
 						get href() {
-							return J(n);
+							return q(r);
 						},
 						class: "result-field queue-format",
 						get disabled() {
-							return J(i);
+							return q(i);
 						},
 						get tabindex() {
-							return J(a);
+							return q(o);
 						},
 						get title() {
-							return J(r);
+							return q(n);
 						},
 						get "aria-label"() {
-							return J(o);
+							return q(s);
 						},
 						children: (e, t) => {
-							var n = Lr(), i = U(n, !0);
-							L(() => D(i, J(r))), E(e, n);
+							var r = Ur(), i = H(r, !0);
+							R(() => D(i, q(n))), E(e, r);
 						},
 						$$slots: { default: !0 }
 					});
 				}
 			};
-			X(d, (e) => {
-				J(h), F(() => J(h).visible) ? e(f) : (J(t), J(p), F(() => J(t).kind === "audio" && J(p)) ? e(m, 1) : e(g, -1));
+			J(f, (e) => {
+				q(y), I(() => q(y).visible) ? e(p) : (q(t), q(h), I(() => q(t).kind === "audio" && q(h)) ? e(m, 1) : e(g, -1));
 			});
-			var _ = H(d, 2);
-			Cr(Y(_), { name: "download" }), S(_), L((e, n, r) => {
-				D(u, (J(t), F(() => J(t).label))), c(_, "title", e), c(_, "aria-label", n), _.disabled = r;
+			var v = A(f, 2);
+			kr(G(v), { name: "download" }), _(v), R((e, n, r) => {
+				D(d, (q(t), I(() => q(t).label))), u(v, "title", e), u(v, "aria-label", n), v.disabled = r;
 			}, [
-				() => (M(Q), J(t), F(() => `${Q("download")} · ${J(t).label}`)),
-				() => (M(Q), J(t), F(() => `${Q("download")} · ${J(t).label}`)),
-				() => (M(I()), M(B()), M(xn), J(i), J(a), J(t), F(() => I() || B() || !xn(J(i), J(a), J(t).kind)))
-			]), q("click", _, () => $.exportTrack(P(), J(t).kind)), E(e, s);
+				() => (M(Q), q(t), I(() => `${Q("download")} · ${q(t).label}`)),
+				() => (M(Q), q(t), I(() => `${Q("download")} · ${q(t).label}`)),
+				() => (M(L()), M(V()), M(Dn), q(i), q(o), q(t), I(() => L() || V() || !Dn(q(i), q(o), q(t).kind)))
+			]), K("click", v, () => $.exportTrack(F(), q(t).kind)), E(e, c);
 		});
-		var o = H(r, 2), s = (e) => {
-			var t = Rr(), r = K(t), i = U(r, !0), a = H(r, 2), o = (e) => {
-				var t = Fr();
-				c(t, "aria-valuemin", 0), c(t, "aria-valuemax", 100);
-				let r;
-				var i = Y(t), a = U(i, !0), o = H(i, 2), s = Y(o), l = U(s, !0);
-				S(o), S(t), L((e) => {
-					c(t, "id", `queue-subtitle-${P()}`), c(t, "aria-label", e), c(t, "aria-valuenow", (J(_), F(() => J(_).percent))), c(t, "title", J(k)), r = n(t, "", r, { "--queue-progress": (J(_), F(() => `${J(_).percent}%`)) }), D(a, J(k)), D(l, J(k));
-				}, [() => (M(Q), J(k), F(() => `${Q("subtitles")} · ${J(k)}`))]), E(e, t);
-			}, s = (e) => {
+		var s = A(n, 2), c = (e) => {
+			var t = Wr(), n = U(t), i = H(n, !0), o = A(n, 2), s = (e) => {
+				var t = Vr();
+				u(t, "aria-valuemin", 0), u(t, "aria-valuemax", 100);
+				let n;
+				var i = G(t), a = H(i, !0), o = A(i, 2), s = G(o), c = H(s, !0);
+				_(o), _(t), R((e) => {
+					u(t, "id", `queue-subtitle-${F()}`), u(t, "aria-label", e), u(t, "aria-valuenow", (q(x), I(() => q(x).percent))), u(t, "title", q(j)), n = r(t, "", n, { "--queue-progress": (q(x), I(() => `${q(x).percent}%`)) }), D(a, q(j)), D(c, q(j));
+				}, [() => (M(Q), q(j), I(() => `${Q("subtitles")} · ${q(j)}`))]), E(e, t);
+			}, c = (e) => {
 				{
-					let t = N(() => `/item/${P()}/subtitle/`), n = N(() => I() ? !0 : void 0), r = N(() => I() ? -1 : void 0), i = N(() => (M(Q), J(k), F(() => `${Q("subtitles")} · ${J(k)}`)));
-					te(e, {
+					let t = a(() => `/item/${F()}/subtitle/`), n = a(() => L() ? !0 : void 0), r = a(() => L() ? -1 : void 0), i = a(() => (M(Q), q(j), I(() => `${Q("subtitles")} · ${q(j)}`)));
+					ue(e, {
 						get href() {
-							return J(t);
+							return q(t);
 						},
 						class: "result-field queue-format",
 						get disabled() {
-							return J(n);
+							return q(n);
 						},
 						get tabindex() {
-							return J(r);
+							return q(r);
 						},
 						get title() {
-							return J(k);
+							return q(j);
 						},
 						get "aria-label"() {
-							return J(i);
+							return q(i);
 						},
 						children: (e, t) => {
-							var n = Lr(), r = U(n, !0);
-							L(() => D(r, J(k))), E(e, n);
+							var n = Ur(), r = H(n, !0);
+							R(() => D(r, q(j))), E(e, n);
 						},
 						$$slots: { default: !0 }
 					});
 				}
 			};
-			X(a, (e) => {
-				J(_), F(() => J(_).visible) ? e(o) : e(s, -1);
+			J(o, (e) => {
+				q(x), I(() => q(x).visible) ? e(s) : e(c, -1);
 			});
-			var l = H(a, 2);
-			Cr(Y(l), { name: "download" }), S(l), L((e, t, n) => {
-				D(i, e), c(l, "title", t), c(l, "aria-label", n), l.disabled = I() || B() || !J(w);
+			var l = A(o, 2);
+			kr(G(l), { name: "download" }), _(l), R((e, t, n) => {
+				D(i, e), u(l, "title", t), u(l, "aria-label", n), l.disabled = L() || V() || !q(k);
 			}, [
-				() => (M(Q), F(() => Q("subtitles"))),
-				() => (M(Q), F(() => `${Q("download")} · ${Q("subtitles")}`)),
-				() => (M(Q), F(() => `${Q("download")} · ${Q("subtitles")}`))
-			]), q("click", l, () => $.exportTrack(P(), "subtitle")), E(e, t);
+				() => (M(Q), I(() => Q("subtitles"))),
+				() => (M(Q), I(() => `${Q("download")} · ${Q("subtitles")}`)),
+				() => (M(Q), I(() => `${Q("download")} · ${Q("subtitles")}`))
+			]), K("click", l, () => $.exportTrack(F(), "subtitle")), E(e, t);
 		};
-		X(o, (e) => {
-			J(a), J(u), F(() => J(a).contentKind === "video" && J(u).length) && e(s);
+		J(s, (e) => {
+			q(o), q(f), I(() => q(o).contentKind === "video" && q(f).length) && e(c);
 		});
-		var l = H(o, 2), m = (e) => {
-			var t = zr(), n = K(t), r = U(n, !0), i = H(n, 2);
+		var l = A(s, 2), d = (e) => {
+			var t = Gr(), n = U(t), r = H(n, !0), i = A(n, 2);
 			{
-				let e = N(() => `/item/${P()}/range/`), t = N(() => I() ? !0 : void 0), n = N(() => I() ? -1 : void 0), r = N(() => (M(Q), M(ee()), F(() => `${Q("downloadRange")} · ${ee().rangeSummary}`)));
-				te(i, {
+				let e = a(() => `/item/${F()}/range/`), t = a(() => L() ? !0 : void 0), n = a(() => L() ? -1 : void 0), r = a(() => (M(Q), M(P()), I(() => `${Q("downloadRange")} · ${P().rangeSummary}`)));
+				ue(i, {
 					get href() {
-						return J(e);
+						return q(e);
 					},
 					class: "result-field queue-format queue-range",
 					get disabled() {
-						return J(t);
+						return q(t);
 					},
 					get tabindex() {
-						return J(n);
+						return q(n);
 					},
 					get title() {
-						return M(ee()), F(() => ee().rangeSummary);
+						return M(P()), I(() => P().rangeSummary);
 					},
 					get "aria-label"() {
-						return J(r);
+						return q(r);
 					},
 					children: (e, t) => {
-						var n = Lr(), r = U(n, !0);
-						L(() => D(r, (M(ee()), F(() => ee().rangeSummary)))), E(e, n);
+						var n = Ur(), r = H(n, !0);
+						R(() => D(r, (M(P()), I(() => P().rangeSummary)))), E(e, n);
 					},
 					$$slots: { default: !0 }
 				});
 			}
-			L((e) => D(r, e), [() => (M(Q), F(() => Q("downloadRange")))]), E(e, t);
+			R((e) => D(r, e), [() => (M(Q), I(() => Q("downloadRange")))]), E(e, t);
 		};
-		X(l, (e) => {
-			M(ee()), F(() => ee().showRange) && e(m);
+		J(l, (e) => {
+			M(P()), I(() => P().showRange) && e(d);
 		});
-		var b = H(l, 2), x = U(b, !0), O = H(b, 2), A = Y(O), R = (e) => {
-			var t = Br();
-			c(t, "aria-valuemin", 0), c(t, "aria-valuemax", 100);
-			let r;
-			var i = Y(t), a = U(i, !0), o = H(i, 2), s = Y(o), l = U(s, !0);
-			S(o), S(t), L((e) => {
-				c(t, "id", `queue-file-${P()}`), c(t, "aria-label", e), c(t, "aria-valuenow", (J(y), F(() => J(y).percent))), c(t, "title", J(C)), r = n(t, "", r, { "--queue-progress": (J(y), F(() => `${J(y).percent}%`)) }), D(a, J(C)), D(l, J(C));
-			}, [() => (M(Q), J(C), F(() => `${Q("fileName")} · ${J(C)}`))]), E(e, t);
-		}, V = (e) => {
-			var t = Vr(), n = Y(t), r = U(n, !0);
-			S(t), L(() => {
-				c(t, "id", `queue-file-${P()}`), c(t, "title", J(C)), D(r, J(C));
+		var g = A(l, 2), S = H(g, !0), O = A(g, 2), z = G(O), ee = (e) => {
+			var t = Kr();
+			u(t, "aria-valuemin", 0), u(t, "aria-valuemax", 100);
+			let n;
+			var i = G(t), a = H(i, !0), o = A(i, 2), s = G(o), c = H(s, !0);
+			_(o), _(t), R((e) => {
+				u(t, "id", `queue-file-${F()}`), u(t, "aria-label", e), u(t, "aria-valuenow", (q(C), I(() => q(C).percent))), u(t, "title", q(w)), n = r(t, "", n, { "--queue-progress": (q(C), I(() => `${q(C).percent}%`)) }), D(a, q(w)), D(c, q(w));
+			}, [() => (M(Q), q(w), I(() => `${Q("fileName")} · ${q(w)}`))]), E(e, t);
+		}, te = (e) => {
+			var t = qr(), n = G(t), r = H(n, !0);
+			_(t), R(() => {
+				u(t, "id", `queue-file-${F()}`), u(t, "title", q(w)), D(r, q(w));
 			}), E(e, t);
 		}, ne = (e) => {
-			var t = Hr();
-			g(t), L(() => {
-				c(t, "id", `queue-file-${P()}`), f(t, (J(a), F(() => J(a).fileName))), c(t, "placeholder", (J(i), F(() => J(i).title || ""))), t.disabled = I();
-			}), q("input", t, (e) => $.setChoice(P(), { fileName: e.currentTarget.value })), E(e, t);
+			var t = Jr();
+			v(t), R(() => {
+				u(t, "id", `queue-file-${F()}`), m(t, (q(o), I(() => q(o).fileName))), u(t, "placeholder", (q(i), I(() => q(i).title || ""))), t.disabled = L();
+			}), K("input", t, (e) => $.setChoice(F(), { fileName: e.currentTarget.value })), E(e, t);
 		};
-		X(A, (e) => {
-			M(I()), J(y), F(() => I() && J(y).visible) ? e(R) : I() ? e(V, 1) : e(ne, -1);
+		J(z, (e) => {
+			M(L()), q(C), I(() => L() && q(C).visible) ? e(ee) : L() ? e(te, 1) : e(ne, -1);
 		});
-		var re = H(A, 2);
-		T(re, 5, () => J(d), (e) => e, (e, t) => {
-			var n = Ur(), r = U(n), i = {};
-			L(() => {
-				D(r, `.${J(t) ?? ""}`), i !== (i = J(t)) && (n.value = (n.__value = i) ?? "");
+		var re = A(z, 2);
+		T(re, 5, () => q(p), (e) => e, (e, t) => {
+			var n = Yr(), r = H(n), i = {};
+			R(() => {
+				D(r, `.${q(t) ?? ""}`), i !== (i = q(t)) && (n.value = (n.__value = i) ?? "");
 			}), E(e, n);
-		}), S(re);
-		var W;
-		v(re), S(O), Dr(H(O, 2), {
+		}), _(re);
+		var ie;
+		b(re), _(O), Nr(A(O, 2), {
 			get index() {
-				return P();
+				return F();
 			},
 			get record() {
-				return z();
+				return B();
 			},
 			get locked() {
-				return I();
+				return L();
 			}
-		}), S(t), L((e, t) => {
-			c(b, "for", `queue-file-${P()}`), D(x, e), c(re, "aria-label", t), re.disabled = I(), W !== (W = (J(a), F(() => J(a).outputFormat))) && (re.value = (re.__value = W) ?? "", Ce(re, W));
-		}, [() => (M(Q), F(() => Q("fileName"))), () => (M(Q), F(() => Q("output")))]), q("change", re, (e) => $.setChoice(P(), { outputFormat: e.currentTarget.value })), E(e, t);
+		}), _(t), R((e, t) => {
+			u(g, "for", `queue-file-${F()}`), D(S, e), u(re, "aria-label", t), re.disabled = L(), ie !== (ie = (q(o), I(() => q(o).outputFormat))) && (re.value = (re.__value = ie) ?? "", Se(re, ie));
+		}, [() => (M(Q), I(() => Q("fileName"))), () => (M(Q), I(() => Q("output")))]), K("change", re, (e) => $.setChoice(F(), { outputFormat: e.currentTarget.value })), E(e, t);
 	};
-	X(ne, (e) => {
-		J(a), F(() => !J(a).contentKind) ? e(W) : e(ie, -1);
-	}), E(e, V), b();
+	J(te, (e) => {
+		q(o), I(() => !q(o).contentKind) ? e(ne) : e(re, -1);
+	}), E(e, ee), S();
 }
-pe([
+ge([
 	"click",
 	"input",
 	"change"
 ]);
 // src/popup/gallery-item-view-model.js
-function Kr(e, t, n, r, i) {
-	let a = e.sourceScope === "timeline", o = ft(r), s = n?.state === "running" ? Q("downloading") : n?.state === "stopping" ? Q("stopping") : n?.state === "queued" ? Q("galleryQueueWaiting") : n?.state === "completed" ? Q("completed") : n?.state === "failed" ? Q("downloadFailed") : n?.state === "stopped" ? Q("downloadStopped") : Q("galleryQueueReady"), c = n?.galleryFeedback, l = Number.isInteger(c?.mediaCount) && c.mediaCount >= 0 ? c.mediaCount : null, u = Number.isInteger(c?.total) && c.total >= 0 ? c.total : !a && e.media?.length && l !== null && l <= e.media.length ? e.media.length : null, d = a ? Ae(e, t) : null, f = c?.postCount, p = l === null ? "" : a || u === null ? Q("galleryMediaCount", { count: l }) : `${l}/${u}`;
+function Qr(e, t, n, r, i) {
+	let a = e.sourceScope === "timeline", o = vt(r), s = n?.state === "running" ? Q("downloading") : n?.state === "stopping" ? Q("stopping") : n?.state === "queued" ? Q("galleryQueueWaiting") : n?.state === "completed" ? Q("completed") : n?.state === "failed" ? Q("downloadFailed") : n?.state === "stopped" ? Q("downloadStopped") : Q("galleryQueueReady"), c = n?.galleryFeedback, l = Number.isInteger(c?.mediaCount) && c.mediaCount >= 0 ? c.mediaCount : null, u = Number.isInteger(c?.total) && c.total >= 0 ? c.total : !a && e.media?.length && l !== null && l <= e.media.length ? e.media.length : null, d = a ? ke(e, t) : null, f = c?.postCount, p = l === null ? "" : a || u === null ? Q("galleryMediaCount", { count: l }) : `${l}/${u}`;
 	return a && Number.isInteger(f) && f >= 0 && (p = d.kind === "posts" && n?.state !== "completed" ? `${f}/${d.count}` : Q("galleryPostCount", { count: f })), {
 		timeline: a,
 		status: c?.date ? `${s} · ${c.date}` : s,
 		range: d ? Te(d) : "",
 		counter: p,
-		modeLabel: Q(dt(r)),
+		modeLabel: Q(_t(r)),
 		folder: c?.folder || i?.folder || Q(o ? "browserDownloadDestination" : "galleryFolderPending"),
 		canDownload: !t.busy && !t.analysisRunning && !t.downloadRunning && (o || !!e.downloadUrl)
 	};
 }
 // src/popup/components/GalleryQueueFields.svelte
-var qr = _("<span class=\"field-value\"> </span><span class=\"gallery-counter svelte-jpcz87\"> </span>", 1), Jr = _("<div class=\"result-field gallery-summary\"><span class=\"field-value\"> </span><span class=\"gallery-counter svelte-jpcz87\"> </span></div>"), Yr = _("<span aria-hidden=\"true\"></span>"), Xr = _("<button type=\"button\" class=\"gallery-action svelte-jpcz87\"><!></button>"), Zr = _("<span class=\"field-value\"> </span>"), Qr = _("<div class=\"result-fields gallery-fields svelte-jpcz87\"><span class=\"gallery-label svelte-jpcz87\"> </span> <!> <!> <span class=\"gallery-label svelte-jpcz87\"> </span> <div class=\"result-field gallery-summary\"><span class=\"field-value\"> </span></div> <button type=\"button\" class=\"gallery-action svelte-jpcz87\"><!></button> <span class=\"gallery-label svelte-jpcz87\"> </span> <!></div>");
-function $r(e, t) {
-	r(t, !1);
-	let n = A(), i = A(), a = x(t, "item", 8), o = x(t, "index", 8), s = x(t, "state", 8), l = x(t, "task", 8), u = x(t, "mode", 8), d = x(t, "locked", 8), f = x(t, "output", 8);
-	G(() => (M(a()), M(s()), M(l()), M(u()), M(f())), () => {
-		Z(n, Kr(a(), s(), l(), u(), f()));
-	}), G(() => M(l()), () => {
-		Z(i, l()?.state === "running" || l()?.state === "stopping");
-	}), he(), re();
-	var p = Qr(), m = Y(p), h = U(m, !0), g = H(m, 2), _ = (e) => {
+var $r = y("<span class=\"field-value\"> </span><span class=\"gallery-counter svelte-jpcz87\"> </span>", 1), ei = y("<div class=\"result-field gallery-summary\"><span class=\"field-value\"> </span><span class=\"gallery-counter svelte-jpcz87\"> </span></div>"), ti = y("<span aria-hidden=\"true\"></span>"), ni = y("<button type=\"button\" class=\"gallery-action svelte-jpcz87\"><!></button>"), ri = y("<span class=\"field-value\"> </span>"), ii = y("<div class=\"result-fields gallery-fields svelte-jpcz87\"><span class=\"gallery-label svelte-jpcz87\"> </span> <!> <!> <span class=\"gallery-label svelte-jpcz87\"> </span> <div class=\"result-field gallery-summary\"><span class=\"field-value\"> </span></div> <button type=\"button\" class=\"gallery-action svelte-jpcz87\"><!></button> <span class=\"gallery-label svelte-jpcz87\"> </span> <!></div>");
+function ai(e, n) {
+	l(n, !1);
+	let r = Z(), i = Z(), o = Y(n, "item", 8), s = Y(n, "index", 8), c = Y(n, "state", 8), d = Y(n, "task", 8), f = Y(n, "mode", 8), p = Y(n, "locked", 8), m = Y(n, "output", 8);
+	W(() => (M(o()), M(c()), M(d()), M(f()), M(m())), () => {
+		X(r, Qr(o(), c(), d(), f(), m()));
+	}), W(() => M(d()), () => {
+		X(i, d()?.state === "running" || d()?.state === "stopping");
+	}), ve(), t();
+	var h = ii(), g = G(h), v = H(g, !0), y = A(g, 2), b = (e) => {
 		{
-			let t = N(() => `/gallery/${o()}/range/`), r = N(() => (M(l()), J(n), F(() => l() ? `${J(n).status} · ${J(n).range}` : J(n).range)));
-			te(e, {
+			let t = a(() => `/gallery/${s()}/range/`), n = a(() => (M(d()), q(r), I(() => d() ? `${q(r).status} · ${q(r).range}` : q(r).range)));
+			ue(e, {
 				class: "result-field gallery-summary",
 				get href() {
-					return J(t);
+					return q(t);
 				},
 				get title() {
-					return J(r);
+					return q(n);
 				},
 				children: (e, t) => {
-					var r = qr(), i = K(r), a = U(i, !0), o = H(i), s = U(o, !0);
-					L(() => {
-						D(a, (M(l()), J(n), F(() => l() ? `${J(n).status} · ${J(n).range}` : J(n).range))), D(s, (J(n), F(() => J(n).counter)));
-					}), E(e, r);
+					var n = $r(), i = U(n), a = H(i, !0), o = A(i), s = H(o, !0);
+					R(() => {
+						D(a, (M(d()), q(r), I(() => d() ? `${q(r).status} · ${q(r).range}` : q(r).range))), D(s, (q(r), I(() => q(r).counter)));
+					}), E(e, n);
 				},
 				$$slots: { default: !0 }
 			});
 		}
-	}, v = (e) => {
-		var t = Jr(), r = Y(t), i = U(r, !0), a = H(r), o = U(a, !0);
-		S(t), L(() => {
-			c(t, "title", (M(l()), J(n), F(() => l() ? J(n).status : J(n).range || J(n).status))), D(i, (M(l()), J(n), F(() => l() ? J(n).status : J(n).range || J(n).status))), D(o, (J(n), F(() => J(n).counter)));
+	}, x = (e) => {
+		var t = ei(), n = G(t), i = H(n, !0), a = A(n), o = H(a, !0);
+		_(t), R(() => {
+			u(t, "title", (M(d()), q(r), I(() => d() ? q(r).status : q(r).range || q(r).status))), D(i, (M(d()), q(r), I(() => d() ? q(r).status : q(r).range || q(r).status))), D(o, (q(r), I(() => q(r).counter)));
 		}), E(e, t);
 	};
-	X(g, (e) => {
-		J(n), M(d()), F(() => J(n).timeline && !d()) ? e(_) : e(v, -1);
+	J(y, (e) => {
+		q(r), M(p()), I(() => q(r).timeline && !p()) ? e(b) : e(x, -1);
 	});
-	var y = H(g, 2), C = (e) => {
-		var t = Yr();
+	var C = A(y, 2), w = (e) => {
+		var t = ti();
 		E(e, t);
-	}, w = (e) => {
-		var t = Xr();
-		Cr(Y(t), { name: "download" }), S(t), L((e, r) => {
-			t.disabled = (J(n), F(() => !J(n).canDownload)), c(t, "title", e), c(t, "aria-label", r);
-		}, [() => (M(Q), F(() => Q("download"))), () => (M(Q), F(() => Q("download")))]), q("click", t, () => $.downloadGalleryItem(o())), E(e, t);
+	}, T = (e) => {
+		var t = ni();
+		kr(G(t), { name: "download" }), _(t), R((e, n) => {
+			t.disabled = (q(r), I(() => !q(r).canDownload)), u(t, "title", e), u(t, "aria-label", n);
+		}, [() => (M(Q), I(() => Q("download"))), () => (M(Q), I(() => Q("download")))]), K("click", t, () => $.downloadGalleryItem(s())), E(e, t);
 	};
-	X(y, (e) => {
-		J(i) ? e(C) : e(w, -1);
+	J(C, (e) => {
+		q(i) ? e(w) : e(T, -1);
 	});
-	var T = H(y, 2), O = U(T, !0), k = H(T, 2), j = Y(k), ee = U(j, !0);
-	S(k);
-	var P = H(k, 2);
-	Cr(Y(P), { name: "arrow-right" }), S(P);
-	var I = H(P, 2), R = U(I, !0), z = H(I, 2);
+	var O = A(C, 2), k = H(O, !0), j = A(O, 2), N = G(j), P = H(N, !0);
+	_(j);
+	var F = A(j, 2);
+	kr(G(F), { name: "arrow-right" }), _(F);
+	var L = A(F, 2), z = H(L, !0), B = A(L, 2);
 	{
-		let e = N(() => `/gallery/${o()}/format/`), t = N(() => d() ? !0 : void 0), r = N(() => d() ? -1 : void 0);
-		te(z, {
+		let e = a(() => `/gallery/${s()}/format/`), t = a(() => p() ? !0 : void 0), n = a(() => p() ? -1 : void 0);
+		ue(B, {
 			class: "result-field gallery-summary gallery-mode",
 			get href() {
-				return J(e);
+				return q(e);
 			},
 			get disabled() {
-				return J(t);
+				return q(t);
 			},
 			get tabindex() {
-				return J(r);
+				return q(n);
 			},
 			get title() {
-				return J(n), F(() => J(n).modeLabel);
+				return q(r), I(() => q(r).modeLabel);
 			},
 			children: (e, t) => {
-				var r = Zr(), i = U(r, !0);
-				L(() => D(i, (J(n), F(() => J(n).modeLabel)))), E(e, r);
+				var n = ri(), i = H(n, !0);
+				R(() => D(i, (q(r), I(() => q(r).modeLabel)))), E(e, n);
 			},
 			$$slots: { default: !0 }
 		});
 	}
-	S(p), L((e, t, r, i, a) => {
-		D(h, e), D(O, t), c(k, "title", (J(n), F(() => J(n).folder))), D(ee, (J(n), F(() => J(n).folder))), P.disabled = !f() || d(), c(P, "title", r), c(P, "aria-label", i), D(R, a);
+	_(h), R((e, t, n, i, a) => {
+		D(v, e), D(k, t), u(j, "title", (q(r), I(() => q(r).folder))), D(P, (q(r), I(() => q(r).folder))), F.disabled = !m() || p(), u(F, "title", n), u(F, "aria-label", i), D(z, a);
 	}, [
-		() => (M(Q), J(n), F(() => Q(J(n).timeline ? "downloadRange" : "galleryQueueStatus"))),
-		() => (M(Q), F(() => Q("galleryQueueFolder"))),
-		() => (M(Q), F(() => Q("outputOpenFolder"))),
-		() => (M(Q), F(() => Q("outputOpenFolder"))),
-		() => (M(Q), F(() => Q("galleryDownloadMode")))
-	]), q("click", P, () => $.galleryOutputAction(o(), f())), E(e, p), b();
+		() => (M(Q), q(r), I(() => Q(q(r).timeline ? "downloadRange" : "galleryQueueStatus"))),
+		() => (M(Q), I(() => Q("galleryQueueFolder"))),
+		() => (M(Q), I(() => Q("outputOpenFolder"))),
+		() => (M(Q), I(() => Q("outputOpenFolder"))),
+		() => (M(Q), I(() => Q("galleryDownloadMode")))
+	]), K("click", F, () => $.galleryOutputAction(s(), m())), E(e, h), S();
 }
-pe(["click"]);
+ge(["click"]);
 // src/popup/components/ResultCard.svelte
-var ei = _("<span class=\"result-title-icon\"><img class=\"site-icon\" alt=\"\"/></span>"), ti = _("<span><!> <span class=\"result-title-text\"> </span></span>"), ni = _("<label class=\"result-select-toggle\"><input type=\"checkbox\"/> <!></label>"), ri = _("<span class=\"cover-count\"> </span>"), ii = _("<span class=\"backend-label backend-gallery\">gallery-dl</span>"), ai = _("<button type=\"button\"><!></button>"), oi = _("<span class=\"result-date\"> </span>"), si = _("<!> <!> <div class=\"result-album-actions\"><button class=\"result-album-button\"><span> </span><!></button></div>", 1), ci = _("<div class=\"result-task queue-error svelte-imn4zi\" role=\"status\"> </div>"), li = _("<!> <!>", 1), ui = _("<article><div class=\"result-cover svelte-imn4zi\"><div class=\"result-preview\"><!> <!> <!></div> <!></div> <div class=\"result-content svelte-imn4zi\"><div><!> <!></div> <!> <!></div></article>");
-function di(e, t) {
-	r(t, !1);
-	let n = A(), i = A(), a = A(), o = A(), l = A(), d = A(), f = A(), p = A(), m = A(), h = A(), _ = A(), v = A(), y = A(), C = A(), T = A(), O = A(), k = A(), j = A(), ee = (e, t = s) => {
-		var n = ti();
+var oi = y("<span class=\"result-title-icon\"><img class=\"site-icon\" alt=\"\"/></span>"), si = y("<span><!> <span class=\"result-title-text\"> </span></span>"), ci = y("<label class=\"result-select-toggle\"><input type=\"checkbox\"/> <!></label>"), li = y("<span class=\"cover-count\"> </span>"), ui = y("<span class=\"backend-label backend-gallery\">gallery-dl</span>"), di = y("<button type=\"button\"><!></button>"), fi = y("<span class=\"result-date\"> </span>"), pi = y("<!> <!> <div class=\"result-album-actions\"><button class=\"result-album-button\"><span> </span><!></button></div>", 1), mi = y("<div class=\"result-task queue-error svelte-imn4zi\" role=\"status\"> </div>"), hi = y("<!> <!>", 1), gi = y("<article><div class=\"result-cover svelte-imn4zi\"><div class=\"result-preview\"><!> <!> <!></div> <!></div> <div class=\"result-content svelte-imn4zi\"><div><!> <!></div> <!> <!></div></article>");
+function _i(e, n) {
+	l(n, !1);
+	let r = Z(), i = Z(), o = Z(), s = Z(), c = Z(), d = Z(), p = Z(), m = Z(), h = Z(), g = Z(), y = Z(), b = Z(), x = Z(), C = Z(), T = Z(), O = Z(), k = Z(), j = Z(), N = (e, t = ae) => {
+		var n = si();
 		let r;
-		var i = Y(n), a = (e) => {
-			var t = ei(), n = U(t);
-			L(() => c(n, "src", (M(I()), F(() => I().sourceSiteIconUrl)))), E(e, t);
+		var i = G(n), a = (e) => {
+			var t = oi(), n = H(t);
+			R(() => u(n, "src", (M(F()), I(() => F().sourceSiteIconUrl)))), E(e, t);
 		};
-		X(i, (e) => {
-			t(), M(I()), F(() => t() && I().sourceSiteIconUrl) && e(a);
+		J(i, (e) => {
+			t(), M(F()), I(() => t() && F().sourceSiteIconUrl) && e(a);
 		});
-		var o = H(i, 2), u = U(o, !0);
-		S(n), L((e) => {
+		var o = A(i, 2), s = H(o, !0);
+		_(n), R((e) => {
 			r = w(n, 1, "result-title svelte-imn4zi", null, r, {
 				"has-site-icon": e,
-				"queue-title-pending": J(f) === "pending",
-				"queue-title-completed": J(f) === "completed",
-				"queue-title-failed": J(f) === "failed",
-				"queue-title-ready": J(f) === "ready"
-			}), c(o, "title", (J(l), J(k), F(() => J(l)?.label ? `${J(k)} · ${J(l).label}` : J(k)))), D(u, J(k));
-		}, [() => t() && !!I().sourceSiteIconUrl]), E(e, n);
-	}, P = x(t, "result", 8), I = x(t, "state", 8), R = x(t, "count", 8);
+				"queue-title-pending": q(p) === "pending",
+				"queue-title-completed": q(p) === "completed",
+				"queue-title-failed": q(p) === "failed",
+				"queue-title-ready": q(p) === "ready"
+			}), u(o, "title", (q(c), q(k), I(() => q(c)?.label ? `${q(k)} · ${q(c).label}` : q(k)))), D(s, q(k));
+		}, [() => t() && !!F().sourceSiteIconUrl]), E(e, n);
+	}, P = Y(n, "result", 8), F = Y(n, "state", 8), L = Y(n, "count", 8);
 	function z(e) {
-		J(i) ? $.toggleGalleryGroup(P().index, e.currentTarget.checked) : $.toggleSelection(P().index, e.currentTarget.checked);
+		q(i) ? $.toggleGalleryGroup(P().index, e.currentTarget.checked) : $.toggleSelection(P().index, e.currentTarget.checked);
 	}
-	G(() => M(P()), () => {
-		Z(n, P().item);
-	}), G(() => M(P()), () => {
-		Z(i, P().backend === "g");
-	}), G(() => (J(i), M(I()), M(P()), er), () => {
-		Z(a, J(i) ? tr(I(), P()) : er(I(), P().index));
-	}), G(() => (J(i), J(n), M(I())), () => {
-		Z(O, J(i) ? $.galleryModeForGroup(J(n), I()) : "");
-	}), G(() => (J(i), M(I()), M(P()), J(O)), () => {
-		Z(o, J(i) ? Jn(I(), P().key, J(O)) : null);
-	}), G(() => (J(i), M(I()), M(P()), J(o), qn), () => {
-		Z(l, J(i) ? Yn(I(), P(), J(o)) : qn(I(), P().index, P().key));
-	}), G(() => (J(i), M(I()), M(P())), () => {
-		Z(d, J(i) ? null : Un(I(), P().index));
-	}), G(() => J(l), () => {
-		Z(f, Zn(J(l)));
-	}), G(() => (J(i), M(I()), M(P())), () => {
-		Z(p, J(i) ? null : Xn(I(), P().index));
-	}), G(() => J(l), () => {
-		Z(m, J(l)?.state === "stopping");
-	}), G(() => (J(l), J(m)), () => {
-		Z(h, J(l)?.state === "running" || J(m));
-	}), G(() => (J(h), M(R())), () => {
-		Z(_, J(h) || R() > 1);
-	}), G(() => (J(m), J(h)), () => {
-		Z(v, J(m) ? Q("stopping") : J(h) ? Q("stop") : Q("removeQueueItem"));
-	}), G(() => (J(l), M(I())), () => {
-		Z(y, J(l)?.transport === "browser" ? I().browserDownloadTask : I().currentTask);
-	}), G(() => (M(I()), J(m), J(l), J(y)), () => {
-		Z(C, I().busy || I().analysisRunning || J(m) || J(l)?.state === "queued" && J(y).state !== "running");
-	}), G(() => (M(I()), M(P()), M(R())), () => {
-		Z(T, Pn(I(), P(), R()));
-	}), G(() => (J(i), J(n), M(I())), () => {
-		Z(k, J(i) ? J(n).canonicalTitle || [I().sourceSiteName, J(n).creator && `@${J(n).creator.replace(/^@/, "")}`].filter(Boolean).join(" · ") || J(n).title : J(n).title || J(n).url);
-	}), G(() => J(n), () => {
-		Z(j, String(J(n).date || "").replace("T", " ").replace(/:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?$/, ""));
-	}), he(), re();
-	var B = ui();
+	W(() => M(P()), () => {
+		X(r, P().item);
+	}), W(() => M(P()), () => {
+		X(i, P().backend === "g");
+	}), W(() => (q(i), M(F()), M(P()), or), () => {
+		X(o, q(i) ? sr(F(), P()) : or(F(), P().index));
+	}), W(() => (q(i), q(r), M(F())), () => {
+		X(O, q(i) ? $.galleryModeForGroup(q(r), F()) : "");
+	}), W(() => (q(i), M(F()), M(P()), q(O)), () => {
+		X(s, q(i) ? er(F(), P().key, q(O)) : null);
+	}), W(() => (q(i), M(F()), M(P()), q(s), $n), () => {
+		X(c, q(i) ? tr(F(), P(), q(s)) : $n(F(), P().index, P().key));
+	}), W(() => (q(i), M(F()), M(P())), () => {
+		X(d, q(i) ? null : Yn(F(), P().index));
+	}), W(() => q(c), () => {
+		X(p, rr(q(c)));
+	}), W(() => (q(i), M(F()), M(P())), () => {
+		X(m, q(i) ? null : nr(F(), P().index));
+	}), W(() => q(c), () => {
+		X(h, q(c)?.state === "stopping");
+	}), W(() => (q(c), q(h)), () => {
+		X(g, q(c)?.state === "running" || q(h));
+	}), W(() => (q(g), M(L())), () => {
+		X(y, q(g) || L() > 1);
+	}), W(() => (q(h), q(g)), () => {
+		X(b, q(h) ? Q("stopping") : q(g) ? Q("stop") : Q("removeQueueItem"));
+	}), W(() => (q(c), M(F())), () => {
+		X(x, q(c)?.transport === "browser" ? F().browserDownloadTask : F().currentTask);
+	}), W(() => (M(F()), q(h), q(c), q(x)), () => {
+		X(C, F().busy || F().analysisRunning || q(h) || q(c)?.state === "queued" && q(x).state !== "running");
+	}), W(() => (M(F()), M(P()), M(L())), () => {
+		X(T, Bn(F(), P(), L()));
+	}), W(() => (q(i), q(r), M(F())), () => {
+		X(k, q(i) ? q(r).canonicalTitle || [F().sourceSiteName, q(r).creator && `@${q(r).creator.replace(/^@/, "")}`].filter(Boolean).join(" · ") || q(r).title : q(r).title || q(r).url);
+	}), W(() => q(r), () => {
+		X(j, String(q(r).date || "").replace("T", " ").replace(/:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?$/, ""));
+	}), ve(), t();
+	var B = gi();
 	let V;
-	var te = Y(B), ne = Y(te), W = Y(ne);
+	var ee = G(B), te = G(ee), ne = G(te);
 	{
-		let e = N(() => (J(n), F(() => [J(n).thumbnail].filter(Boolean))));
-		fr(W, {
+		let e = a(() => (q(r), I(() => [q(r).thumbnail].filter(Boolean))));
+		vr(ne, {
 			get sources() {
-				return J(e);
+				return q(e);
 			},
 			get siteIcon() {
-				return M(I()), F(() => I().sourceSiteIconUrl);
+				return M(F()), I(() => F().sourceSiteIconUrl);
 			}
 		});
 	}
-	var ie = H(W, 2), ae = (e) => {
-		var t = ni(), n = Y(t);
-		g(n);
-		var r = H(n, 2), i = (e) => {
-			Cr(e, { name: "check" });
+	var re = A(ne, 2), ie = (e) => {
+		var t = ci(), n = G(t);
+		v(n);
+		var r = A(n, 2), i = (e) => {
+			kr(e, { name: "check" });
 		};
-		X(r, (e) => {
-			J(T) && e(i);
-		}), S(t), L(() => {
-			c(n, "aria-label", J(k)), u(n, J(T)), n.disabled = J(a);
-		}), q("change", n, z), E(e, t);
+		J(r, (e) => {
+			q(T) && e(i);
+		}), _(t), R(() => {
+			u(n, "aria-label", q(k)), f(n, q(T)), n.disabled = q(o);
+		}), K("change", n, z), E(e, t);
 	};
-	X(ie, (e) => {
-		R() > 1 && e(ae);
+	J(re, (e) => {
+		L() > 1 && e(ie);
 	});
-	var oe = H(ie, 2), se = (e) => {
-		var t = ri(), r = U(t, !0);
-		L((e) => D(r, e), [() => (J(i), M(Q), J(n), M(Ar), F(() => J(i) ? Q("galleryMediaCount", { count: J(n).media.length }) : Ar(J(n).duration)))]), E(e, t);
+	var oe = A(re, 2), se = (e) => {
+		var t = li(), n = H(t, !0);
+		R((e) => D(n, e), [() => (q(i), M(Q), q(r), M(Ir), I(() => q(i) ? Q("galleryMediaCount", { count: q(r).media.length }) : Ir(q(r).duration)))]), E(e, t);
 	};
-	X(oe, (e) => {
-		J(i), J(n), F(() => J(i) || J(n).duration) && e(se);
-	}), S(ne);
-	var ce = H(ne, 2), le = (e) => {
-		var t = ii();
+	J(oe, (e) => {
+		q(i), q(r), I(() => q(i) || q(r).duration) && e(se);
+	}), _(te);
+	var ce = A(te, 2), le = (e) => {
+		var t = ui();
 		E(e, t);
 	};
-	X(ce, (e) => {
-		J(i) && e(le);
-	}), S(te);
-	var ue = H(te, 2), de = Y(ue);
+	J(ce, (e) => {
+		q(i) && e(le);
+	}), _(ee);
+	var ue = A(ee, 2), de = G(ue);
 	let fe;
-	var pe = Y(de);
-	ee(pe, () => J(i));
-	var me = H(pe, 2), ge = (e) => {
-		var t = ai();
+	var pe = G(de);
+	N(pe, () => q(i));
+	var me = A(pe, 2), he = (e) => {
+		var t = di();
 		let n;
-		var r = Y(t);
+		var r = G(t);
 		{
-			let e = N(() => J(h) ? "stop" : "window-close");
-			Cr(r, { get name() {
-				return J(e);
+			let e = a(() => q(g) ? "stop" : "window-close");
+			kr(r, { get name() {
+				return q(e);
 			} });
 		}
-		S(t), L(() => {
-			n = w(t, 1, "queue-item-action svelte-imn4zi", null, n, { remove: !J(h) }), c(t, "title", J(v)), c(t, "aria-label", J(v)), t.disabled = J(C);
-		}), q("click", t, () => $.queueItemAction(P().key)), E(e, t);
+		_(t), R(() => {
+			n = w(t, 1, "queue-item-action svelte-imn4zi", null, n, { remove: !q(g) }), u(t, "title", q(b)), u(t, "aria-label", q(b)), t.disabled = q(C);
+		}), K("click", t, () => $.queueItemAction(P().key)), E(e, t);
 	};
-	X(me, (e) => {
-		J(_) && e(ge);
-	}), S(de);
-	var _e = H(de, 2), ve = (e) => {
-		var t = si(), r = K(t), i = (e) => {
-			var t = oi(), n = U(t, !0);
-			L(() => D(n, J(j))), E(e, t);
+	J(me, (e) => {
+		q(y) && e(he);
+	}), _(de);
+	var ge = A(de, 2), _e = (e) => {
+		var t = pi(), n = U(t), i = (e) => {
+			var t = fi(), n = H(t, !0);
+			R(() => D(n, q(j))), E(e, t);
 		};
-		X(r, (e) => {
-			J(j) && !J(l) && e(i);
+		J(n, (e) => {
+			q(j) && !q(c) && e(i);
 		});
-		var s = H(r, 2);
-		$r(s, {
+		var a = A(n, 2);
+		ai(a, {
 			get item() {
-				return J(n);
+				return q(r);
 			},
 			get index() {
-				return M(P()), F(() => P().index);
+				return M(P()), I(() => P().index);
 			},
 			get state() {
-				return I();
+				return F();
 			},
 			get task() {
-				return J(l);
+				return q(c);
 			},
 			get mode() {
-				return J(O);
+				return q(O);
 			},
 			get locked() {
-				return J(a);
+				return q(o);
 			},
 			get output() {
-				return J(o);
+				return q(s);
 			}
 		});
-		var c = H(s, 2), u = Y(c), d = Y(u), f = U(d, !0);
-		Cr(H(d), { name: "external" }), S(u), S(c), L((e) => {
-			u.disabled = J(a), D(f, e);
-		}, [() => (M(Q), F(() => Q("album")))]), q("click", u, () => $.openGalleryAlbum(P().index)), E(e, t);
+		var l = A(a, 2), u = G(l), d = G(u), f = H(d, !0);
+		kr(A(d), { name: "external" }), _(u), _(l), R((e) => {
+			u.disabled = q(o), D(f, e);
+		}, [() => (M(Q), I(() => Q("album")))]), K("click", u, () => $.openGalleryAlbum(P().index)), E(e, t);
 	}, ye = (e) => {
-		var t = li(), n = K(t), r = (e) => {
-			var t = ci(), n = U(t, !0);
-			L(() => D(n, (J(l), F(() => J(l).label)))), E(e, t);
+		var t = hi(), n = U(t), r = (e) => {
+			var t = mi(), n = H(t, !0);
+			R(() => D(n, (q(c), I(() => q(c).label)))), E(e, t);
 		};
-		X(n, (e) => {
-			J(l), F(() => J(l)?.state === "failed") && e(r);
-		}), Gr(H(n, 2), {
+		J(n, (e) => {
+			q(c), I(() => q(c)?.state === "failed") && e(r);
+		}), Zr(A(n, 2), {
 			get model() {
-				return J(d);
+				return q(d);
 			},
 			get index() {
-				return M(P()), F(() => P().index);
+				return M(P()), I(() => P().index);
 			},
 			get locked() {
-				return J(a);
+				return q(o);
 			},
 			get task() {
-				return J(l);
+				return q(c);
 			},
 			get outputRecord() {
-				return J(p);
+				return q(m);
 			},
 			get exportLocked() {
-				return M(I()), F(() => I().downloadRunning);
+				return M(F()), I(() => F().downloadRunning);
 			}
 		}), E(e, t);
 	};
-	X(_e, (e) => {
-		J(i) ? e(ve) : J(d) && e(ye, 1);
+	J(ge, (e) => {
+		q(i) ? e(_e) : q(d) && e(ye, 1);
 	});
-	var be = H(_e, 2), xe = (e) => {
-		var t = ci(), n = U(t, !0);
-		L(() => D(n, (J(l), F(() => J(l).label)))), E(e, t);
+	var be = A(ge, 2), xe = (e) => {
+		var t = mi(), n = H(t, !0);
+		R(() => D(n, (q(c), I(() => q(c).label)))), E(e, t);
 	};
-	X(be, (e) => {
-		J(i), J(l), F(() => J(i) && J(l)?.state === "failed") && e(xe);
-	}), S(ue), S(B), L(() => {
-		V = w(B, 1, "result-card svelte-imn4zi", null, V, { "video-queue-item": !J(i) }), c(B, "aria-label", `${J(i) ? "gallery-dl" : "yt-dlp"} · ${J(k)}`), fe = w(de, 1, "queue-title-row svelte-imn4zi", null, fe, { "with-action": J(_) });
-	}), E(e, B), b();
+	J(be, (e) => {
+		q(i), q(c), I(() => q(i) && q(c)?.state === "failed") && e(xe);
+	}), _(ue), _(B), R(() => {
+		V = w(B, 1, "result-card svelte-imn4zi", null, V, { "video-queue-item": !q(i) }), u(B, "aria-label", `${q(i) ? "gallery-dl" : "yt-dlp"} · ${q(k)}`), fe = w(de, 1, "queue-title-row svelte-imn4zi", null, fe, { "with-action": q(y) });
+	}), E(e, B), S();
 }
-pe(["change", "click"]);
+ge(["change", "click"]);
 // src/popup/components/AnalysisQueueCard.svelte
-var fi = _("<article class=\"result-card analysis-queue-item svelte-7gxr0w\"><!> <div class=\"result-content\"><div class=\"pending-title svelte-7gxr0w\" role=\"status\"><!> <span> </span></div></div></article>");
-function pi(e, t) {
-	r(t, !1);
-	let n = A(), i = A(), a = x(t, "state", 8);
-	G(() => M(a()), () => {
-		Z(n, a().sourcePageSnapshot);
-	}), G(() => (J(n), M(a())), () => {
-		Z(i, J(n)?.title || a().sourcePageTitle || a().sourceSiteName);
-	}), he(), re();
-	var o = fi(), s = Y(o);
+var vi = y("<article class=\"result-card analysis-queue-item svelte-7gxr0w\"><!> <div class=\"result-content\"><div class=\"pending-title svelte-7gxr0w\" role=\"status\"><!> <span> </span></div></div></article>");
+function yi(e, n) {
+	l(n, !1);
+	let r = Z(), i = Z(), o = Y(n, "state", 8);
+	W(() => M(o()), () => {
+		X(r, o().sourcePageSnapshot);
+	}), W(() => (q(r), M(o())), () => {
+		X(i, q(r)?.title || o().sourcePageTitle || o().sourceSiteName);
+	}), ve(), t();
+	var s = vi(), c = G(s);
 	{
-		let e = N(() => (J(n), F(() => J(n)?.thumbnailCandidates?.length ? J(n).thumbnailCandidates : [J(n)?.thumbnailUrl])));
-		fr(s, {
+		let e = a(() => (q(r), I(() => q(r)?.thumbnailCandidates?.length ? q(r).thumbnailCandidates : [q(r)?.thumbnailUrl])));
+		vr(c, {
 			get sources() {
-				return J(e);
+				return q(e);
 			},
 			get siteIcon() {
-				return M(a()), F(() => a().sourceSiteIconUrl);
+				return M(o()), I(() => o().sourceSiteIconUrl);
 			}
 		});
 	}
-	var l = H(s, 2), u = Y(l), d = Y(u);
-	k(d, {});
-	var f = H(d, 2), p = U(f, !0);
-	S(u), S(l), S(o), L((e) => {
-		c(u, "aria-label", e), D(p, J(i));
-	}, [() => (M(Q), F(() => Q("analyzingPage")))]), E(e, o), b();
+	var d = A(c, 2), f = G(d), p = G(f);
+	ee(p, {});
+	var m = A(p, 2), h = H(m, !0);
+	_(f), _(d), _(s), R((e) => {
+		u(f, "aria-label", e), D(h, q(i));
+	}, [() => (M(Q), I(() => Q("analyzingPage")))]), E(e, s), S();
 }
 // ../assets/icons/PlayBoxOutline.svg?raw
-var mi = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" role=\"img\" aria-label=\"PlayBoxOutline\"><path fill=\"currentColor\" d=\"M19,19H5V5H19M19,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5C21,3.89 20.1,3 19,3M10,8V16L15,12L10,8Z\"/></svg>\n", hi = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" role=\"img\" aria-label=\"PlaylistPlay\"><path fill=\"currentColor\" d=\"M3 10H14V12H3V10M3 6H14V8H3V6M3 14H10V16H3V14M16 13V21L22 17L16 13Z\"/></svg>\n", gi = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" aria-label=\"ImageMultipleOutline\">\n  <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n    <rect x=\"6\" y=\"3\" width=\"15\" height=\"15\" rx=\"2\"/>\n    <path d=\"M3 7v12a2 2 0 0 0 2 2h12M7 16l4-5 3 3 2-2 4 4\"/>\n    <circle cx=\"16.5\" cy=\"7.5\" r=\"1\"/>\n  </g>\n</svg>\n", _i = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"Multimedia\">\n  <path d=\"M9 13V5C9 3.9 9.9 3 11 3H20C21.1 3 22 3.9 22 5V11H18.57L17.29 9.26C17.23 9.17 17.11 9.17 17.05 9.26L15.06 12C15 12.06 14.88 12.07 14.82 12L13.39 10.25C13.33 10.18 13.22 10.18 13.16 10.25L11.05 12.91C10.97 13 11.04 13.15 11.16 13.15H17.5V15H11C9.89 15 9 14.11 9 13M6 22V21H4V22H2V2H4V3H6V2H8.39C7.54 2.74 7 3.8 7 5V13C7 15.21 8.79 17 11 17H15.7C14.67 17.83 14 19.08 14 20.5C14 21.03 14.11 21.53 14.28 22H6M4 7H6V5H4V7M4 11H6V9H4V11M4 15H6V13H4V15M6 19V17H4V19H6M23 13V15H21V20.5C21 21.88 19.88 23 18.5 23S16 21.88 16 20.5 17.12 18 18.5 18C18.86 18 19.19 18.07 19.5 18.21V13H23Z\" fill=\"currentColor\"/>\n</svg>\n";
+var bi = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" role=\"img\" aria-label=\"PlayBoxOutline\"><path fill=\"currentColor\" d=\"M19,19H5V5H19M19,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5C21,3.89 20.1,3 19,3M10,8V16L15,12L10,8Z\"/></svg>\n", xi = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" aria-label=\"ImageMultipleOutline\">\n  <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n    <rect x=\"6\" y=\"3\" width=\"15\" height=\"15\" rx=\"2\"/>\n    <path d=\"M3 7v12a2 2 0 0 0 2 2h12M7 16l4-5 3 3 2-2 4 4\"/>\n    <circle cx=\"16.5\" cy=\"7.5\" r=\"1\"/>\n  </g>\n</svg>\n", Si = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"Multimedia\">\n  <path d=\"M9 13V5C9 3.9 9.9 3 11 3H20C21.1 3 22 3.9 22 5V11H18.57L17.29 9.26C17.23 9.17 17.11 9.17 17.05 9.26L15.06 12C15 12.06 14.88 12.07 14.82 12L13.39 10.25C13.33 10.18 13.22 10.18 13.16 10.25L11.05 12.91C10.97 13 11.04 13.15 11.16 13.15H17.5V15H11C9.89 15 9 14.11 9 13M6 22V21H4V22H2V2H4V3H6V2H8.39C7.54 2.74 7 3.8 7 5V13C7 15.21 8.79 17 11 17H15.7C14.67 17.83 14 19.08 14 20.5C14 21.03 14.11 21.53 14.28 22H6M4 7H6V5H4V7M4 11H6V9H4V11M4 15H6V13H4V15M6 19V17H4V19H6M23 13V15H21V20.5C21 21.88 19.88 23 18.5 23S16 21.88 16 20.5 17.12 18 18.5 18C18.86 18 19.19 18.07 19.5 18.21V13H23Z\" fill=\"currentColor\"/>\n</svg>\n";
 // src/shared/source-capabilities.js
-function vi(e, t) {
+function Ci(e, t) {
 	let n = [], r = e?.y;
 	if (r && !r.approximate && r.working !== !1) {
 		let e = {
@@ -3321,347 +3324,436 @@ function vi(e, t) {
 	}), n;
 }
 // src/popup/components/SourceCapabilities.svelte
-var yi = _("<span role=\"img\"></span>"), bi = _("<span class=\"source-capabilities\"></span>");
-function xi(e, t) {
-	r(t, !1);
-	let n = A(), i = x(t, "recognized", 8), a = x(t, "detection", 8), o = {
-		video: mi,
-		playlist: hi,
-		gallery: gi,
-		media: _i
+var wi = y("<span role=\"img\"></span>"), Ti = y("<span class=\"source-capabilities\"></span>");
+function Ei(e, n) {
+	l(n, !1);
+	let r = Z(), i = Y(n, "recognized", 8), a = Y(n, "detection", 8), o = {
+		video: bi,
+		playlist: Ce,
+		gallery: xi,
+		media: Si
 	};
-	G(() => (M(i()), M(a())), () => {
-		Z(n, vi(i(), a()));
-	}), he(), re();
-	var s = bi();
-	T(s, 5, () => J(n), l, (e, t) => {
-		var n = yi();
-		C(n, () => (J(t), F(() => o[J(t).name].replace(/<\?xml[^?]*\?>\s*/, ""))), !0), S(n), L(() => {
-			w(n, 1, `source-capability capability-${J(t), F(() => J(t).kind) ?? ""}`), c(n, "aria-label", (J(t), F(() => J(t).kind === "gallery" ? "gallery-dl" : "yt-dlp")));
+	W(() => (M(i()), M(a())), () => {
+		X(r, Ci(i(), a()));
+	}), ve(), t();
+	var s = Ti();
+	T(s, 5, () => q(r), d, (e, t) => {
+		var n = wi();
+		C(n, () => (q(t), I(() => o[q(t).name].replace(/<\?xml[^?]*\?>\s*/, ""))), !0), _(n), R(() => {
+			w(n, 1, `source-capability capability-${q(t), I(() => q(t).kind) ?? ""}`), u(n, "aria-label", (q(t), I(() => q(t).kind === "gallery" ? "gallery-dl" : "yt-dlp")));
 		}), E(e, n);
-	}), S(s), E(e, s), b();
+	}), _(s), E(e, s), S();
 }
 // src/popup/components/PlaylistScopeControls.svelte
-var Si = _("<!> <!>", 1);
-function Ci(e, t) {
-	r(t, !1);
-	let n = () => h($, "$controller", a), [a, o] = i(), s = A(), c = A();
-	G(() => n(), () => {
-		Z(s, n());
-	}), G(() => J(s), () => {
-		Z(c, J(s).busy || J(s).analysisRunning || J(s).downloadRunning);
-	}), he(), re();
-	var l = O(), u = K(l), d = (e) => {
-		de(e, {
-			strong: !0,
-			class: "playlist-scope-controls",
-			children: (e, t) => {
-				var n = Si(), r = K(n);
-				{
-					let e = N(() => (J(s), F(() => J(s).playlistScope === "current"))), t = N(() => (J(s), F(() => J(s).playlistScope === "current")));
-					V(r, {
-						type: "button",
-						href: !1,
-						get disabled() {
-							return J(c);
-						},
-						get active() {
-							return J(e);
-						},
-						get "aria-pressed"() {
-							return J(t);
-						},
-						onClick: () => $.setPlaylistScope("current"),
-						children: (e, t) => {
-							ye();
-							var n = R();
-							L((e) => D(n, e), [() => (M(Q), F(() => Q("currentVideo")))]), E(e, n);
-						},
-						$$slots: { default: !0 }
-					});
-				}
-				var i = H(r, 2);
-				{
-					let e = N(() => (J(s), F(() => J(s).playlistScope === "playlist"))), t = N(() => (J(s), F(() => J(s).playlistScope === "playlist")));
-					V(i, {
-						type: "button",
-						href: !1,
-						get disabled() {
-							return J(c);
-						},
-						get active() {
-							return J(e);
-						},
-						get "aria-pressed"() {
-							return J(t);
-						},
-						onClick: () => $.setPlaylistScope("playlist"),
-						children: (e, t) => {
-							ye();
-							var n = R();
-							L((e) => D(n, e), [() => (M(Q), F(() => Q("fullPlaylist")))]), E(e, n);
-						},
-						$$slots: { default: !0 }
-					});
-				}
-				E(e, n);
-			},
-			$$slots: { default: !0 }
-		});
+var Di = y("<div class=\"home-action-grid playlist-scope-controls\"><!> <!></div>");
+function Oi(e, n) {
+	l(n, !1);
+	let r = () => o($, "$controller", i), [i, u] = c(), d = Z(), f = Z();
+	W(() => r(), () => {
+		X(d, r());
+	}), W(() => q(d), () => {
+		X(f, q(d).busy || q(d).analysisRunning || q(d).downloadRunning);
+	}), ve(), t();
+	var p = O(), m = U(p), h = (e) => {
+		var t = Di(), n = G(t);
+		{
+			let e = a(() => (q(d), I(() => q(d).playlistScope === "current"))), t = a(() => (q(d), I(() => q(d).playlistScope === "current")));
+			se(n, {
+				type: "button",
+				href: !1,
+				get disabled() {
+					return q(f);
+				},
+				get active() {
+					return q(e);
+				},
+				get "aria-pressed"() {
+					return q(t);
+				},
+				onClick: () => $.setPlaylistScope("current"),
+				children: (e, t) => {
+					s();
+					var n = z();
+					R((e) => D(n, e), [() => (M(Q), I(() => Q("currentVideo")))]), E(e, n);
+				},
+				$$slots: { default: !0 }
+			});
+		}
+		var r = A(n, 2);
+		{
+			let e = a(() => (q(d), I(() => q(d).playlistScope === "playlist"))), t = a(() => (q(d), I(() => q(d).playlistScope === "playlist")));
+			se(r, {
+				type: "button",
+				href: !1,
+				get disabled() {
+					return q(f);
+				},
+				get active() {
+					return q(e);
+				},
+				get "aria-pressed"() {
+					return q(t);
+				},
+				onClick: () => $.setPlaylistScope("playlist"),
+				children: (e, t) => {
+					s();
+					var n = z();
+					R((e) => D(n, e), [() => (M(Q), I(() => Q("fullPlaylist")))]), E(e, n);
+				},
+				$$slots: { default: !0 }
+			});
+		}
+		_(t), E(e, t);
 	};
-	X(u, (e) => {
-		J(s), F(() => J(s).playlistSelectable) && e(d);
-	}), E(e, l), b(), o();
+	J(m, (e) => {
+		q(d), I(() => q(d).playlistSelectable) && e(h);
+	}), E(e, p), S(), u();
 }
 // src/popup/pages/HomePage.svelte
-var wi = _("<img class=\"site-icon\" alt=\"\"/>"), Ti = _("<span class=\"site-identity\"><!> <span class=\"site-name\"> </span></span>"), Ei = _("<!> <!>", 1), Di = _("<div class=\"analysis-error-actions\"><span> </span> <!></div> <div> </div>", 1), Oi = _("<span class=\"result-date\"> </span>"), ki = _("<article class=\"source-card\"><!> <div class=\"source-card-content\"><div class=\"source-card-heading\"><div class=\"source-card-title\"> </div> <!></div> <!></div></article>"), Ai = _("<div class=\"result-card-stack\"><!> <!></div>"), ji = _(" <!>", 1), Mi = _("<button type=\"button\" class=\"button button-small button-fill primary-action\"> </button>"), Ni = _("<div class=\"download-toolbar\"><!> <button class=\"download-location result-field\"> </button> <!></div>"), Pi = _("<!> <!> <!> <!> <!> <!> <!> <!> <!> <!>", 1);
-function Fi(e, t) {
-	r(t, !1);
-	let n = () => h($, "$controller", a), [a, o] = i(), s = A(), u = A(), d = A(), f = A(), p = A(), m = A("");
-	async function g(e) {
-		Z(m, "");
+var ki = y("<img class=\"site-icon\" alt=\"\"/>"), Ai = y("<span class=\"site-identity\"><!> <span class=\"site-name\"> </span></span>"), ji = y(" <span class=\"music-count\"> </span>", 1), Mi = y("<!> <!>", 1), Ni = y("<div class=\"home-action-grid home-source-action-grid\"><!> <!></div>"), Pi = y("<!> <!> <!>", 1), Fi = y("<div class=\"analysis-error-actions\"><span> </span> <!></div> <div> </div>", 1), Ii = y("<span class=\"result-date\"> </span>"), Li = y("<article class=\"source-card\"><!> <div class=\"source-card-content\"><div class=\"source-card-heading\"><div class=\"source-card-title\"> </div> <!></div> <!></div></article>"), Ri = y("<div class=\"result-card-stack\"><!> <!></div>"), zi = y(" <!>", 1), Bi = y("<button type=\"button\" class=\"button button-small button-fill primary-action\"> </button>"), Vi = y("<div class=\"download-toolbar\"><!> <button class=\"download-location result-field\"> </button> <!></div>"), Hi = y("<!> <!> <!> <!> <!> <!> <!> <!> <!> <!>", 1);
+function Ui(e, n) {
+	l(n, !1);
+	let r = () => o($, "$controller", f), [f, p] = c(), m = Z(), h = Z(), g = Z(), v = Z(), y = Z(), b = Z(), x = Z(), C = Z(), w = Z(""), k = Z([]), j = Z(!1), N = Z(!1);
+	i(() => {
+		let e = !0, t = !1, n = (e) => {
+			X(k, e.tracks), X(j, !0);
+		}, r = Ve((e) => {
+			t = !0, n(e);
+		});
+		return We().then((r) => {
+			e && !t && n(r);
+		}).catch(() => {}), () => {
+			e = !1, r();
+		};
+	});
+	async function P() {
+		X(w, "");
 		try {
-			await zn(J(s).sourceTabId, J(s).sourceUrl, e);
+			await He("open");
 		} catch {
-			Z(m, Q("optionsOpenFailed"));
+			X(w, Q("musicOpenFailed"));
 		}
 	}
-	G(() => n(), () => {
-		Z(s, n());
-	}), G(() => J(s), () => {
-		Z(u, Nn(J(s)));
-	}), G(() => J(s), () => {
-		Z(d, Ln(J(s)));
-	}), G(() => J(s), () => {
-		Z(f, J(s).sourcePageSnapshot);
-	}), G(() => J(s), () => {
-		Z(p, Fe(J(s).analysisByBackend.g?.items || [], J(s).sourceUrl));
-	}), he(), re(), P(e, {
+	async function L() {
+		if (!q(v)) {
+			X(N, !0), X(w, "");
+			try {
+				await He("append", { tracks: [{
+					url: q(m).sourceUrl,
+					title: q(x)?.title,
+					artist: q(x)?.creator,
+					thumbnail: q(x)?.thumbnailUrl,
+					duration: q(x)?.mediaDurationSeconds
+				}] });
+			} catch {
+				X(w, Q("musicOperationFailed"));
+			} finally {
+				X(N, !1);
+			}
+		}
+	}
+	async function B(e) {
+		X(w, "");
+		try {
+			await Gn(q(m).sourceTabId, q(m).sourceUrl, e);
+		} catch {
+			X(w, Q("optionsOpenFailed"));
+		}
+	}
+	W(() => r(), () => {
+		X(m, r());
+	}), W(() => q(m), () => {
+		X(h, Ue(q(m).sourceUrl));
+	}), W(() => (q(h), q(k), Ue), () => {
+		X(g, !!(q(h) && q(k).some((e) => Ue(e.url) === q(h))));
+	}), W(() => (q(j), q(h), q(N), q(g)), () => {
+		X(v, !q(j) || !q(h) || q(N) || q(g));
+	}), W(() => q(m), () => {
+		X(y, zn(q(m)));
+	}), W(() => q(m), () => {
+		X(b, Un(q(m)));
+	}), W(() => q(m), () => {
+		X(x, q(m).sourcePageSnapshot);
+	}), W(() => q(m), () => {
+		X(C, we(q(m).analysisByBackend.g?.items || [], q(m).sourceUrl));
+	}), ve(), t(), le(e, {
 		name: "home",
 		class: "home-page",
 		children: (e, t) => {
-			var n = Pi(), r = K(n);
-			ie(r, {
+			var n = Hi(), r = U(n);
+			me(r, {
 				class: "home-navbar",
+				outline: !1,
 				children: (e, t) => {
-					var n = Ei(), r = K(n);
-					me(r, {
+					var n = Pi(), r = U(n);
+					F(r, {
 						children: (e, t) => {
-							var n = Ti(), r = Y(n), i = (e) => {
-								var t = wi();
-								L(() => c(t, "src", (J(s), F(() => J(s).sourceSiteIconUrl)))), E(e, t);
+							var n = Ai(), r = G(n), i = (e) => {
+								var t = ki();
+								R(() => u(t, "src", (q(m), I(() => q(m).sourceSiteIconUrl)))), E(e, t);
 							};
-							X(r, (e) => {
-								J(s), F(() => J(s).sourceSiteIconUrl) && e(i);
+							J(r, (e) => {
+								q(m), I(() => q(m).sourceSiteIconUrl) && e(i);
 							});
-							var a = H(r, 2), o = U(a, !0);
-							S(n), L(() => D(o, (J(s), F(() => J(s).sourceSiteName || "yt-dlp-gui")))), E(e, n);
+							var a = A(r, 2), o = H(a, !0);
+							_(n), R(() => D(o, (q(m), I(() => q(m).sourceSiteName || "yt-dlp-gui")))), E(e, n);
 						},
 						$$slots: { default: !0 }
 					});
-					var i = H(r, 2);
-					I(i, {
+					var i = A(r, 2);
+					oe(i, {
 						class: "home-navbar-actions",
 						children: (e, t) => {
-							var n = Ei(), r = K(n);
+							var n = Mi(), r = U(n);
+							se(r, {
+								small: !0,
+								onClick: P,
+								children: (e, t) => {
+									s();
+									var n = ji(), r = U(n), i = A(r), a = H(i, !0);
+									R((e) => {
+										D(r, `${e ?? ""} `), D(a, (q(k), I(() => q(k).length)));
+									}, [() => (M(Q), I(() => Q("musicTitle")))]), E(e, n);
+								},
+								$$slots: { default: !0 }
+							});
+							var i = A(r, 2);
 							{
-								let e = N(() => (J(s), F(() => J(s).busy || J(s).analysisRunning || J(s).downloadRunning)));
-								V(r, {
+								let e = a(() => (q(m), I(() => q(m).busy || q(m).analysisRunning || q(m).downloadRunning)));
+								se(i, {
 									small: !0,
-									onClick: g,
+									onClick: B,
 									get disabled() {
-										return J(e);
+										return q(e);
 									},
 									children: (e, t) => {
-										ye();
-										var n = R();
-										L((e) => D(n, e), [() => (M(Q), F(() => Q("settings")))]), E(e, n);
+										s();
+										var n = z();
+										R((e) => D(n, e), [() => (M(Q), I(() => Q("settings")))]), E(e, n);
 									},
 									$$slots: { default: !0 }
 								});
 							}
-							var i = H(r, 2), a = (e) => {
-								V(e, {
-									small: !0,
-									fill: !0,
-									get disabled() {
-										return J(s), F(() => J(s).busy);
-									},
-									onClick: () => $.stopAnalysis(),
-									children: (e, t) => {
-										ye();
-										var n = R();
-										L((e) => D(n, e), [() => (M(Q), F(() => Q("stop")))]), E(e, n);
-									},
-									$$slots: { default: !0 }
-								});
-							}, o = (e) => {
+							E(e, n);
+						},
+						$$slots: { default: !0 }
+					});
+					var o = A(i, 2);
+					te(o, {
+						class: "home-source-actions",
+						inner: !1,
+						children: (e, t) => {
+							var n = Ni(), r = G(n), i = (e) => {
 								{
-									let t = N(() => (J(s), F(() => !J(s).preferencesLoaded || !J(s).recognized || J(s).recognitionPending || J(s).busy || J(s).downloadRunning)));
-									V(e, {
+									let t = a(() => q(v) ? -1 : 0);
+									se(e, {
+										type: "button",
 										small: !0,
-										fill: !0,
+										outline: !0,
 										get disabled() {
-											return J(t);
+											return q(v);
 										},
-										onClick: () => $.analyze(),
+										get "aria-disabled"() {
+											return q(v);
+										},
+										get tabindex() {
+											return q(t);
+										},
+										onClick: L,
 										children: (e, t) => {
-											ye();
-											var n = R();
-											L((e) => D(n, e), [() => (M(Q), F(() => Q("analyze")))]), E(e, n);
+											s();
+											var n = z();
+											R((e) => D(n, e), [() => (M(Q), q(g), I(() => Q(q(g) ? "musicAdded" : "musicAddToPlaylist")))]), E(e, n);
 										},
 										$$slots: { default: !0 }
 									});
 								}
 							};
-							X(i, (e) => {
-								J(s), F(() => J(s).analysisRunning) ? e(a) : e(o, -1);
-							}), E(e, n);
+							J(r, (e) => {
+								q(m), I(() => !q(m).recognitionPending && q(m).recognized?.y && !q(m).recognized.y.approximate && q(m).recognized.y.working !== !1) && e(i);
+							});
+							var o = A(r, 2), c = (e) => {
+								se(e, {
+									small: !0,
+									fill: !0,
+									get disabled() {
+										return q(m), I(() => q(m).busy);
+									},
+									onClick: () => $.stopAnalysis(),
+									children: (e, t) => {
+										s();
+										var n = z();
+										R((e) => D(n, e), [() => (M(Q), I(() => Q("stop")))]), E(e, n);
+									},
+									$$slots: { default: !0 }
+								});
+							}, l = (e) => {
+								{
+									let t = a(() => (q(m), I(() => !q(m).preferencesLoaded || !q(m).recognized || q(m).recognitionPending || q(m).busy || q(m).downloadRunning)));
+									se(e, {
+										small: !0,
+										fill: !0,
+										get disabled() {
+											return q(t);
+										},
+										onClick: () => $.analyze(),
+										children: (e, t) => {
+											s();
+											var n = z();
+											R((e) => D(n, e), [() => (M(Q), I(() => Q("analyze")))]), E(e, n);
+										},
+										$$slots: { default: !0 }
+									});
+								}
+							};
+							J(o, (e) => {
+								q(m), I(() => q(m).analysisRunning) ? e(c) : e(l, -1);
+							}), _(n), E(e, n);
 						},
 						$$slots: { default: !0 }
 					}), E(e, n);
 				},
 				$$slots: { default: !0 }
 			});
-			var i = H(r, 2), a = (e) => {
-				ge(e, {
+			var i = A(r, 2), o = (e) => {
+				V(e, {
 					inset: !0,
 					role: "alert",
 					children: (e, t) => {
-						ye();
-						var n = R();
-						L(() => D(n, J(m))), E(e, n);
+						s();
+						var n = z();
+						R(() => D(n, q(w))), E(e, n);
 					},
 					$$slots: { default: !0 }
 				});
 			};
-			X(i, (e) => {
-				J(m) && e(a);
+			J(i, (e) => {
+				q(w) && e(o);
 			});
-			var o = H(i, 2);
-			T(o, 0, () => ["y", "g"], l, (e, t) => {
-				let n = N(() => t === "y" ? "yt-dlp" : "gallery-dl"), r = N(() => (J(s), M(J(n)), F(() => J(s).unifiedAnalysis?.[J(n)]?.info?.reason === "dependencyMissing")));
-				var i = O(), a = K(i), o = (e) => {
-					ge(e, {
+			var c = A(i, 2);
+			T(c, 0, () => ["y", "g"], d, (e, t) => {
+				let n = a(() => t === "y" ? "yt-dlp" : "gallery-dl"), r = a(() => (q(m), M(q(n)), I(() => q(m).unifiedAnalysis?.[q(n)]?.info?.reason === "dependencyMissing")));
+				var i = O(), o = U(i), c = (e) => {
+					V(e, {
 						strong: !0,
 						inset: !0,
 						children: (e, i) => {
-							var a = Di(), o = K(a), c = Y(o), l = U(c, !0), u = H(c, 2), d = (e) => {
-								V(e, {
+							var o = Fi(), c = U(o), l = G(c), u = H(l, !0), d = A(l, 2), f = (e) => {
+								se(e, {
 									small: !0,
 									outline: !0,
-									onClick: () => g("about"),
+									onClick: () => B("about"),
 									children: (e, t) => {
-										ye();
-										var n = R();
-										L((e) => D(n, e), [() => (M(Q), F(() => Q("sharedDependencyTools")))]), E(e, n);
+										s();
+										var n = z();
+										R((e) => D(n, e), [() => (M(Q), I(() => Q("sharedDependencyTools")))]), E(e, n);
 									},
 									$$slots: { default: !0 }
 								});
-							}, f = (e) => {
+							}, p = (e) => {
 								{
-									let n = N(() => (J(s), F(() => J(s).busy || J(s).analysisRunning || J(s).downloadRunning || J(s).recognitionPending)));
-									V(e, {
+									let n = a(() => (q(m), I(() => q(m).busy || q(m).analysisRunning || q(m).downloadRunning || q(m).recognitionPending)));
+									se(e, {
 										small: !0,
 										outline: !0,
 										get disabled() {
-											return J(n);
+											return q(n);
 										},
 										onClick: () => $.retryAnalysis(t),
 										children: (e, t) => {
-											ye();
-											var n = R();
-											L((e) => D(n, e), [() => (M(Q), F(() => Q("retryAnalysis")))]), E(e, n);
+											s();
+											var n = z();
+											R((e) => D(n, e), [() => (M(Q), I(() => Q("retryAnalysis")))]), E(e, n);
 										},
 										$$slots: { default: !0 }
 									});
 								}
 							};
-							X(u, (e) => {
-								J(r) ? e(d) : e(f, -1);
-							}), S(o);
-							var p = H(o, 2), m = U(p, !0);
-							L((e) => {
-								D(l, J(n)), D(m, e);
-							}, [() => (M(J(r)), M(Q), M(J(n)), J(s), F(() => J(r) ? Q("applicationDependencyMissing", { tool: J(n) }) : t === "g" && J(s).analysisByBackend.g?.items?.length ? Q("galleryAnalysisWarning", { message: J(s).analysisErrors[t] }) : J(s).analysisErrors[t]))]), E(e, a);
+							J(d, (e) => {
+								q(r) ? e(f) : e(p, -1);
+							}), _(c);
+							var h = A(c, 2), g = H(h, !0);
+							R((e) => {
+								D(u, q(n)), D(g, e);
+							}, [() => (M(q(r)), M(Q), M(q(n)), q(m), I(() => q(r) ? Q("applicationDependencyMissing", { tool: q(n) }) : t === "g" && q(m).analysisByBackend.g?.items?.length ? Q("galleryAnalysisWarning", { message: q(m).analysisErrors[t] }) : q(m).analysisErrors[t]))]), E(e, o);
 						},
 						$$slots: { default: !0 }
 					});
 				};
-				X(a, (e) => {
-					J(s), F(() => J(s).analysisErrors[t]) && e(o);
+				J(o, (e) => {
+					q(m), I(() => q(m).analysisErrors[t]) && e(c);
 				}), E(e, i);
 			});
-			var h = H(o, 2), _ = (e) => {
-				ge(e, {
+			var l = A(c, 2), f = (e) => {
+				V(e, {
 					inset: !0,
 					role: "alert",
 					children: (e, t) => {
-						ye();
-						var n = R();
-						L(() => D(n, (J(s), F(() => J(s).recognitionText)))), E(e, n);
+						s();
+						var n = z();
+						R(() => D(n, (q(m), I(() => q(m).recognitionText)))), E(e, n);
 					},
 					$$slots: { default: !0 }
 				});
 			};
-			X(h, (e) => {
-				J(s), F(() => !J(s).recognitionPending && !J(s).recognized) && e(_);
+			J(l, (e) => {
+				q(m), I(() => !q(m).recognitionPending && !q(m).recognized) && e(f);
 			});
-			var v = H(h, 2), y = (e) => {
-				var t = ki(), n = Y(t);
+			var p = A(l, 2), h = (e) => {
+				var t = Li(), n = G(t);
 				{
-					let e = N(() => (J(f), F(() => J(f)?.thumbnailCandidates?.length ? J(f).thumbnailCandidates : [J(f)?.thumbnailUrl])));
-					fr(n, {
+					let e = a(() => (q(x), I(() => q(x)?.thumbnailCandidates?.length ? q(x).thumbnailCandidates : [q(x)?.thumbnailUrl])));
+					vr(n, {
 						get sources() {
-							return J(e);
+							return q(e);
 						},
 						get siteIcon() {
-							return J(s), F(() => J(s).sourceSiteIconUrl);
+							return q(m), I(() => q(m).sourceSiteIconUrl);
 						}
 					});
 				}
-				var r = H(n, 2), i = Y(r), a = Y(i), o = U(a, !0);
-				xi(H(a, 2), {
+				var r = A(n, 2), i = G(r), o = G(i), s = H(o, !0);
+				Ei(A(o, 2), {
 					get recognized() {
-						return J(s), F(() => J(s).recognized);
+						return q(m), I(() => q(m).recognized);
 					},
 					get detection() {
-						return J(s), F(() => J(s).toolDetection);
+						return q(m), I(() => q(m).toolDetection);
 					}
-				}), S(i);
-				var c = H(i, 2), l = (e) => {
-					var t = Oi(), n = U(t, !0);
-					L((e) => D(n, e), [() => (M(Hn), J(s), F(() => Hn(J(s))))]), E(e, t);
-				}, u = xe(() => (M(Hn), J(s), F(() => Hn(J(s)))));
-				X(c, (e) => {
-					J(u) && e(l);
-				}), S(r), S(t), L(() => D(o, (J(f), J(s), F(() => J(f)?.title || J(s).sourceSiteName)))), E(e, t);
+				}), _(i);
+				var c = A(i, 2), l = (e) => {
+					var t = Ii(), n = H(t, !0);
+					R((e) => D(n, e), [() => (M(Jn), q(m), I(() => Jn(q(m))))]), E(e, t);
+				}, u = be(() => (M(Jn), q(m), I(() => Jn(q(m)))));
+				J(c, (e) => {
+					q(u) && e(l);
+				}), _(r), _(t), R(() => D(s, (q(x), q(m), I(() => q(x)?.title || q(m).sourceSiteName)))), E(e, t);
 			};
-			X(v, (e) => {
-				J(u), J(s), J(f), F(() => !J(u).length && !J(s).analysisRunning && (J(s).recognized || J(f)?.title || J(f)?.thumbnailUrl || J(f)?.thumbnailCandidates?.length)) && e(y);
+			J(p, (e) => {
+				q(y), q(m), q(x), I(() => !q(y).length && !q(m).analysisRunning && (q(m).recognized || q(x)?.title || q(x)?.thumbnailUrl || q(x)?.thumbnailCandidates?.length)) && e(h);
 			});
-			var b = H(v, 2), x = (e) => {
-				Ci(e, {});
+			var S = A(p, 2), j = (e) => {
+				Oi(e, {});
 			};
-			X(b, (e) => {
-				J(s), F(() => J(s).recognized) && e(x);
+			J(S, (e) => {
+				q(m), I(() => q(m).recognized) && e(j);
 			});
-			var C = H(b, 2), w = (e) => {
-				ge(e, {
+			var N = A(S, 2), ee = (e) => {
+				V(e, {
 					inset: !0,
 					children: (e, t) => {
 						{
-							let t = N(() => (J(s), F(() => J(s).busy || J(s).analysisRunning)));
-							V(e, {
+							let t = a(() => (q(m), I(() => q(m).busy || q(m).analysisRunning)));
+							se(e, {
 								outline: !0,
 								get disabled() {
-									return J(t);
+									return q(t);
 								},
 								onClick: () => $.openGalleryAlbumAll(),
 								children: (e, t) => {
-									ye();
-									var n = R();
-									L((e) => D(n, e), [() => (M(Q), F(() => Q("openAllPostsInNewTab")))]), E(e, n);
+									s();
+									var n = z();
+									R((e) => D(n, e), [() => (M(Q), I(() => Q("openAllPostsInNewTab")))]), E(e, n);
 								},
 								$$slots: { default: !0 }
 							});
@@ -3670,220 +3762,220 @@ function Fi(e, t) {
 					$$slots: { default: !0 }
 				});
 			};
-			X(C, (e) => {
-				J(p), F(() => J(p).length > 1) && e(w);
+			J(N, (e) => {
+				q(C), I(() => q(C).length > 1) && e(ee);
 			});
-			var k = H(C, 2), A = (e) => {
-				var t = Ai(), n = Y(t);
-				T(n, 1, () => J(u), (e) => e.key, (e, t) => {
-					di(e, {
+			var ne = A(N, 2), re = (e) => {
+				var t = Ri(), n = G(t);
+				T(n, 1, () => q(y), (e) => e.key, (e, t) => {
+					_i(e, {
 						get result() {
-							return J(t);
+							return q(t);
 						},
 						get state() {
-							return J(s);
+							return q(m);
 						},
 						get count() {
-							return J(u), F(() => J(u).length);
+							return q(y), I(() => q(y).length);
 						}
 					});
 				});
-				var r = H(n, 2), i = (e) => {
-					pi(e, { get state() {
-						return J(s);
+				var r = A(n, 2), i = (e) => {
+					yi(e, { get state() {
+						return q(m);
 					} });
 				};
-				X(r, (e) => {
-					J(s), F(() => J(s).analysisRunning) && e(i);
-				}), S(t), L(() => c(t, "aria-busy", (J(s), F(() => J(s).analysisRunning)))), E(e, t);
+				J(r, (e) => {
+					q(m), I(() => q(m).analysisRunning) && e(i);
+				}), _(t), R(() => u(t, "aria-busy", (q(m), I(() => q(m).analysisRunning)))), E(e, t);
 			};
-			X(k, (e) => {
-				J(u), J(s), F(() => J(u).length || J(s).analysisRunning) && e(A);
+			J(ne, (e) => {
+				q(y), q(m), I(() => q(y).length || q(m).analysisRunning) && e(re);
 			});
-			var j = H(k, 2), ee = (e) => {
-				ge(e, {
+			var ie = A(ne, 2), ae = (e) => {
+				V(e, {
 					strong: !0,
 					inset: !0,
 					role: "status",
 					children: (e, t) => {
-						ye();
-						var n = ji(), r = K(n), i = H(r), a = (e) => {
-							V(e, {
+						s();
+						var n = zi(), r = U(n), i = A(r), a = (e) => {
+							se(e, {
 								get href() {
-									return J(s), F(() => J(s).helpUrl);
+									return q(m), I(() => q(m).helpUrl);
 								},
 								target: "_blank",
 								external: !0,
 								children: (e, t) => {
-									ye();
-									var n = R();
-									L((e) => D(n, e), [() => (M(Q), F(() => Q("nativeHostGitHub")))]), E(e, n);
+									s();
+									var n = z();
+									R((e) => D(n, e), [() => (M(Q), I(() => Q("nativeHostGitHub")))]), E(e, n);
 								},
 								$$slots: { default: !0 }
 							});
 						};
-						X(i, (e) => {
-							J(s), F(() => J(s).helpUrl) && e(a);
-						}), L(() => D(r, `${J(s), F(() => J(s).messageText) ?? ""} `)), E(e, n);
+						J(i, (e) => {
+							q(m), I(() => q(m).helpUrl) && e(a);
+						}), R(() => D(r, `${q(m), I(() => q(m).messageText) ?? ""} `)), E(e, n);
 					},
 					$$slots: { default: !0 }
 				});
-			}, P = xe(() => (J(s), F(() => J(s).messageText && (J(s).messageError || ![
+			}, W = be(() => (q(m), I(() => q(m).messageText && (q(m).messageError || ![
 				"running",
 				"stopping",
 				"completed"
-			].includes(J(s).currentTask?.state)))));
-			X(j, (e) => {
-				J(P) && e(ee);
+			].includes(q(m).currentTask?.state)))));
+			J(ie, (e) => {
+				q(W) && e(ae);
 			});
-			var z = H(j, 2);
-			se(z, {
+			var ce = A(ie, 2);
+			fe(ce, {
 				bottom: !0,
 				class: "download-toolbar-shell",
 				children: (e, t) => {
-					var n = Ni(), r = Y(n);
+					var n = Vi(), r = G(n);
 					{
-						let e = N(() => (J(s), J(d), F(() => J(s).busy || J(s).analysisRunning || J(s).downloadRunning || J(d).browserOnly)));
-						V(r, {
+						let e = a(() => (q(m), q(b), I(() => q(m).busy || q(m).analysisRunning || q(m).downloadRunning || q(b).browserOnly)));
+						se(r, {
 							small: !0,
 							fill: !0,
 							get disabled() {
-								return J(e);
+								return q(e);
 							},
 							onClick: () => $.chooseDirectory(),
 							children: (e, t) => {
-								ye();
-								var n = R();
-								L((e) => D(n, e), [() => (M(Q), F(() => Q("chooseFolder")))]), E(e, n);
+								s();
+								var n = z();
+								R((e) => D(n, e), [() => (M(Q), I(() => Q("chooseFolder")))]), E(e, n);
 							},
 							$$slots: { default: !0 }
 						});
 					}
-					var i = H(r, 2), a = U(i, !0), o = H(i, 2), l = (e) => {
+					var i = A(r, 2), o = H(i, !0), c = A(i, 2), l = (e) => {
 						{
-							let t = N(() => (J(s), F(() => J(s).busy || J(s).currentTask?.state === "stopping")));
-							V(e, {
+							let t = a(() => (q(m), I(() => q(m).busy || q(m).currentTask?.state === "stopping")));
+							se(e, {
 								small: !0,
 								fill: !0,
 								get disabled() {
-									return J(t);
+									return q(t);
 								},
 								onClick: () => $.stopDownload(),
 								children: (e, t) => {
-									ye();
-									var n = R();
-									L((e) => D(n, e), [() => (J(s), M(Q), F(() => J(s).currentTask?.state === "stopping" ? Q("stopping") : Q("stop")))]), E(e, n);
+									s();
+									var n = z();
+									R((e) => D(n, e), [() => (q(m), M(Q), I(() => q(m).currentTask?.state === "stopping" ? Q("stopping") : Q("stop")))]), E(e, n);
 								},
 								$$slots: { default: !0 }
 							});
 						}
-					}, u = (e) => {
-						var t = Mi(), n = U(t, !0);
-						L((e) => {
-							t.disabled = (J(d), F(() => J(d).disabled)), D(n, e);
-						}, [() => (M(Q), F(() => Q("download")))]), q("click", t, () => $.downloadSelected()), E(e, t);
+					}, d = (e) => {
+						var t = Bi(), n = H(t, !0);
+						R((e) => {
+							t.disabled = (q(b), I(() => q(b).disabled)), D(n, e);
+						}, [() => (M(Q), I(() => Q("download")))]), K("click", t, () => $.downloadSelected()), E(e, t);
 					};
-					X(o, (e) => {
-						J(s), F(() => J(s).downloadRunning) ? e(l) : e(u, -1);
-					}), S(n), L((e, t) => {
-						i.disabled = (J(s), J(d), F(() => J(s).busy || J(s).analysisRunning || J(s).downloadRunning || J(d).browserOnly || !J(s).outputDirectory)), c(i, "aria-label", e), D(a, t);
-					}, [() => (M(Q), F(() => Q("openDownloadFolder"))), () => (J(d), M(Q), J(s), F(() => J(d).browserOnly ? Q("browserDownloadDestination") : J(s).outputDirectory || Q("downloadLocation")))]), q("click", i, () => $.openDirectory()), E(e, n);
+					J(c, (e) => {
+						q(m), I(() => q(m).downloadRunning) ? e(l) : e(d, -1);
+					}), _(n), R((e, t) => {
+						i.disabled = (q(m), q(b), I(() => q(m).busy || q(m).analysisRunning || q(m).downloadRunning || q(b).browserOnly || !q(m).outputDirectory)), u(i, "aria-label", e), D(o, t);
+					}, [() => (M(Q), I(() => Q("openDownloadFolder"))), () => (q(b), M(Q), q(m), I(() => q(b).browserOnly ? Q("browserDownloadDestination") : q(m).outputDirectory || Q("downloadLocation")))]), K("click", i, () => $.openDirectory()), E(e, n);
 				},
 				$$slots: { default: !0 }
 			}), E(e, n);
 		},
 		$$slots: { default: !0 }
-	}), b(), o();
+	}), S(), p();
 }
-pe(["click"]);
+ge(["click"]);
 // src/popup/pages/GalleryDetailPage.svelte
-var Ii = _("<span class=\"format-choice-summary\"> </span>"), Li = _("<!> <!>", 1), Ri = _("<article class=\"source-card\"><!> <div class=\"source-card-content\"><div class=\"source-card-title\"> </div><span class=\"result-date\"> </span></div></article> <!>", 1);
-function zi(e, t) {
-	r(t, !1);
-	let n = () => h($, "$controller", a), [a, o] = i(), s = A(), c = A(), l = A(), u = A(), d = A(), f = x(t, "galleryIndex", 8);
-	G(() => M(f()), () => {
-		Z(s, Number(f()));
-	}), G(() => n(), () => {
-		Z(c, n());
-	}), G(() => J(c), () => {
-		Z(l, Fe(J(c).analysisByBackend.g?.items || [], J(c).sourceUrl));
-	}), G(() => (J(l), J(s)), () => {
-		Z(u, J(l)[J(s)]);
-	}), G(() => (J(u), J(c)), () => {
-		Z(d, J(u) ? $.galleryModeForGroup(J(u), J(c)) : "browser-files");
-	}), he(), re(), P(e, {
+var Wi = y("<span class=\"format-choice-summary\"> </span>"), Gi = y("<!> <!>", 1), Ki = y("<article class=\"source-card\"><!> <div class=\"source-card-content\"><div class=\"source-card-title\"> </div><span class=\"result-date\"> </span></div></article> <!>", 1);
+function qi(e, n) {
+	l(n, !1);
+	let r = () => o($, "$controller", i), [i, s] = c(), u = Z(), d = Z(), f = Z(), p = Z(), m = Z(), h = Y(n, "galleryIndex", 8);
+	W(() => M(h()), () => {
+		X(u, Number(h()));
+	}), W(() => r(), () => {
+		X(d, r());
+	}), W(() => q(d), () => {
+		X(f, we(q(d).analysisByBackend.g?.items || [], q(d).sourceUrl));
+	}), W(() => (q(f), q(u)), () => {
+		X(p, q(f)[q(u)]);
+	}), W(() => (q(p), q(d)), () => {
+		X(m, q(p) ? $.galleryModeForGroup(q(p), q(d)) : "browser-files");
+	}), ve(), t(), le(e, {
 		name: "gallery-detail",
 		children: (e, t) => {
-			var n = Li(), r = K(n);
+			var n = Gi(), r = U(n);
 			{
-				let e = N(() => (M(Q), F(() => Q("downloadContent"))));
-				ie(r, {
+				let e = a(() => (M(Q), I(() => Q("downloadContent"))));
+				me(r, {
 					get title() {
-						return J(e);
+						return q(e);
 					},
 					backLink: !0
 				});
 			}
-			var i = H(r, 2), a = (e) => {
-				var t = Ri(), n = K(t), r = Y(n);
+			var i = A(r, 2), o = (e) => {
+				var t = Ki(), n = U(t), r = G(n);
 				{
-					let e = N(() => (J(u), F(() => [J(u).thumbnail].filter(Boolean))));
-					fr(r, {
+					let e = a(() => (q(p), I(() => [q(p).thumbnail].filter(Boolean))));
+					vr(r, {
 						get sources() {
-							return J(e);
+							return q(e);
 						},
 						get siteIcon() {
-							return J(c), F(() => J(c).sourceSiteIconUrl);
+							return q(d), I(() => q(d).sourceSiteIconUrl);
 						}
 					});
 				}
-				var i = H(r, 2), a = Y(i), o = U(a, !0), l = H(a), f = U(l, !0);
-				S(i), S(n);
-				var p = H(n, 2);
-				z(p, {
+				var i = A(r, 2), o = G(i), s = H(o, !0), c = A(o), l = H(c, !0);
+				_(i), _(n);
+				var f = A(n, 2);
+				_e(f, {
 					strong: !0,
 					inset: !0,
 					class: "option-list",
 					children: (e, t) => {
-						var n = Li(), r = K(n), i = (e) => {
+						var n = Gi(), r = U(n), i = (e) => {
 							{
 								let t = (e) => {
-									var t = Ii(), n = U(t, !0);
-									L((e) => D(n, e), [() => (M(Te), M(Ae), J(u), J(c), F(() => Te(Ae(J(u), J(c)))))]), E(e, t);
-								}, n = N(() => (M(Q), F(() => Q("downloadRange")))), r = N(() => `/gallery/${J(s)}/range/`), i = N(() => (J(c), F(() => J(c).busy || J(c).downloadRunning || J(c).analysisRunning)));
-								ce(e, {
+									var t = Wi(), n = H(t, !0);
+									R((e) => D(n, e), [() => (M(Te), M(ke), q(p), q(d), I(() => Te(ke(q(p), q(d)))))]), E(e, t);
+								}, n = a(() => (M(Q), I(() => Q("downloadRange")))), r = a(() => `/gallery/${q(u)}/range/`), i = a(() => (q(d), I(() => q(d).busy || q(d).downloadRunning || q(d).analysisRunning)));
+								L(e, {
 									get title() {
-										return J(n);
+										return q(n);
 									},
 									get link() {
-										return J(r);
+										return q(r);
 									},
 									get disabled() {
-										return J(i);
+										return q(i);
 									},
 									after: t,
 									$$slots: { after: !0 }
 								});
 							}
 						};
-						X(r, (e) => {
-							J(u), F(() => J(u).sourceScope === "timeline") && e(i);
+						J(r, (e) => {
+							q(p), I(() => q(p).sourceScope === "timeline") && e(i);
 						});
-						var a = H(r, 2);
+						var o = A(r, 2);
 						{
 							let e = (e) => {
-								var t = Ii(), n = U(t, !0);
-								L((e) => D(n, e), [() => (M(Q), M(dt), J(d), F(() => Q(dt(J(d)))))]), E(e, t);
-							}, t = N(() => (M(Q), F(() => Q("galleryDownloadMode")))), n = N(() => `/gallery/${J(s)}/format/`), r = N(() => (J(c), F(() => J(c).busy || J(c).downloadRunning || J(c).analysisRunning)));
-							ce(a, {
+								var t = Wi(), n = H(t, !0);
+								R((e) => D(n, e), [() => (M(Q), M(_t), q(m), I(() => Q(_t(q(m)))))]), E(e, t);
+							}, t = a(() => (M(Q), I(() => Q("galleryDownloadMode")))), n = a(() => `/gallery/${q(u)}/format/`), r = a(() => (q(d), I(() => q(d).busy || q(d).downloadRunning || q(d).analysisRunning)));
+							L(o, {
 								get title() {
-									return J(t);
+									return q(t);
 								},
 								get link() {
-									return J(n);
+									return q(n);
 								},
 								get disabled() {
-									return J(r);
+									return q(r);
 								},
 								after: e,
 								$$slots: { after: !0 }
@@ -3892,269 +3984,269 @@ function zi(e, t) {
 						E(e, n);
 					},
 					$$slots: { default: !0 }
-				}), L((e) => {
-					D(o, (J(u), F(() => J(u).title || J(u).sourcePageUrl))), D(f, e);
-				}, [() => (J(u), M(Q), F(() => [J(u).date, Q("galleryMediaCount", { count: J(u).media.length })].filter(Boolean).join(" · ")))]), E(e, t);
-			}, o = (e) => {
-				z(e, {
+				}), R((e) => {
+					D(s, (q(p), I(() => q(p).title || q(p).sourcePageUrl))), D(l, e);
+				}, [() => (q(p), M(Q), I(() => [q(p).date, Q("galleryMediaCount", { count: q(p).media.length })].filter(Boolean).join(" · ")))]), E(e, t);
+			}, s = (e) => {
+				_e(e, {
 					strong: !0,
 					dividers: !0,
 					outline: !0,
 					inset: !0,
 					children: (e, t) => {
 						{
-							let t = N(() => (M(Q), F(() => Q("noFormats"))));
-							ce(e, { get title() {
-								return J(t);
+							let t = a(() => (M(Q), I(() => Q("noFormats"))));
+							L(e, { get title() {
+								return q(t);
 							} });
 						}
 					},
 					$$slots: { default: !0 }
 				});
 			};
-			X(i, (e) => {
-				J(u) ? e(a) : e(o, -1);
+			J(i, (e) => {
+				q(p) ? e(o) : e(s, -1);
 			}), E(e, n);
 		},
 		$$slots: { default: !0 }
-	}), b(), o();
+	}), S(), s();
 }
 // src/popup/pages/GalleryFormatPage.svelte
-var Bi = _("<span class=\"radio-cell\"><input type=\"radio\" tabindex=\"-1\" aria-hidden=\"true\"/></span> <span> </span>", 1), Vi = _("<div class=\"gallery-format-choices\" role=\"radiogroup\"></div>"), Hi = _("<!> <!>", 1);
-function Ui(e, t) {
-	r(t, !1);
-	let n = () => h($, "$controller", a), [a, o] = i(), s = A(), d = A(), p = A(), m = A(), _ = x(t, "galleryIndex", 8);
-	G(() => M(_()), () => {
-		Z(s, Number(_()));
-	}), G(() => n(), () => {
-		Z(d, n());
-	}), G(() => (J(d), J(s)), () => {
-		Z(p, Fe(J(d).analysisByBackend.g?.items || [], J(d).sourceUrl)[J(s)]);
-	}), G(() => (J(p), J(d)), () => {
-		Z(m, J(p) ? $.galleryModeForGroup(J(p), J(d)) : "");
-	}), he(), re(), P(e, {
+var Ji = y("<span class=\"radio-cell\"><input type=\"radio\" tabindex=\"-1\" aria-hidden=\"true\"/></span> <span> </span>", 1), Yi = y("<div class=\"gallery-format-choices\" role=\"radiogroup\"></div>"), Xi = y("<!> <!>", 1);
+function Zi(e, n) {
+	l(n, !1);
+	let r = () => o($, "$controller", i), [i, p] = c(), h = Z(), g = Z(), y = Z(), b = Z(), x = Y(n, "galleryIndex", 8);
+	W(() => M(x()), () => {
+		X(h, Number(x()));
+	}), W(() => r(), () => {
+		X(g, r());
+	}), W(() => (q(g), q(h)), () => {
+		X(y, we(q(g).analysisByBackend.g?.items || [], q(g).sourceUrl)[q(h)]);
+	}), W(() => (q(y), q(g)), () => {
+		X(b, q(y) ? $.galleryModeForGroup(q(y), q(g)) : "");
+	}), ve(), t(), le(e, {
 		name: "gallery-format",
 		children: (e, t) => {
-			var n = Hi(), r = K(n);
+			var n = Xi(), r = U(n);
 			{
-				let e = N(() => (M(Q), F(() => Q("galleryDownloadMode"))));
-				ie(r, {
+				let e = a(() => (M(Q), I(() => Q("galleryDownloadMode"))));
+				me(r, {
 					get title() {
-						return J(e);
+						return q(e);
 					},
 					backLink: !0
 				});
 			}
-			var i = H(r, 2), a = (e) => {
-				var t = Vi();
-				T(t, 5, () => lt, l, (e, t) => {
+			var i = A(r, 2), o = (e) => {
+				var t = Yi();
+				T(t, 5, () => ht, d, (e, t) => {
 					{
-						let n = N(() => `gallery-format-row${J(m) === J(t) ? " selected" : ""}`), r = N(() => J(m) === J(t));
-						te(e, {
+						let n = a(() => `gallery-format-row${q(b) === q(t) ? " selected" : ""}`), r = a(() => q(b) === q(t));
+						ue(e, {
 							href: "#",
 							back: !0,
 							noLinkClass: !0,
 							get class() {
-								return J(n);
+								return q(n);
 							},
 							role: "radio",
 							get "aria-checked"() {
-								return J(r);
+								return q(r);
 							},
-							onClick: () => $.setGalleryDownloadMode(J(t), J(p).key),
+							onClick: () => $.setGalleryDownloadMode(q(t), q(y).key),
 							children: (e, n) => {
-								var r = Bi(), i = K(r), a = Y(i);
-								g(a), S(i);
-								var o = H(i, 2), l = U(o, !0);
-								L((e) => {
-									c(a, "name", `gallery-format-${J(s)}`), f(a, J(t)), u(a, J(m) === J(t)), D(l, e);
-								}, [() => (M(Q), M(dt), J(t), F(() => Q(dt(J(t)))))]), E(e, r);
+								var r = Ji(), i = U(r), a = G(i);
+								v(a), _(i);
+								var o = A(i, 2), s = H(o, !0);
+								R((e) => {
+									u(a, "name", `gallery-format-${q(h)}`), m(a, q(t)), f(a, q(b) === q(t)), D(s, e);
+								}, [() => (M(Q), M(_t), q(t), I(() => Q(_t(q(t)))))]), E(e, r);
 							},
 							$$slots: { default: !0 }
 						});
 					}
-				}), S(t), L((e) => c(t, "aria-label", e), [() => (M(Q), F(() => Q("galleryDownloadMode")))]), E(e, t);
-			}, o = (e) => {
-				ge(e, {
+				}), _(t), R((e) => u(t, "aria-label", e), [() => (M(Q), I(() => Q("galleryDownloadMode")))]), E(e, t);
+			}, c = (e) => {
+				V(e, {
 					strong: !0,
 					inset: !0,
 					children: (e, t) => {
-						ye();
-						var n = R();
-						L((e) => D(n, e), [() => (M(Q), F(() => Q("noFormats")))]), E(e, n);
+						s();
+						var n = z();
+						R((e) => D(n, e), [() => (M(Q), I(() => Q("noFormats")))]), E(e, n);
 					},
 					$$slots: { default: !0 }
 				});
 			};
-			X(i, (e) => {
-				J(p) ? e(a) : e(o, -1);
+			J(i, (e) => {
+				q(y) ? e(o) : e(c, -1);
 			}), E(e, n);
 		},
 		$$slots: { default: !0 }
-	}), b(), o();
+	}), S(), p();
 }
 // src/popup/pages/GalleryRangePage.svelte
-var Wi = _("<option> </option><option> </option><option> </option><option> </option>", 1), Gi = _("<!> <!>", 1), Ki = _("<div class=\"range-actions\"><!></div>"), qi = _("<!> <!> <!> <!>", 1);
-function Ji(e, t) {
-	r(t, !1);
-	let n = () => h($, "$controller", a), [a, o] = i(), s = A(), c = A(), u = A(), d = A(), f = x(t, "galleryIndex", 8), p = A(!1), m = A("posts"), g = A(10), _ = A(7), v = A("");
-	function y(e) {
+var Qi = y("<option> </option><option> </option><option> </option><option> </option>", 1), $i = y("<!> <!>", 1), ea = y("<div class=\"range-actions\"><!></div>"), ta = y("<!> <!> <!> <!>", 1);
+function na(e, n) {
+	l(n, !1);
+	let r = () => o($, "$controller", i), [i, u] = c(), f = Z(), p = Z(), m = Z(), h = Z(), g = Y(n, "galleryIndex", 8), v = Z(!1), y = Z("posts"), b = Z(10), x = Z(7), C = Z("");
+	function w(e) {
 		try {
-			return ke(e), !0;
+			return Ee(e), !0;
 		} catch {
 			return !1;
 		}
 	}
-	G(() => n(), () => {
-		Z(s, n());
-	}), G(() => (J(s), M(f())), () => {
-		Z(c, Fe(J(s).analysisByBackend.g?.items || [], J(s).sourceUrl)[Number(f())]);
-	}), G(() => (J(c), J(p), J(s)), () => {
-		if (J(c) && !J(p)) {
-			let e = Ae(J(c), J(s));
-			Z(m, e.kind), Z(g, e.count || 10), Z(_, e.days || 7), Z(v, e.date || ""), Z(p, !0);
+	W(() => r(), () => {
+		X(f, r());
+	}), W(() => (q(f), M(g())), () => {
+		X(p, we(q(f).analysisByBackend.g?.items || [], q(f).sourceUrl)[Number(g())]);
+	}), W(() => (q(p), q(v), q(f)), () => {
+		if (q(p) && !q(v)) {
+			let e = ke(q(p), q(f));
+			X(y, e.kind), X(b, e.count || 10), X(x, e.days || 7), X(C, e.date || ""), X(v, !0);
 		}
-	}), G(() => (J(m), J(g), J(_), J(v)), () => {
-		Z(u, J(m) === "posts" ? {
-			kind: J(m),
-			count: Number(J(g))
-		} : J(m) === "recent" ? {
-			kind: J(m),
-			days: Number(J(_))
-		} : J(m) === "since" ? {
-			kind: J(m),
-			date: J(v)
-		} : { kind: J(m) });
-	}), G(() => J(u), () => {
-		Z(d, y(J(u)));
-	}), he(), re(), P(e, {
+	}), W(() => (q(y), q(b), q(x), q(C)), () => {
+		X(m, q(y) === "posts" ? {
+			kind: q(y),
+			count: Number(q(b))
+		} : q(y) === "recent" ? {
+			kind: q(y),
+			days: Number(q(x))
+		} : q(y) === "since" ? {
+			kind: q(y),
+			date: q(C)
+		} : { kind: q(y) });
+	}), W(() => q(m), () => {
+		X(h, w(q(m)));
+	}), ve(), t(), le(e, {
 		name: "gallery-range",
 		children: (e, t) => {
-			var n = Gi(), r = K(n);
+			var n = $i(), r = U(n);
 			{
-				let e = N(() => (M(Q), F(() => Q("downloadRange"))));
-				ie(r, {
+				let e = a(() => (M(Q), I(() => Q("downloadRange"))));
+				me(r, {
 					get title() {
-						return J(e);
+						return q(e);
 					},
 					backLink: !0
 				});
 			}
-			var i = H(r, 2), a = (e) => {
-				var t = qi(), n = K(t);
-				z(n, {
+			var i = A(r, 2), o = (e) => {
+				var t = ta(), n = U(t);
+				_e(n, {
 					strong: !0,
 					inset: !0,
 					class: "option-list",
 					children: (e, t) => {
-						var n = Gi(), r = K(n);
+						var n = $i(), r = U(n);
 						{
-							let e = N(() => (M(Q), F(() => Q("timelineRangeMethod"))));
-							ae(r, {
+							let e = a(() => (M(Q), I(() => Q("timelineRangeMethod"))));
+							B(r, {
 								get label() {
-									return J(e);
+									return q(e);
 								},
 								type: "select",
 								get value() {
-									return J(m);
+									return q(y);
 								},
-								onChange: (e) => Z(m, e.currentTarget.value),
+								onChange: (e) => X(y, e.currentTarget.value),
 								children: (e, t) => {
-									var n = Wi(), r = K(n), i = U(r, !0);
+									var n = Qi(), r = U(n), i = H(r, !0);
 									r.value = r.__value = "posts";
-									var a = H(r), o = U(a, !0);
+									var a = A(r), o = H(a, !0);
 									a.value = a.__value = "recent";
-									var s = H(a), c = U(s, !0);
+									var s = A(a), c = H(s, !0);
 									s.value = s.__value = "since";
-									var l = H(s), u = U(l, !0);
-									l.value = l.__value = "all", L((e, t, n, r) => {
+									var l = A(s), u = H(l, !0);
+									l.value = l.__value = "all", R((e, t, n, r) => {
 										D(i, e), D(o, t), D(c, n), D(u, r);
 									}, [
-										() => (M(Q), F(() => Q("rangePosts"))),
-										() => (M(Q), F(() => Q("rangeTime"))),
-										() => (M(Q), F(() => Q("rangeSinceChoice"))),
-										() => (M(Q), F(() => Q("rangeAll")))
+										() => (M(Q), I(() => Q("rangePosts"))),
+										() => (M(Q), I(() => Q("rangeTime"))),
+										() => (M(Q), I(() => Q("rangeSinceChoice"))),
+										() => (M(Q), I(() => Q("rangeAll")))
 									]), E(e, n);
 								},
 								$$slots: { default: !0 }
 							});
 						}
-						var i = H(r, 2), a = (e) => {
+						var i = A(r, 2), o = (e) => {
 							{
-								let t = N(() => (M(Q), F(() => Q("rangeCount"))));
-								ae(e, {
+								let t = a(() => (M(Q), I(() => Q("rangeCount"))));
+								B(e, {
 									get label() {
-										return J(t);
+										return q(t);
 									},
 									type: "number",
 									min: "1",
 									step: "1",
 									get value() {
-										return J(g);
+										return q(b);
 									},
-									onInput: (e) => Z(g, e.currentTarget.value)
+									onInput: (e) => X(b, e.currentTarget.value)
 								});
 							}
-						}, o = (e) => {
+						}, s = (e) => {
 							{
-								let t = N(() => (M(Q), F(() => Q("rangeDays"))));
-								ae(e, {
+								let t = a(() => (M(Q), I(() => Q("rangeDays"))));
+								B(e, {
 									get label() {
-										return J(t);
+										return q(t);
 									},
 									type: "number",
 									min: "1",
 									max: "36500",
 									step: "1",
 									get value() {
-										return J(_);
+										return q(x);
 									},
-									onInput: (e) => Z(_, e.currentTarget.value)
+									onInput: (e) => X(x, e.currentTarget.value)
 								});
 							}
-						}, s = (e) => {
+						}, c = (e) => {
 							{
-								let t = N(() => (M(Q), F(() => Q("rangeDate"))));
-								ae(e, {
+								let t = a(() => (M(Q), I(() => Q("rangeDate"))));
+								B(e, {
 									get label() {
-										return J(t);
+										return q(t);
 									},
 									type: "date",
 									get value() {
-										return J(v);
+										return q(C);
 									},
-									onInput: (e) => Z(v, e.currentTarget.value)
+									onInput: (e) => X(C, e.currentTarget.value)
 								});
 							}
 						};
-						X(i, (e) => {
-							J(m) === "posts" ? e(a) : J(m) === "recent" ? e(o, 1) : J(m) === "since" && e(s, 2);
+						J(i, (e) => {
+							q(y) === "posts" ? e(o) : q(y) === "recent" ? e(s, 1) : q(y) === "since" && e(c, 2);
 						}), E(e, n);
 					},
 					$$slots: { default: !0 }
 				});
-				var r = H(n, 2), i = (e) => {
-					ge(e, {
+				var r = A(n, 2), i = (e) => {
+					V(e, {
 						inset: !0,
 						class: "range-actions range-presets",
 						children: (e, t) => {
-							var n = O(), r = K(n);
+							var n = O(), r = U(n);
 							T(r, 0, () => [
 								10,
 								50,
 								100
-							], l, (e, t) => {
+							], d, (e, t) => {
 								{
-									let n = N(() => (J(g), F(() => Number(J(g)) === t ? "button button-active" : "button button-outline")));
-									te(e, {
+									let n = a(() => (q(b), I(() => Number(q(b)) === t ? "button button-active" : "button button-outline")));
+									ue(e, {
 										get class() {
-											return J(n);
+											return q(n);
 										},
-										onClick: () => Z(g, t),
+										onClick: () => X(b, t),
 										children: (e, n) => {
-											ye();
-											var r = R();
-											L((e) => D(r, e), [() => (M(Q), F(() => Q("rangeLatest", { count: t })))]), E(e, r);
+											s();
+											var r = z();
+											R((e) => D(r, e), [() => (M(Q), I(() => Q("rangeLatest", { count: t })))]), E(e, r);
 										},
 										$$slots: { default: !0 }
 									});
@@ -4163,28 +4255,28 @@ function Ji(e, t) {
 						},
 						$$slots: { default: !0 }
 					});
-				}, a = (e) => {
-					ge(e, {
+				}, o = (e) => {
+					V(e, {
 						inset: !0,
 						class: "range-actions range-presets",
 						children: (e, t) => {
-							var n = O(), r = K(n);
+							var n = O(), r = U(n);
 							T(r, 0, () => [
 								1,
 								7,
 								30
-							], l, (e, t) => {
+							], d, (e, t) => {
 								{
-									let n = N(() => (J(_), F(() => Number(J(_)) === t ? "button button-active" : "button button-outline")));
-									te(e, {
+									let n = a(() => (q(x), I(() => Number(q(x)) === t ? "button button-active" : "button button-outline")));
+									ue(e, {
 										get class() {
-											return J(n);
+											return q(n);
 										},
-										onClick: () => Z(_, t),
+										onClick: () => X(x, t),
 										children: (e, n) => {
-											ye();
-											var r = R();
-											L((e) => D(r, e), [() => (M(Q), F(() => Q("rangeRecentDays", { days: t })))]), E(e, r);
+											s();
+											var r = z();
+											R((e) => D(r, e), [() => (M(Q), I(() => Q("rangeRecentDays", { days: t })))]), E(e, r);
 										},
 										$$slots: { default: !0 }
 									});
@@ -4194,61 +4286,61 @@ function Ji(e, t) {
 						$$slots: { default: !0 }
 					});
 				};
-				X(r, (e) => {
-					J(m) === "posts" ? e(i) : J(m) === "recent" && e(a, 1);
+				J(r, (e) => {
+					q(y) === "posts" ? e(i) : q(y) === "recent" && e(o, 1);
 				});
-				var o = H(r, 2), s = (e) => {
-					ge(e, {
+				var c = A(r, 2), l = (e) => {
+					V(e, {
 						class: "range-error",
 						children: (e, t) => {
-							ye();
-							var n = R();
-							L((e) => D(n, e), [() => (M(Q), F(() => Q("rangeInvalid")))]), E(e, n);
+							s();
+							var n = z();
+							R((e) => D(n, e), [() => (M(Q), I(() => Q("rangeInvalid")))]), E(e, n);
 						},
 						$$slots: { default: !0 }
 					});
 				};
-				X(o, (e) => {
-					J(d) || e(s);
+				J(c, (e) => {
+					q(h) || e(l);
 				});
-				var f = H(o, 2);
-				se(f, {
+				var u = A(c, 2);
+				fe(u, {
 					bottom: !0,
 					class: "range-toolbar",
 					children: (e, t) => {
-						var n = Ki(), r = Y(n);
+						var n = ea(), r = G(n);
 						{
-							let e = N(() => !J(d) || void 0);
-							te(r, {
+							let e = a(() => !q(h) || void 0);
+							ue(r, {
 								back: !0,
 								href: "#",
 								class: "button button-fill",
 								get disabled() {
-									return J(e);
+									return q(e);
 								},
-								onClick: () => J(d) && $.setGalleryRange(J(c).key, J(u)),
+								onClick: () => q(h) && $.setGalleryRange(q(p).key, q(m)),
 								children: (e, t) => {
-									ye();
-									var n = R();
-									L((e) => D(n, e), [() => (M(Q), F(() => Q("confirm")))]), E(e, n);
+									s();
+									var n = z();
+									R((e) => D(n, e), [() => (M(Q), I(() => Q("confirm")))]), E(e, n);
 								},
 								$$slots: { default: !0 }
 							});
 						}
-						S(n), E(e, n);
+						_(n), E(e, n);
 					},
 					$$slots: { default: !0 }
 				}), E(e, t);
 			};
-			X(i, (e) => {
-				J(c), F(() => J(c)?.sourceScope === "timeline") && e(a);
+			J(i, (e) => {
+				q(p), I(() => q(p)?.sourceScope === "timeline") && e(o);
 			}), E(e, n);
 		},
 		$$slots: { default: !0 }
-	}), b(), o();
+	}), S(), u();
 }
 // src/popup/format-picker-display.js
-function Yi(e, t) {
+function ra(e, t) {
 	let n = String(t && e.audioCodec || e.codec || "");
 	if (t) {
 		if (n.startsWith("mp4a")) return "AAC";
@@ -4261,13 +4353,13 @@ function Yi(e, t) {
 	}
 	return n;
 }
-function Xi(e) {
+function ia(e) {
 	return e.fps != null && Number.isFinite(Number(e.fps)) ? `${Number(e.fps)}fps` : "";
 }
-function Zi(e) {
+function aa(e) {
 	return e.sampleRate != null && Number.isInteger(Number(e.sampleRate)) ? `${Number(e.sampleRate)}Hz` : "Unknow";
 }
-function Qi(e) {
+function oa(e) {
 	if (e?.filesize == null || e.filesize === "") return "";
 	let t = Number(e.filesize);
 	if (!Number.isFinite(t) || t < 0) return "";
@@ -4281,12 +4373,12 @@ function Qi(e) {
 	for (; t >= 1024 && r < n.length - 1;) t /= 1024, r++;
 	return `${r === 0 ? Math.trunc(t) : t.toFixed(2)} ${n[r]}`;
 }
-function $i(e) {
+function sa(e) {
 	let t = String(e || "").match(/^(\d+)x(\d+)$/);
 	return t ? Number(t[1]) * Number(t[2]) : 0;
 }
-function ea(e) {
-	let [t, n] = Qi(e).split(" ");
+function ca(e) {
+	let [t, n] = oa(e).split(" ");
 	return Math.trunc(Number(t || 0) * 1024 ** Math.max(0, [
 		"B",
 		"KB",
@@ -4295,47 +4387,47 @@ function ea(e) {
 		"TB"
 	].indexOf(n)));
 }
-function ta(e, t, n, r) {
-	let i = new Set(t), a = (e?.formats || []).filter((e) => i.has(e)), o = (e) => Qi(e) !== "";
-	return r === "filter" && a.some(o) && (a = a.filter(o)), n ? a : a.sort((e, t) => $i(t.resolution) - $i(e.resolution) || ea(t) - ea(e) || (String(e.id) < String(t.id) ? -1 : +(String(e.id) > String(t.id))));
+function la(e, t, n, r) {
+	let i = new Set(t), a = (e?.formats || []).filter((e) => i.has(e)), o = (e) => oa(e) !== "";
+	return r === "filter" && a.some(o) && (a = a.filter(o)), n ? a : a.sort((e, t) => sa(t.resolution) - sa(e.resolution) || ca(t) - ca(e) || (String(e.id) < String(t.id) ? -1 : +(String(e.id) > String(t.id))));
 }
-function na(e, t) {
+function ua(e, t) {
 	return (t ? [
 		String(e.language || "").trim(),
-		Zi(e),
-		Yi(e, !0),
-		Qi(e)
+		aa(e),
+		ra(e, !0),
+		oa(e)
 	] : [
 		e.resolution,
 		e.dynamicRange,
-		Xi(e),
-		Yi(e, !1),
-		Qi(e)
+		ia(e),
+		ra(e, !1),
+		oa(e)
 	]).map((e) => e || "—");
 }
 // src/popup/format-picker-filters.js
-function ra(e) {
+function da(e) {
 	let t = e.replace(/[^0-9]/g, "");
 	return t ? Number(t) : NaN;
 }
-function ia(e) {
+function fa(e) {
 	let t = e.split("x");
 	return t.length === 2 && t.every((e) => /^\d+$/.test(e.trim())) ? Number(t[0]) * Number(t[1]) : NaN;
 }
-var aa = {
+var pa = {
 	resolution: {
 		label: "resolution",
 		value: (e) => e.resolution,
-		number: ia
+		number: fa
 	},
 	fps: {
 		label: "fps",
-		value: Xi,
-		number: ra
+		value: ia,
+		number: da
 	},
 	videoCodec: {
 		label: "codec",
-		value: (e) => Yi(e, !1)
+		value: (e) => ra(e, !1)
 	},
 	dynamicRange: {
 		label: "formatDynamicRange",
@@ -4347,14 +4439,14 @@ var aa = {
 	},
 	sampleRate: {
 		label: "sampleRate",
-		value: Zi,
-		number: ra
+		value: aa,
+		number: da
 	},
 	audioCodec: {
 		label: "codec",
-		value: (e) => Yi(e, !0)
+		value: (e) => ra(e, !0)
 	}
-}, oa = {
+}, ma = {
 	video: [
 		"resolution",
 		"fps",
@@ -4367,18 +4459,18 @@ var aa = {
 		"audioCodec"
 	]
 };
-function sa(e, t) {
-	return aa[t].value(e) || "";
+function ha(e, t) {
+	return pa[t].value(e) || "";
 }
-function ca(e, t) {
-	return e ? Object.fromEntries(t.map((t) => [t, sa(e, t)])) : {};
+function ga(e, t) {
+	return e ? Object.fromEntries(t.map((t) => [t, ha(e, t)])) : {};
 }
-function la(e, t, n) {
-	return Object.entries(t).every(([t, r]) => t === n || !r || sa(e, t) === r);
+function _a(e, t, n) {
+	return Object.entries(t).every(([t, r]) => t === n || !r || ha(e, t) === r);
 }
-function ua(e, t, n) {
+function va(e, t, n) {
 	return t.map((t) => {
-		let { label: r } = aa[t], i = [...new Set(e.map((e) => sa(e, t)).filter(Boolean))], a = new Set(e.filter((e) => la(e, n, t)).map((e) => sa(e, t)));
+		let { label: r } = pa[t], i = [...new Set(e.map((e) => ha(e, t)).filter(Boolean))], a = new Set(e.filter((e) => _a(e, n, t)).map((e) => ha(e, t)));
 		return {
 			key: t,
 			label: r,
@@ -4391,888 +4483,888 @@ function ua(e, t, n) {
 		};
 	}).filter((e) => e.values.length);
 }
-function da(e, t, n) {
+function ya(e, t, n) {
 	if (!t) return;
 	if (n === "table") return e.find((e) => String(e.id) === t.id);
-	let r = e.filter((e) => la(e, t.filters));
+	let r = e.filter((e) => _a(e, t.filters));
 	return r.length === 1 ? r[0] : r.find((e) => String(e.id) === t.id);
 }
-function fa(e, t) {
+function ba(e, t) {
 	return {
 		id: e ? String(e.id) : "",
-		filters: ca(e, t)
+		filters: ga(e, t)
 	};
 }
-function pa(e, t, n, r) {
+function xa(e, t, n, r) {
 	return t.reduce((t, i) => {
-		let a = r[i], o = sa(e, i);
+		let a = r[i], o = ha(e, i);
 		if (i === n || !a) return t;
 		if (a === o) return t + 1e4;
-		let s = aa[i].number, c = s ? Math.abs(s(a) - s(o)) : NaN;
+		let s = pa[i].number, c = s ? Math.abs(s(a) - s(o)) : NaN;
 		return t + (Number.isFinite(c) ? 5e3 - c : 0);
 	}, 0);
 }
-function ma(e, t, n, r, i) {
+function Sa(e, t, n, r, i) {
 	let a = n[r] === i, o = {
 		...n,
 		[r]: a ? "" : i
-	}, s = e.filter((e) => la(e, o));
-	if (s.length || a) return !a && s.length === 1 ? fa(s[0], t) : {
+	}, s = e.filter((e) => _a(e, o));
+	if (s.length || a) return !a && s.length === 1 ? ba(s[0], t) : {
 		filters: o,
 		id: s[0] ? String(s[0].id) : ""
 	};
 	let c, l = -1e400;
 	for (let a of e) {
-		if (sa(a, r) !== i) continue;
-		let e = pa(a, t, r, n);
+		if (ha(a, r) !== i) continue;
+		let e = xa(a, t, r, n);
 		e >= l && (c = a, l = e);
 	}
-	return c ? fa(c, t) : {
+	return c ? ba(c, t) : {
 		filters: { [r]: i },
 		id: ""
 	};
 }
 // src/popup/components/FormatFilters.svelte
-var ha = _("<button type=\"button\"> </button>"), ga = _("<section class=\"svelte-19xgdn9\"><div class=\"filter-label svelte-19xgdn9\"> </div> <!></section>"), _a = _("<span aria-hidden=\"true\"></span>"), va = _("<div class=\"filter-columns svelte-19xgdn9\"><!> <!></div>");
-function ya(e, t) {
-	r(t, !1);
-	let i = A(), a = A(), o = x(t, "formats", 8), s = x(t, "keys", 8), l = x(t, "filters", 8), u = x(t, "locked", 8, !1), d = x(t, "onPick", 8);
-	G(() => (M(o()), M(s()), M(l())), () => {
-		Z(i, ua(o(), s(), l()));
-	}), G(() => J(i), () => {
-		Z(a, J(i).slice(0, -1).flatMap((e, t) => {
-			let n = J(i)[t + 1], r = e.values.findIndex((t) => t.value === e.selected), a = n.values.findIndex((e) => e.value === n.selected);
+var Ca = y("<button type=\"button\"> </button>"), wa = y("<section class=\"svelte-19xgdn9\"><div class=\"filter-label svelte-19xgdn9\"> </div> <!></section>"), Ta = y("<span aria-hidden=\"true\"></span>"), Ea = y("<div class=\"filter-columns svelte-19xgdn9\"><!> <!></div>");
+function Da(e, n) {
+	l(n, !1);
+	let i = Z(), o = Z(), s = Y(n, "formats", 8), c = Y(n, "keys", 8), d = Y(n, "filters", 8), f = Y(n, "locked", 8, !1), p = Y(n, "onPick", 8);
+	W(() => (M(s()), M(c()), M(d())), () => {
+		X(i, va(s(), c(), d()));
+	}), W(() => q(i), () => {
+		X(o, q(i).slice(0, -1).flatMap((e, t) => {
+			let n = q(i)[t + 1], r = e.values.findIndex((t) => t.value === e.selected), a = n.values.findIndex((e) => e.value === n.selected);
 			return r < 0 || a < 0 ? [] : [{
 				from: e.key,
 				to: n.key,
 				rises: r > a
 			}];
 		}));
-	}), he(), re();
-	var f = va(), p = Y(f);
-	T(p, 1, () => J(i), (e) => e.key, (e, t) => {
-		var r = ga(), i = Y(r), a = U(i, !0), o = H(i, 2);
-		T(o, 1, () => (J(t), F(() => J(t).values)), (e) => e.value, (e, r) => {
-			let i = N(() => (J(t), J(r), F(() => J(t).selected === J(r).value)));
-			var a = ha();
-			let o, s;
-			var l = U(a, !0);
-			L(() => {
-				o = w(a, 1, "button svelte-19xgdn9", null, o, {
-					"button-active": J(i),
-					incompatible: !J(r).compatible
-				}), c(a, "aria-pressed", J(i)), a.disabled = u(), s = n(a, "", s, { "anchor-name": (M(J(i)), J(t), F(() => J(i) ? `--format-${J(t).key}` : "none")) }), D(l, (J(r), F(() => J(r).text)));
-			}), q("click", a, () => d()(J(t).key, J(r).value)), E(e, a);
-		}), S(r), L((e) => {
-			c(r, "aria-labelledby", (J(t), F(() => `format-stage-${J(t).key}`))), c(i, "id", (J(t), F(() => `format-stage-${J(t).key}`))), D(a, e);
-		}, [() => (M(Q), J(t), F(() => Q(J(t).label)))]), E(e, r);
+	}), ve(), t();
+	var m = Ea(), h = G(m);
+	T(h, 1, () => q(i), (e) => e.key, (e, t) => {
+		var n = wa(), i = G(n), o = H(i, !0), s = A(i, 2);
+		T(s, 1, () => (q(t), I(() => q(t).values)), (e) => e.value, (e, n) => {
+			let i = a(() => (q(t), q(n), I(() => q(t).selected === q(n).value)));
+			var o = Ca();
+			let s, c;
+			var l = H(o, !0);
+			R(() => {
+				s = w(o, 1, "button svelte-19xgdn9", null, s, {
+					"button-active": q(i),
+					incompatible: !q(n).compatible
+				}), u(o, "aria-pressed", q(i)), o.disabled = f(), c = r(o, "", c, { "anchor-name": (M(q(i)), q(t), I(() => q(i) ? `--format-${q(t).key}` : "none")) }), D(l, (q(n), I(() => q(n).text)));
+			}), K("click", o, () => p()(q(t).key, q(n).value)), E(e, o);
+		}), _(n), R((e) => {
+			u(n, "aria-labelledby", (q(t), I(() => `format-stage-${q(t).key}`))), u(i, "id", (q(t), I(() => `format-stage-${q(t).key}`))), D(o, e);
+		}, [() => (M(Q), q(t), I(() => Q(q(t).label)))]), E(e, n);
 	});
-	var m = H(p, 2);
-	T(m, 1, () => J(a), ({ from: e, to: t, rises: n }) => e, (e, t) => {
-		let r = () => J(t).from, i = () => J(t).to, a = () => J(t).rises;
-		var o = _a();
+	var g = A(h, 2);
+	T(g, 1, () => q(o), ({ from: e, to: t, rises: n }) => e, (e, t) => {
+		let n = () => q(t).from, i = () => q(t).to, a = () => q(t).rises;
+		var o = Ta();
 		let s, c;
-		L(() => {
-			s = w(o, 1, "connector svelte-19xgdn9", null, s, { rises: a() }), c = n(o, "", c, {
-				"--from": `--format-${r()}`,
+		R(() => {
+			s = w(o, 1, "connector svelte-19xgdn9", null, s, { rises: a() }), c = r(o, "", c, {
+				"--from": `--format-${n()}`,
 				"--to": `--format-${i()}`
 			});
 		}), E(e, o);
-	}), S(f), E(e, f), b();
+	}), _(m), E(e, m), S();
 }
-pe(["click"]);
+ge(["click"]);
 // src/popup/pages/FormatPage.svelte
-var ba = _("<div class=\"format-view-modes svelte-s2plk5\"><button type=\"button\"> </button> <button type=\"button\"> </button></div> <span class=\"format-candidate-size svelte-s2plk5\" role=\"status\"> </span> <button type=\"button\" class=\"button format-dialog-action\"> </button>", 1), xa = _("<span> </span>"), Sa = _("<div class=\"format-picker-actions svelte-s2plk5\" role=\"group\"><!> <!></div>"), Ca = _("<span> </span> <span> </span> <span> </span> <span> </span>", 1), wa = _("<span> </span> <span> </span> <span> </span> <span> </span> <span> </span>", 1), Ta = _("<span class=\"format-cell svelte-s2plk5\"> </span>"), Ea = _("<button type=\"button\"><span class=\"muxed-marker svelte-s2plk5\"><!></span> <!></button>"), Da = _("<div class=\"format-table-scroll svelte-s2plk5\"><div role=\"group\"><div class=\"format-header svelte-s2plk5\"><span aria-hidden=\"true\"></span> <!></div> <!></div></div>"), Oa = _("<!> <!>", 1);
-function ka(e, t) {
-	r(t, !1);
-	let n = () => h($, "$controller", a), [a, o] = i(), s = A(), u = A(), d = A(), f = A(), p = A(), m = A(), g = A(), _ = A(), v = A(), y = A(), C = A(), O = A(), k = A(), j = A(), ee = x(t, "itemIndex", 8), I = x(t, "formatKind", 8), z = "formatPickerViewMode", B = A("filter"), V = !1, ne = A(null), W = A(null);
-	ve(() => {
-		chrome.storage.local.get(z).then((e) => {
-			!V && e[z] === "table" && Z(B, "table");
+var Oa = y("<div class=\"format-view-modes svelte-s2plk5\"><button type=\"button\"> </button> <button type=\"button\"> </button></div> <span class=\"format-candidate-size svelte-s2plk5\" role=\"status\"> </span> <button type=\"button\" class=\"button format-dialog-action\"> </button>", 1), ka = y("<span> </span>"), Aa = y("<div class=\"format-picker-actions svelte-s2plk5\" role=\"group\"><!> <!></div>"), ja = y("<span> </span> <span> </span> <span> </span> <span> </span>", 1), Ma = y("<span> </span> <span> </span> <span> </span> <span> </span> <span> </span>", 1), Na = y("<span class=\"format-cell svelte-s2plk5\"> </span>"), Pa = y("<button type=\"button\"><span class=\"muxed-marker svelte-s2plk5\"><!></span> <!></button>"), Fa = y("<div class=\"format-table-scroll svelte-s2plk5\"><div role=\"group\"><div class=\"format-header svelte-s2plk5\"><span aria-hidden=\"true\"></span> <!></div> <!></div></div>"), Ia = y("<!> <!>", 1);
+function La(e, n) {
+	l(n, !1);
+	let r = () => o($, "$controller", f), [f, p] = c(), m = Z(), h = Z(), g = Z(), v = Z(), y = Z(), b = Z(), x = Z(), C = Z(), O = Z(), k = Z(), j = Z(), N = Z(), P = Z(), F = Z(), L = Y(n, "itemIndex", 8), B = Y(n, "formatKind", 8), ee = "formatPickerViewMode", te = Z("filter"), ne = !1, re = Z(null), ie = Z(null);
+	i(() => {
+		chrome.storage.local.get(ee).then((e) => {
+			!ne && e[ee] === "table" && X(te, "table");
 		}).catch(console.warn);
 	});
 	function ae(e) {
-		e !== J(B) && J(k) && (J(y) && Z(W, fa(J(y), J(d))), V = !0, Z(B, e), chrome.storage.local.set({ [z]: e }).catch(console.warn));
+		e !== q(te) && q(P) && (q(k) && X(ie, ba(q(k), q(g))), ne = !0, X(te, e), chrome.storage.local.set({ [ee]: e }).catch(console.warn));
 	}
 	function oe(e, t) {
-		J(k) && Z(W, ma(J(g), J(d), J(W).filters, e, t));
+		q(P) && X(ie, Sa(q(x), q(g), q(ie).filters, e, t));
 	}
 	function se(e) {
-		J(k) && Z(W, fa(e, J(d)));
+		q(P) && X(ie, ba(e, q(g)));
 	}
 	function ce(e) {
-		J(k) && e && J(g).some((t) => String(t.id) === String(e.id)) && ($.setChoice(J(s), { [J(u) ? "audioFormat" : "videoFormat"]: String(e.id) }), be((e) => e.views.main?.router.back()));
+		q(P) && e && q(x).some((t) => String(t.id) === String(e.id)) && ($.setChoice(q(m), { [q(h) ? "audioFormat" : "videoFormat"]: String(e.id) }), xe((e) => e.views.main?.router.back()));
 	}
-	G(() => M(ee()), () => {
-		Z(s, Number(ee()));
-	}), G(() => M(I()), () => {
-		Z(u, I() === "audio");
-	}), G(() => J(u), () => {
-		Z(d, oa[J(u) ? "audio" : "video"]);
-	}), G(() => n(), () => {
-		Z(f, n());
-	}), G(() => (J(f), J(s)), () => {
-		Z(p, Un(J(f), J(s)));
-	}), G(() => (J(f), J(s)), () => {
-		Z(m, er(J(f), J(s)));
-	}), G(() => (J(p), J(u), J(f)), () => {
-		Z(g, J(p) ? ta(J(p).item, J(u) ? J(p).audioFormats : J(p).videoFormats, J(u), J(f).analysis?.unknownFilesizeFormatPolicy) : []);
-	}), G(() => (J(p), J(u)), () => {
-		Z(_, J(p) ? String(J(u) ? J(p).choice.audioFormatId : J(p).choice.videoFormatId) : "");
-	}), G(() => (J(p), J(f), J(s), M(I()), Dn), () => {
-		Z(v, J(p) ? JSON.stringify([
-			J(f).sourceTabId,
-			J(f).sourceUrl,
-			J(f).unifiedAnalysis?.request?.startedAt,
-			J(s),
-			I(),
-			Dn(J(p).item)
+	W(() => M(L()), () => {
+		X(m, Number(L()));
+	}), W(() => M(B()), () => {
+		X(h, B() === "audio");
+	}), W(() => q(h), () => {
+		X(g, ma[q(h) ? "audio" : "video"]);
+	}), W(() => r(), () => {
+		X(v, r());
+	}), W(() => (q(v), q(m)), () => {
+		X(y, Yn(q(v), q(m)));
+	}), W(() => (q(v), q(m)), () => {
+		X(b, or(q(v), q(m)));
+	}), W(() => (q(y), q(h), q(v)), () => {
+		X(x, q(y) ? la(q(y).item, q(h) ? q(y).audioFormats : q(y).videoFormats, q(h), q(v).analysis?.unknownFilesizeFormatPolicy) : []);
+	}), W(() => (q(y), q(h)), () => {
+		X(C, q(y) ? String(q(h) ? q(y).choice.audioFormatId : q(y).choice.videoFormatId) : "");
+	}), W(() => (q(y), q(v), q(m), M(B()), Nn), () => {
+		X(O, q(y) ? JSON.stringify([
+			q(v).sourceTabId,
+			q(v).sourceUrl,
+			q(v).unifiedAnalysis?.request?.startedAt,
+			q(m),
+			B(),
+			Nn(q(y).item)
 		]) : null);
-	}), G(() => (J(v), J(ne), J(W), J(g), J(_), J(d)), () => {
-		(J(v) !== J(ne) || !J(W) && J(g).length) && (Z(ne, J(v)), Z(W, J(v) && J(g).length ? fa(J(g).find((e) => String(e.id) === J(_)), J(d)) : null));
-	}), G(() => (J(g), J(W), J(B)), () => {
-		Z(y, da(J(g), J(W), J(B)));
-	}), G(() => J(y), () => {
-		Z(C, Qi(J(y)));
-	}), G(() => J(u), () => {
-		Z(O, Q(J(u) ? "audioFormat" : "videoFormat"));
-	}), G(() => (J(p), J(W), J(v), J(ne), J(m)), () => {
-		Z(k, !!(J(p) && J(W) && J(v) === J(ne) && !J(m)));
-	}), G(() => (J(k), J(y)), () => {
-		Z(j, J(k) && !!J(y));
-	}), he(), re(), P(e, {
+	}), W(() => (q(O), q(re), q(ie), q(x), q(C), q(g)), () => {
+		(q(O) !== q(re) || !q(ie) && q(x).length) && (X(re, q(O)), X(ie, q(O) && q(x).length ? ba(q(x).find((e) => String(e.id) === q(C)), q(g)) : null));
+	}), W(() => (q(x), q(ie), q(te)), () => {
+		X(k, ya(q(x), q(ie), q(te)));
+	}), W(() => q(k), () => {
+		X(j, oa(q(k)));
+	}), W(() => q(h), () => {
+		X(N, Q(q(h) ? "audioFormat" : "videoFormat"));
+	}), W(() => (q(y), q(ie), q(O), q(re), q(b)), () => {
+		X(P, !!(q(y) && q(ie) && q(O) === q(re) && !q(b)));
+	}), W(() => (q(P), q(k)), () => {
+		X(F, q(P) && !!q(k));
+	}), ve(), t(), le(e, {
 		name: "format-grid",
 		children: (e, t) => {
-			var n = Oa(), r = K(n);
-			ie(r, {
+			var n = Ia(), r = U(n);
+			me(r, {
 				children: (e, t) => {
-					var n = Sa(), r = Y(n);
-					te(r, {
+					var n = Aa(), r = G(n);
+					ue(r, {
 						href: "#",
 						back: !0,
 						noLinkClass: !0,
 						class: "button format-dialog-action",
 						children: (e, t) => {
-							ye();
-							var n = R();
-							L((e) => D(n, e), [() => (M(Q), F(() => Q("back")))]), E(e, n);
+							s();
+							var n = z();
+							R((e) => D(n, e), [() => (M(Q), I(() => Q("back")))]), E(e, n);
 						},
 						$$slots: { default: !0 }
 					});
-					var i = H(r, 2), a = (e) => {
-						var t = ba(), n = K(t), r = Y(n);
+					var i = A(r, 2), a = (e) => {
+						var t = Oa(), n = U(t), r = G(n);
 						let i;
-						var a = U(r, !0), o = H(r, 2);
+						var a = H(r, !0), o = A(r, 2);
 						let s;
-						var l = U(o, !0);
-						S(n);
-						var u = H(n, 2), d = U(u), f = H(u, 2), p = U(f, !0);
-						L((e, t, n, u) => {
-							i = w(r, 1, "button svelte-s2plk5", null, i, { "button-active": J(B) === "filter" }), c(r, "aria-pressed", J(B) === "filter"), r.disabled = !J(k), D(a, e), s = w(o, 1, "button svelte-s2plk5", null, s, { "button-active": J(B) === "table" }), c(o, "aria-pressed", J(B) === "table"), o.disabled = !J(k), D(l, t), D(d, `${n ?? ""} ${(J(C) || "—") ?? ""}`), f.disabled = !J(j), D(p, u);
+						var c = H(o, !0);
+						_(n);
+						var l = A(n, 2), d = H(l), f = A(l, 2), p = H(f, !0);
+						R((e, t, n, l) => {
+							i = w(r, 1, "button svelte-s2plk5", null, i, { "button-active": q(te) === "filter" }), u(r, "aria-pressed", q(te) === "filter"), r.disabled = !q(P), D(a, e), s = w(o, 1, "button svelte-s2plk5", null, s, { "button-active": q(te) === "table" }), u(o, "aria-pressed", q(te) === "table"), o.disabled = !q(P), D(c, t), D(d, `${n ?? ""} ${(q(j) || "—") ?? ""}`), f.disabled = !q(F), D(p, l);
 						}, [
-							() => (M(Q), F(() => Q("formatPickerFilter"))),
-							() => (M(Q), F(() => Q("formatPickerTable"))),
-							() => (M(Q), F(() => Q("size"))),
-							() => (M(Q), F(() => Q("confirm")))
-						]), q("click", r, () => ae("filter")), q("click", o, () => ae("table")), q("click", f, () => ce(J(y))), E(e, t);
+							() => (M(Q), I(() => Q("formatPickerFilter"))),
+							() => (M(Q), I(() => Q("formatPickerTable"))),
+							() => (M(Q), I(() => Q("size"))),
+							() => (M(Q), I(() => Q("confirm")))
+						]), K("click", r, () => ae("filter")), K("click", o, () => ae("table")), K("click", f, () => ce(q(k))), E(e, t);
 					}, o = (e) => {
-						var t = xa(), n = U(t, !0);
-						L(() => D(n, J(O))), E(e, t);
+						var t = ka(), n = H(t, !0);
+						R(() => D(n, q(N))), E(e, t);
 					};
-					X(i, (e) => {
-						J(g), F(() => J(g).length) ? e(a) : e(o, -1);
-					}), S(n), L(() => c(n, "aria-label", J(O))), E(e, n);
+					J(i, (e) => {
+						q(x), I(() => q(x).length) ? e(a) : e(o, -1);
+					}), _(n), R(() => u(n, "aria-label", q(N))), E(e, n);
 				},
 				$$slots: { default: !0 }
 			});
-			var i = H(r, 2), a = (e) => {
+			var i = A(r, 2), o = (e) => {
 				{
-					let t = N(() => !J(k));
-					ya(e, {
+					let t = a(() => !q(P));
+					Da(e, {
 						get formats() {
-							return J(g);
+							return q(x);
 						},
 						get keys() {
-							return J(d);
+							return q(g);
 						},
 						get filters() {
-							return J(W), F(() => J(W).filters);
+							return q(ie), I(() => q(ie).filters);
 						},
 						get locked() {
-							return J(t);
+							return q(t);
 						},
 						onPick: oe
 					});
 				}
-			}, o = (e) => {
-				var t = Da(), n = Y(t);
+			}, c = (e) => {
+				var t = Fa(), n = G(t);
 				let r;
-				var i = Y(n), a = H(Y(i), 2), o = (e) => {
-					var t = Ca(), n = K(t), r = U(n, !0), i = H(n, 2), a = U(i, !0), o = H(i, 2), s = U(o, !0), c = H(o, 2), l = U(c, !0);
-					L((e, t, n, i) => {
+				var i = G(n), o = A(G(i), 2), s = (e) => {
+					var t = ja(), n = U(t), r = H(n, !0), i = A(n, 2), a = H(i, !0), o = A(i, 2), s = H(o, !0), c = A(o, 2), l = H(c, !0);
+					R((e, t, n, i) => {
 						D(r, e), D(a, t), D(s, n), D(l, i);
 					}, [
-						() => (M(Q), F(() => Q("language"))),
-						() => (M(Q), F(() => Q("sampleRate"))),
-						() => (M(Q), F(() => Q("codec"))),
-						() => (M(Q), F(() => Q("size")))
+						() => (M(Q), I(() => Q("language"))),
+						() => (M(Q), I(() => Q("sampleRate"))),
+						() => (M(Q), I(() => Q("codec"))),
+						() => (M(Q), I(() => Q("size")))
 					]), E(e, t);
-				}, s = (e) => {
-					var t = wa(), n = K(t), r = U(n, !0), i = H(n, 2), a = U(i, !0), o = H(i, 2), s = U(o, !0), c = H(o, 2), l = U(c, !0), u = H(c, 2), d = U(u, !0);
-					L((e, t, n, i, o) => {
+				}, c = (e) => {
+					var t = Ma(), n = U(t), r = H(n, !0), i = A(n, 2), a = H(i, !0), o = A(i, 2), s = H(o, !0), c = A(o, 2), l = H(c, !0), u = A(c, 2), d = H(u, !0);
+					R((e, t, n, i, o) => {
 						D(r, e), D(a, t), D(s, n), D(l, i), D(d, o);
 					}, [
-						() => (M(Q), F(() => Q("resolution"))),
-						() => (M(Q), F(() => Q("formatDynamicRange"))),
-						() => (M(Q), F(() => Q("fps"))),
-						() => (M(Q), F(() => Q("codec"))),
-						() => (M(Q), F(() => Q("size")))
+						() => (M(Q), I(() => Q("resolution"))),
+						() => (M(Q), I(() => Q("formatDynamicRange"))),
+						() => (M(Q), I(() => Q("fps"))),
+						() => (M(Q), I(() => Q("codec"))),
+						() => (M(Q), I(() => Q("size")))
 					]), E(e, t);
 				};
-				X(a, (e) => {
-					J(u) ? e(o) : e(s, -1);
-				}), S(i);
-				var d = H(i, 2);
-				T(d, 1, () => J(g), l, (e, t) => {
-					let n = N(() => (J(t), J(y), F(() => String(J(t).id) === String(J(y)?.id))));
-					var r = Ea();
+				J(o, (e) => {
+					q(h) ? e(s) : e(c, -1);
+				}), _(i);
+				var l = A(i, 2);
+				T(l, 1, () => q(x), d, (e, t) => {
+					let n = a(() => (q(t), q(k), I(() => String(q(t).id) === String(q(k)?.id))));
+					var r = Pa();
 					let i;
-					var a = Y(r), o = Y(a), s = (e) => {
-						Cr(e, { name: "link-variant" });
+					var o = G(r), s = G(o), c = (e) => {
+						kr(e, { name: "link-variant" });
 					};
-					X(o, (e) => {
-						J(t), F(() => J(t).kind === "muxed") && e(s);
-					}), S(a);
-					var d = H(a, 2);
-					T(d, 1, () => (M(na), J(t), J(u), F(() => na(J(t), J(u)))), l, (e, t) => {
-						var n = Ta(), r = U(n, !0);
-						L(() => {
-							c(n, "title", J(t)), D(r, J(t));
+					J(s, (e) => {
+						q(t), I(() => q(t).kind === "muxed") && e(c);
+					}), _(o);
+					var l = A(o, 2);
+					T(l, 1, () => (M(ua), q(t), q(h), I(() => ua(q(t), q(h)))), d, (e, t) => {
+						var n = Na(), r = H(n, !0);
+						R(() => {
+							u(n, "title", q(t)), D(r, q(t));
 						}), E(e, n);
-					}), S(r), L(() => {
-						i = w(r, 1, "format-row svelte-s2plk5", null, i, { selected: J(n) }), c(r, "aria-pressed", J(n)), r.disabled = !J(k);
-					}), q("click", r, () => se(J(t))), q("dblclick", r, () => ce(J(t))), E(e, r);
-				}), S(n), S(t), L(() => {
+					}), _(r), R(() => {
+						i = w(r, 1, "format-row svelte-s2plk5", null, i, { selected: q(n) }), u(r, "aria-pressed", q(n)), r.disabled = !q(P);
+					}), K("click", r, () => se(q(t))), K("dblclick", r, () => ce(q(t))), E(e, r);
+				}), _(n), _(t), R(() => {
 					r = w(n, 1, "format-grid svelte-s2plk5", null, r, {
-						"audio-grid": J(u),
-						"video-grid": !J(u)
-					}), c(n, "aria-label", J(O));
+						"audio-grid": q(h),
+						"video-grid": !q(h)
+					}), u(n, "aria-label", q(N));
 				}), E(e, t);
-			}, s = (e) => {
-				ge(e, {
+			}, l = (e) => {
+				V(e, {
 					strong: !0,
 					inset: !0,
 					children: (e, t) => {
-						ye();
-						var n = R();
-						L((e) => D(n, e), [() => (M(Q), F(() => Q("noFormats")))]), E(e, n);
+						s();
+						var n = z();
+						R((e) => D(n, e), [() => (M(Q), I(() => Q("noFormats")))]), E(e, n);
 					},
 					$$slots: { default: !0 }
 				});
 			};
-			X(i, (e) => {
-				J(g), J(W), J(B), F(() => J(g).length && J(W) && J(B) === "filter") ? e(a) : (J(g), J(W), F(() => J(g).length && J(W)) ? e(o, 1) : e(s, -1));
+			J(i, (e) => {
+				q(x), q(ie), q(te), I(() => q(x).length && q(ie) && q(te) === "filter") ? e(o) : (q(x), q(ie), I(() => q(x).length && q(ie)) ? e(c, 1) : e(l, -1));
 			}), E(e, n);
 		},
 		$$slots: { default: !0 }
-	}), b(), o();
+	}), S(), p();
 }
-pe(["click", "dblclick"]);
+ge(["click", "dblclick"]);
 // src/popup/pages/DownloadRangePage.svelte
-var Aa = _("<div class=\"range-header svelte-1naa3yb\"><!> <div class=\"range-tabs svelte-1naa3yb\"><button type=\"button\"> </button> <button type=\"button\"> </button></div> <button type=\"button\" class=\"button\"> </button></div>"), ja = _("<div class=\"range-error\"> </div>"), Ma = _("<label><input type=\"checkbox\" class=\"svelte-1naa3yb\"/> <span class=\"svelte-1naa3yb\"> </span></label>"), Na = _("<div class=\"range-list svelte-1naa3yb\"></div>"), Pa = _("<p> </p>"), Fa = _("<span class=\"timeline-span chapter-span svelte-1naa3yb\"></span>"), Ia = _("<span class=\"timeline-span saved-span svelte-1naa3yb\"></span>"), La = _("<span class=\"timeline-span pending-span svelte-1naa3yb\"></span>"), Ra = _("<span class=\"marker svelte-1naa3yb\"></span>"), za = _("<button type=\"button\" class=\"chapter-marker svelte-1naa3yb\"> </button>"), Ba = _("<div class=\"saved-row svelte-1naa3yb\"><button type=\"button\" class=\"button\">×</button><span> </span></div>"), Va = _("<div class=\"timeline svelte-1naa3yb\"><div class=\"timeline-track svelte-1naa3yb\"><!> <!> <!> <!> <!></div> <input type=\"range\" min=\"0\" step=\"1\" class=\"svelte-1naa3yb\"/> <div class=\"timeline-chapters svelte-1naa3yb\"></div></div> <div class=\"timeline-times svelte-1naa3yb\"><span> </span><span> </span><span> </span></div> <div class=\"range-buttons svelte-1naa3yb\"><button type=\"button\" class=\"button svelte-1naa3yb\"> </button> <button type=\"button\" class=\"button svelte-1naa3yb\"> </button> <button type=\"button\" class=\"button svelte-1naa3yb\"> </button></div> <div class=\"range-list svelte-1naa3yb\"></div>", 1), Ha = _("<div class=\"range-body svelte-1naa3yb\"><div class=\"range-summary svelte-1naa3yb\"><span class=\"svelte-1naa3yb\"> </span><button type=\"button\" class=\"button svelte-1naa3yb\"> </button></div> <!> <!></div>"), Ua = _("<!> <!>", 1);
-function Wa(e, t) {
-	r(t, !1);
-	let a = () => h($, "$controller", o), [o, s] = i(), d = A(), p = A(), _ = A(), v = A(), y = A(), C = A(), k = A(), j = A(), ee = A(), N = A(), I = A(), z = A(), B = A(), V = A(), ne = A(), W = x(t, "itemIndex", 8), ae = A(null), oe = A("time"), se = A([]), ce = A([]), le = A(0), ue = A(null), de = A(null), fe = A(0);
+var Ra = y("<div class=\"range-header svelte-1naa3yb\"><!> <div class=\"range-tabs svelte-1naa3yb\"><button type=\"button\"> </button> <button type=\"button\"> </button></div> <button type=\"button\" class=\"button\"> </button></div>"), za = y("<div class=\"range-error\"> </div>"), Ba = y("<label><input type=\"checkbox\" class=\"svelte-1naa3yb\"/> <span class=\"svelte-1naa3yb\"> </span></label>"), Va = y("<div class=\"range-list svelte-1naa3yb\"></div>"), Ha = y("<p> </p>"), Ua = y("<span class=\"timeline-span chapter-span svelte-1naa3yb\"></span>"), Wa = y("<span class=\"timeline-span saved-span svelte-1naa3yb\"></span>"), Ga = y("<span class=\"timeline-span pending-span svelte-1naa3yb\"></span>"), Ka = y("<span class=\"marker svelte-1naa3yb\"></span>"), qa = y("<button type=\"button\" class=\"chapter-marker svelte-1naa3yb\"> </button>"), Ja = y("<div class=\"saved-row svelte-1naa3yb\"><button type=\"button\" class=\"button\">×</button><span> </span></div>"), Ya = y("<div class=\"timeline svelte-1naa3yb\"><div class=\"timeline-track svelte-1naa3yb\"><!> <!> <!> <!> <!></div> <input type=\"range\" min=\"0\" step=\"1\" class=\"svelte-1naa3yb\"/> <div class=\"timeline-chapters svelte-1naa3yb\"></div></div> <div class=\"timeline-times svelte-1naa3yb\"><span> </span><span> </span><span> </span></div> <div class=\"range-buttons svelte-1naa3yb\"><button type=\"button\" class=\"button svelte-1naa3yb\"> </button> <button type=\"button\" class=\"button svelte-1naa3yb\"> </button> <button type=\"button\" class=\"button svelte-1naa3yb\"> </button></div> <div class=\"range-list svelte-1naa3yb\"></div>", 1), Xa = y("<div class=\"range-body svelte-1naa3yb\"><div class=\"range-summary svelte-1naa3yb\"><span class=\"svelte-1naa3yb\"> </span><button type=\"button\" class=\"button svelte-1naa3yb\"> </button></div> <!> <!></div>"), Za = y("<!> <!>", 1);
+function Qa(e, n) {
+	l(n, !1);
+	let i = () => o($, "$controller", a), [a, p] = c(), g = Z(), y = Z(), b = Z(), x = Z(), C = Z(), k = Z(), j = Z(), N = Z(), P = Z(), F = Z(), L = Z(), B = Z(), V = Z(), ee = Z(), te = Z(), ne = Y(n, "itemIndex", 8), re = Z(null), ie = Z("time"), ae = Z([]), oe = Z([]), se = Z(0), ce = Z(null), de = Z(null), fe = Z(0);
 	function pe(e) {
-		J(j) && Z(se, J(se).includes(e) ? J(se).filter((t) => t !== e) : [...J(se), e].sort((e, t) => e - t));
+		q(N) && X(ae, q(ae).includes(e) ? q(ae).filter((t) => t !== e) : [...q(ae), e].sort((e, t) => e - t));
 	}
-	function me() {
-		J(j) && (Z(se, []), Z(ce, []), Z(ue, Z(de, null)));
+	function he() {
+		q(N) && (X(ae, []), X(oe, []), X(ce, X(de, null)));
 	}
 	function ge() {
-		J(j) && (Z(ue, J(le)), J(de) !== null && J(de) <= J(ue) && Z(de, null));
+		q(N) && (X(ce, q(se)), q(de) !== null && q(de) <= q(ce) && X(de, null));
 	}
 	function _e() {
-		J(j) && J(ne) && (Z(ce, Et(J(_).item, { customTimeRanges: [...J(ce), {
-			startMillis: J(ue),
-			endMillis: J(de)
-		}] })), Z(le, J(de)), Z(ue, Z(de, null)));
+		q(N) && q(te) && (X(oe, Mt(q(b).item, { customTimeRanges: [...q(oe), {
+			startMillis: q(ce),
+			endMillis: q(de)
+		}] })), X(se, q(de)), X(ce, X(de, null)));
 	}
-	function ve() {
-		J(B) && ($.setChoice(J(d), {
-			chapterIndices: J(se),
-			customTimeRanges: J(ce),
+	function ye() {
+		q(V) && ($.setChoice(q(g), {
+			chapterIndices: q(ae),
+			customTimeRanges: q(oe),
 			rangeStartSeconds: null,
 			rangeEndSeconds: null
-		}), be((e) => e.views.main?.router.back()));
+		}), xe((e) => e.views.main?.router.back()));
 	}
-	function xe(e, t) {
+	function be(e, t) {
 		return `${100 * Math.min(t, Math.max(0, e)) / t}%`;
 	}
-	G(() => M(W()), () => {
-		Z(d, Number(W()));
-	}), G(() => a(), () => {
-		Z(p, a());
-	}), G(() => (J(p), J(d)), () => {
-		Z(_, Un(J(p), J(d)));
-	}), G(() => J(_), () => {
-		Z(v, J(_)?.item.chapters || []);
-	}), G(() => J(_), () => {
-		Z(y, Tt(J(_)?.item));
-	}), G(() => (J(_), J(p), J(d), Dn), () => {
-		Z(C, J(_) ? JSON.stringify([
-			J(p).sourceTabId,
-			J(p).sourceUrl,
-			J(p).unifiedAnalysis?.request?.startedAt,
-			J(d),
-			Dn(J(_).item)
+	W(() => M(ne()), () => {
+		X(g, Number(ne()));
+	}), W(() => i(), () => {
+		X(y, i());
+	}), W(() => (q(y), q(g)), () => {
+		X(b, Yn(q(y), q(g)));
+	}), W(() => q(b), () => {
+		X(x, q(b)?.item.chapters || []);
+	}), W(() => q(b), () => {
+		X(C, jt(q(b)?.item));
+	}), W(() => (q(b), q(y), q(g), Nn), () => {
+		X(k, q(b) ? JSON.stringify([
+			q(y).sourceTabId,
+			q(y).sourceUrl,
+			q(y).unifiedAnalysis?.request?.startedAt,
+			q(g),
+			Nn(q(b).item)
 		]) : null);
-	}), G(() => (J(C), J(ae), J(v), J(_), J(ce)), () => {
-		J(C) !== J(ae) && (Z(ae, J(C)), Z(oe, J(v).length ? "chapters" : "time"), Z(se, J(_)?.chapterIndices.slice() || []), Z(ce, J(_)?.customTimeRanges.slice() || []), Z(le, J(ce)[0]?.startMillis || 0), Z(ue, Z(de, null)));
-	}), G(() => (J(p), J(d)), () => {
-		Z(k, er(J(p), J(d)));
-	}), G(() => (J(_), J(C), J(ae), J(k)), () => {
-		Z(j, !(!J(_)?.choice.contentKind || J(C) !== J(ae) || J(k)));
-	}), G(() => (J(se), J(ce)), () => {
-		Z(ee, {
-			chapterIndices: J(se),
-			customTimeRanges: J(ce)
+	}), W(() => (q(k), q(re), q(x), q(b), q(oe)), () => {
+		q(k) !== q(re) && (X(re, q(k)), X(ie, q(x).length ? "chapters" : "time"), X(ae, q(b)?.chapterIndices.slice() || []), X(oe, q(b)?.customTimeRanges.slice() || []), X(se, q(oe)[0]?.startMillis || 0), X(ce, X(de, null)));
+	}), W(() => (q(y), q(g)), () => {
+		X(j, or(q(y), q(g)));
+	}), W(() => (q(b), q(k), q(re), q(j)), () => {
+		X(N, !(!q(b)?.choice.contentKind || q(k) !== q(re) || q(j)));
+	}), W(() => (q(ae), q(oe)), () => {
+		X(P, {
+			chapterIndices: q(ae),
+			customTimeRanges: q(oe)
 		});
-	}), G(() => (J(_), J(ee)), () => {
-		Z(N, J(_) ? Ot(J(_).item, J(ee)) : []);
-	}), G(() => (J(_), J(ee)), () => {
-		Z(I, J(_) ? kt(J(_).item, J(ee)) : "");
-	}), G(() => (J(_), J(ee)), () => {
-		Z(z, J(_) ? bt(J(_).item, J(ee)) : []);
-	}), G(() => (J(j), J(N)), () => {
-		Z(B, J(j) && J(N).length <= 300);
-	}), G(() => (J(ue), J(le)), () => {
-		Z(V, J(ue) !== null && J(le) > J(ue));
-	}), G(() => (J(ue), J(de)), () => {
-		Z(ne, J(ue) !== null && J(de) !== null && J(de) > J(ue));
-	}), he(), re(), P(e, {
+	}), W(() => (q(b), q(P)), () => {
+		X(F, q(b) ? Pt(q(b).item, q(P)) : []);
+	}), W(() => (q(b), q(P)), () => {
+		X(L, q(b) ? Ft(q(b).item, q(P)) : "");
+	}), W(() => (q(b), q(P)), () => {
+		X(B, q(b) ? Et(q(b).item, q(P)) : []);
+	}), W(() => (q(N), q(F)), () => {
+		X(V, q(N) && q(F).length <= 300);
+	}), W(() => (q(ce), q(se)), () => {
+		X(ee, q(ce) !== null && q(se) > q(ce));
+	}), W(() => (q(ce), q(de)), () => {
+		X(te, q(ce) !== null && q(de) !== null && q(de) > q(ce));
+	}), ve(), t(), le(e, {
 		name: "download-range",
 		children: (e, t) => {
-			var r = Ua(), i = K(r);
-			ie(i, {
+			var n = Za(), i = U(n);
+			me(i, {
 				children: (e, t) => {
-					var n = Aa(), r = Y(n);
-					te(r, {
+					var n = Ra(), r = G(n);
+					ue(r, {
 						href: "#",
 						back: !0,
 						noLinkClass: !0,
 						class: "button",
 						children: (e, t) => {
-							ye();
-							var n = R();
-							L((e) => D(n, e), [() => (M(Q), F(() => Q("back")))]), E(e, n);
+							s();
+							var n = z();
+							R((e) => D(n, e), [() => (M(Q), I(() => Q("back")))]), E(e, n);
 						},
 						$$slots: { default: !0 }
 					});
-					var i = H(r, 2), a = Y(i);
+					var i = A(r, 2), a = G(i);
 					let o;
-					var s = U(a, !0), c = H(a, 2);
-					let l;
-					var u = U(c, !0);
-					S(i);
-					var d = H(i, 2), f = U(d, !0);
-					S(n), L((e, t, n) => {
-						o = w(a, 1, "button", null, o, { "button-active": J(oe) === "chapters" }), a.disabled = !J(j), D(s, e), l = w(c, 1, "button", null, l, { "button-active": J(oe) === "time" }), c.disabled = !J(j), D(u, t), d.disabled = !J(B), D(f, n);
+					var c = H(a, !0), l = A(a, 2);
+					let u;
+					var d = H(l, !0);
+					_(i);
+					var f = A(i, 2), p = H(f, !0);
+					_(n), R((e, t, n) => {
+						o = w(a, 1, "button", null, o, { "button-active": q(ie) === "chapters" }), a.disabled = !q(N), D(c, e), u = w(l, 1, "button", null, u, { "button-active": q(ie) === "time" }), l.disabled = !q(N), D(d, t), f.disabled = !q(V), D(p, n);
 					}, [
-						() => (M(Q), F(() => Q("chapters"))),
-						() => (M(Q), F(() => Q("timeRange"))),
-						() => (M(Q), F(() => Q("confirm")))
-					]), q("click", a, () => Z(oe, "chapters")), q("click", c, () => Z(oe, "time")), q("click", d, ve), E(e, n);
+						() => (M(Q), I(() => Q("chapters"))),
+						() => (M(Q), I(() => Q("timeRange"))),
+						() => (M(Q), I(() => Q("confirm")))
+					]), K("click", a, () => X(ie, "chapters")), K("click", l, () => X(ie, "time")), K("click", f, ye), E(e, n);
 				},
 				$$slots: { default: !0 }
 			});
-			var a = H(i, 2), o = (e) => {
-				var t = Ha(), r = Y(t), i = Y(r), a = U(i, !0), o = H(i), s = U(o, !0);
-				S(r);
-				var d = H(r, 2), p = (e) => {
-					var t = ja(), n = U(t, !0);
-					L((e) => D(n, e), [() => (M(Q), F(() => Q("rangeLimit")))]), E(e, t);
+			var a = A(i, 2), o = (e) => {
+				var t = Xa(), n = G(t), i = G(n), a = H(i, !0), o = A(i), s = H(o, !0);
+				_(n);
+				var c = A(n, 2), l = (e) => {
+					var t = za(), n = H(t, !0);
+					R((e) => D(n, e), [() => (M(Q), I(() => Q("rangeLimit")))]), E(e, t);
 				};
-				X(d, (e) => {
-					J(N), F(() => J(N).length > 300) && e(p);
+				J(c, (e) => {
+					q(F), I(() => q(F).length > 300) && e(l);
 				});
-				var h = H(d, 2), _ = (e) => {
-					var t = O(), n = K(t), r = (e) => {
-						var t = Na();
-						T(t, 5, () => J(v), l, (e, t, n) => {
-							var r = Ma();
+				var p = A(c, 2), g = (e) => {
+					var t = O(), n = U(t), r = (e) => {
+						var t = Va();
+						T(t, 5, () => q(x), d, (e, t, n) => {
+							var r = Ba();
 							let i;
-							var a = Y(r);
-							g(a);
-							var o = H(a, 2), s = U(o);
-							S(r), L((e, n, l, d) => {
-								i = w(r, 1, "chapter-row svelte-1naa3yb", null, i, { selected: e }), u(a, n), a.disabled = !J(j), c(o, "title", (J(t), F(() => J(t).title || ""))), D(s, `${l ?? ""}–${d ?? ""} ${J(t), F(() => J(t).title || "") ?? ""}`);
+							var a = G(r);
+							v(a);
+							var o = A(a, 2), s = H(o);
+							_(r), R((e, n, c, l) => {
+								i = w(r, 1, "chapter-row svelte-1naa3yb", null, i, { selected: e }), f(a, n), a.disabled = !q(N), u(o, "title", (q(t), I(() => q(t).title || ""))), D(s, `${c ?? ""}–${l ?? ""} ${q(t), I(() => q(t).title || "") ?? ""}`);
 							}, [
-								() => J(se).includes(n),
-								() => (J(se), F(() => J(se).includes(n))),
-								() => (M(At), J(t), F(() => At(J(t).startMillis))),
-								() => (M(At), J(t), F(() => At(J(t).endMillis)))
-							]), q("change", a, () => pe(n)), E(e, r);
-						}), S(t), E(e, t);
+								() => q(ae).includes(n),
+								() => (q(ae), I(() => q(ae).includes(n))),
+								() => (M(It), q(t), I(() => It(q(t).startMillis))),
+								() => (M(It), q(t), I(() => It(q(t).endMillis)))
+							]), K("change", a, () => pe(n)), E(e, r);
+						}), _(t), E(e, t);
 					}, i = (e) => {
-						var t = Pa(), n = U(t, !0);
-						L((e) => D(n, e), [() => (M(Q), F(() => Q("rangeNoChapters")))]), E(e, t);
+						var t = Ha(), n = H(t, !0);
+						R((e) => D(n, e), [() => (M(Q), I(() => Q("rangeNoChapters")))]), E(e, t);
 					};
-					X(n, (e) => {
-						J(v), F(() => J(v).length) ? e(r) : e(i, -1);
+					J(n, (e) => {
+						q(x), I(() => q(x).length) ? e(r) : e(i, -1);
 					}), E(e, t);
-				}, b = (e) => {
-					var t = Va(), r = K(t), i = Y(r), a = Y(i);
-					T(a, 1, () => J(z), l, (e, t) => {
-						var r = Fa();
+				}, y = (e) => {
+					var t = Ya(), n = U(t), i = G(n), a = G(i);
+					T(a, 1, () => q(B), d, (e, t) => {
+						var n = Ua();
 						let i;
-						L((e, t) => i = n(r, "", i, {
+						R((e, t) => i = r(n, "", i, {
 							left: e,
 							width: t
-						}), [() => (J(t), J(y), F(() => xe(J(t).startMillis, J(y)))), () => (J(t), J(y), F(() => xe(J(t).endMillis - J(t).startMillis, J(y))))]), E(e, r);
+						}), [() => (q(t), q(C), I(() => be(q(t).startMillis, q(C)))), () => (q(t), q(C), I(() => be(q(t).endMillis - q(t).startMillis, q(C))))]), E(e, n);
 					});
-					var o = H(a, 2);
-					T(o, 1, () => J(ce), l, (e, t) => {
-						var r = Ia();
+					var o = A(a, 2);
+					T(o, 1, () => q(oe), d, (e, t) => {
+						var n = Wa();
 						let i;
-						L((e, t) => i = n(r, "", i, {
+						R((e, t) => i = r(n, "", i, {
 							left: e,
 							width: t
-						}), [() => (J(t), J(y), F(() => xe(J(t).startMillis, J(y)))), () => (J(t), J(y), F(() => xe(J(t).endMillis - J(t).startMillis, J(y))))]), E(e, r);
+						}), [() => (q(t), q(C), I(() => be(q(t).startMillis, q(C)))), () => (q(t), q(C), I(() => be(q(t).endMillis - q(t).startMillis, q(C))))]), E(e, n);
 					});
-					var s = H(o, 2), u = (e) => {
-						var t = La();
-						let r;
-						L((e, i) => r = n(t, "", r, {
+					var s = A(o, 2), c = (e) => {
+						var t = Ga();
+						let n;
+						R((e, i) => n = r(t, "", n, {
 							left: e,
 							width: i
-						}), [() => (J(ue), J(y), F(() => xe(J(ue), J(y)))), () => (J(de), J(ue), J(y), F(() => xe(J(de) - J(ue), J(y))))]), E(e, t);
+						}), [() => (q(ce), q(C), I(() => be(q(ce), q(C)))), () => (q(de), q(ce), q(C), I(() => be(q(de) - q(ce), q(C))))]), E(e, t);
 					};
-					X(s, (e) => {
-						J(ne) && e(u);
+					J(s, (e) => {
+						q(te) && e(c);
 					});
-					var d = H(s, 2), p = (e) => {
-						var t = Ra();
-						let r;
-						L((e) => r = n(t, "", r, { left: e }), [() => (J(ue), J(y), F(() => xe(J(ue), J(y))))]), E(e, t);
+					var l = A(s, 2), f = (e) => {
+						var t = Ka();
+						let n;
+						R((e) => n = r(t, "", n, { left: e }), [() => (q(ce), q(C), I(() => be(q(ce), q(C))))]), E(e, t);
 					};
-					X(d, (e) => {
-						J(ue) !== null && e(p);
+					J(l, (e) => {
+						q(ce) !== null && e(f);
 					});
-					var h = H(d, 2), _ = (e) => {
-						var t = Ra();
-						let r;
-						L((e) => r = n(t, "", r, { left: e }), [() => (J(de), J(y), F(() => xe(J(de), J(y))))]), E(e, t);
+					var p = A(l, 2), g = (e) => {
+						var t = Ka();
+						let n;
+						R((e) => n = r(t, "", n, { left: e }), [() => (q(de), q(C), I(() => be(q(de), q(C))))]), E(e, t);
 					};
-					X(h, (e) => {
-						J(de) !== null && e(_);
-					}), S(i);
-					var b = H(i, 2);
-					g(b);
-					var x = H(b, 2);
-					T(x, 5, () => J(v), l, (e, t, r) => {
-						var i = za();
+					J(p, (e) => {
+						q(de) !== null && e(g);
+					}), _(i);
+					var y = A(i, 2);
+					v(y);
+					var b = A(y, 2);
+					T(b, 5, () => q(x), d, (e, t, n) => {
+						var i = qa();
 						let a;
-						var o = U(i, !0);
-						L((e, t, s) => {
-							i.disabled = !J(j), c(i, "title", e), c(i, "aria-label", t), a = n(i, "", a, { left: s }), D(o, (J(v), F(() => J(v).length <= 24 ? r + 1 : "·")));
+						var o = H(i, !0);
+						R((e, t, s) => {
+							i.disabled = !q(N), u(i, "title", e), u(i, "aria-label", t), a = r(i, "", a, { left: s }), D(o, (q(x), I(() => q(x).length <= 24 ? n + 1 : "·")));
 						}, [
-							() => (J(t), M(At), F(() => J(t).title || At(J(t).startMillis))),
-							() => (J(t), M(At), F(() => J(t).title || At(J(t).startMillis))),
-							() => (J(t), J(y), F(() => xe(J(t).startMillis, J(y))))
-						]), q("click", i, () => Z(le, Math.max(0, Math.min(J(y), J(t).startMillis)))), E(e, i);
-					}), S(x), S(r);
-					var C = H(r, 2), w = Y(C), O = U(w, !0), k = H(w), A = U(k, !0), ee = H(k), N = U(ee, !0);
-					S(C);
-					var P = H(C, 2), I = Y(P), R = U(I, !0), B = H(I, 2), te = U(B, !0), re = H(B, 2), W = U(re, !0);
-					S(P);
-					var ie = H(P, 2);
-					T(ie, 5, () => J(ce), l, (e, t, n) => {
-						var r = Ba(), i = Y(r), a = H(i), o = U(a);
-						S(r), L((e, t, n) => {
-							c(i, "aria-label", e), i.disabled = !J(j), D(o, `${t ?? ""}–${n ?? ""}`);
+							() => (q(t), M(It), I(() => q(t).title || It(q(t).startMillis))),
+							() => (q(t), M(It), I(() => q(t).title || It(q(t).startMillis))),
+							() => (q(t), q(C), I(() => be(q(t).startMillis, q(C))))
+						]), K("click", i, () => X(se, Math.max(0, Math.min(q(C), q(t).startMillis)))), E(e, i);
+					}), _(b), _(n);
+					var S = A(n, 2), w = G(S), O = H(w, !0), k = A(w), j = H(k, !0), P = A(k), F = H(P, !0);
+					_(S);
+					var L = A(S, 2), z = G(L), V = H(z, !0), ne = A(z, 2), re = H(ne, !0), ie = A(ne, 2), ae = H(ie, !0);
+					_(L);
+					var W = A(L, 2);
+					T(W, 5, () => q(oe), d, (e, t, n) => {
+						var r = Ja(), i = G(r), a = A(i), o = H(a);
+						_(r), R((e, t, n) => {
+							u(i, "aria-label", e), i.disabled = !q(N), D(o, `${t ?? ""}–${n ?? ""}`);
 						}, [
-							() => (M(Q), F(() => Q("removeQueueItem"))),
-							() => (M(At), J(t), F(() => At(J(t).startMillis))),
-							() => (M(At), J(t), F(() => At(J(t).endMillis)))
-						]), q("click", i, () => Z(ce, J(ce).filter((e, t) => t !== n))), E(e, r);
-					}), S(ie), L((e, t, n, r, i, a, o) => {
-						c(b, "max", J(y)), f(b, J(le)), b.disabled = !J(j), c(b, "aria-label", e), D(O, t), D(A, n), D(N, r), I.disabled = !J(j), D(R, i), B.disabled = !J(j) || !J(V), D(te, a), re.disabled = !J(j) || !J(ne), D(W, o);
+							() => (M(Q), I(() => Q("removeQueueItem"))),
+							() => (M(It), q(t), I(() => It(q(t).startMillis))),
+							() => (M(It), q(t), I(() => It(q(t).endMillis)))
+						]), K("click", i, () => X(oe, q(oe).filter((e, t) => t !== n))), E(e, r);
+					}), _(W), R((e, t, n, r, i, a, o) => {
+						u(y, "max", q(C)), m(y, q(se)), y.disabled = !q(N), u(y, "aria-label", e), D(O, t), D(j, n), D(F, r), z.disabled = !q(N), D(V, i), ne.disabled = !q(N) || !q(ee), D(re, a), ie.disabled = !q(N) || !q(te), D(ae, o);
 					}, [
-						() => (M(Q), F(() => Q("rangePlayhead"))),
-						() => (M(At), F(() => At(0))),
-						() => (M(At), J(le), F(() => At(J(le)))),
-						() => (M(At), J(y), F(() => At(J(y)))),
-						() => (M(Q), F(() => Q("rangeSetStart"))),
-						() => (M(Q), F(() => Q("rangeSetEnd"))),
-						() => (M(Q), F(() => Q("rangeAdd")))
-					]), m(i, "clientWidth", (e) => Z(fe, e)), q("input", b, (e) => {
+						() => (M(Q), I(() => Q("rangePlayhead"))),
+						() => (M(It), I(() => It(0))),
+						() => (M(It), q(se), I(() => It(q(se)))),
+						() => (M(It), q(C), I(() => It(q(C)))),
+						() => (M(Q), I(() => Q("rangeSetStart"))),
+						() => (M(Q), I(() => Q("rangeSetEnd"))),
+						() => (M(Q), I(() => Q("rangeAdd")))
+					]), h(i, "clientWidth", (e) => X(fe, e)), K("input", y, (e) => {
 						let t = e.currentTarget;
-						Z(le, jt(Number(t.value), J(y), J(fe), J(v))), t.value = String(J(le));
-					}), q("click", I, ge), q("click", B, () => Z(de, J(le))), q("click", re, _e), E(e, t);
-				}, x = (e) => {
-					var t = Pa(), n = U(t, !0);
-					L((e) => D(n, e), [() => (M(Q), F(() => Q("rangeDurationUnavailable")))]), E(e, t);
+						X(se, Lt(Number(t.value), q(C), q(fe), q(x))), t.value = String(q(se));
+					}), K("click", z, ge), K("click", ne, () => X(de, q(se))), K("click", ie, _e), E(e, t);
+				}, b = (e) => {
+					var t = Ha(), n = H(t, !0);
+					R((e) => D(n, e), [() => (M(Q), I(() => Q("rangeDurationUnavailable")))]), E(e, t);
 				};
-				X(h, (e) => {
-					J(oe) === "chapters" ? e(_) : J(y) ? e(b, 1) : e(x, -1);
-				}), S(t), L((e) => {
-					D(a, J(I)), o.disabled = (J(j), J(se), J(ce), J(ue), F(() => !J(j) || !J(se).length && !J(ce).length && J(ue) === null)), D(s, e);
-				}, [() => (M(Q), F(() => Q("clearSelection")))]), q("click", o, me), E(e, t);
+				J(p, (e) => {
+					q(ie) === "chapters" ? e(g) : q(C) ? e(y, 1) : e(b, -1);
+				}), _(t), R((e) => {
+					D(a, q(L)), o.disabled = (q(N), q(ae), q(oe), q(ce), I(() => !q(N) || !q(ae).length && !q(oe).length && q(ce) === null)), D(s, e);
+				}, [() => (M(Q), I(() => Q("clearSelection")))]), K("click", o, he), E(e, t);
 			};
-			X(a, (e) => {
-				J(_), F(() => J(_)?.choice.contentKind) && e(o);
-			}), E(e, r);
+			J(a, (e) => {
+				q(b), I(() => q(b)?.choice.contentKind) && e(o);
+			}), E(e, n);
 		},
 		$$slots: { default: !0 }
-	}), b(), s();
+	}), S(), p();
 }
-pe([
+ge([
 	"click",
 	"change",
 	"input"
 ]);
 // src/popup/pages/SubtitlePage.svelte
-var Ga = _("<div class=\"subtitle-picker-actions svelte-jif6ja\" role=\"group\"><!> <span class=\"subtitle-page-title svelte-jif6ja\"> </span> <button type=\"button\" class=\"button subtitle-dialog-action\"> </button></div>"), Ka = _("<button type=\"button\"> </button>"), qa = _("<div class=\"subtitle-section svelte-jif6ja\"> </div>"), Ja = _("<div class=\"subtitle-section svelte-jif6ja\"><div> </div> <div class=\"subtitle-sources svelte-jif6ja\" role=\"group\"></div></div> <div class=\"subtitle-section subtitle-target-section svelte-jif6ja\"><div> </div> <div class=\"subtitle-tip svelte-jif6ja\"> </div></div>", 1), Ya = _("<button type=\"button\"><span class=\"svelte-jif6ja\"> </span> <span class=\"svelte-jif6ja\"> </span></button>"), Xa = _("<div class=\"subtitle-table\" role=\"group\"><div class=\"subtitle-table-header svelte-jif6ja\"><span> </span> <span> </span></div> <!></div>"), Za = _("<!> <!>", 1), Qa = _("<!> <div class=\"subtitle-tabs svelte-jif6ja\" role=\"group\"></div> <!>", 1);
-function $a(e, t) {
-	r(t, !1);
-	let n = () => h($, "$controller", o), [o, s] = i(), u = A(), d = A(), f = A(), p = A(), m = A(), g = A(), _ = A(), v = A(), y = A(), C = A(), k = A(), j = x(t, "itemIndex", 8), ee = [
+var $a = y("<div class=\"subtitle-picker-actions svelte-jif6ja\" role=\"group\"><!> <span class=\"subtitle-page-title svelte-jif6ja\"> </span> <button type=\"button\" class=\"button subtitle-dialog-action\"> </button></div>"), eo = y("<button type=\"button\"> </button>"), to = y("<div class=\"subtitle-section svelte-jif6ja\"> </div>"), no = y("<div class=\"subtitle-section svelte-jif6ja\"><div> </div> <div class=\"subtitle-sources svelte-jif6ja\" role=\"group\"></div></div> <div class=\"subtitle-section subtitle-target-section svelte-jif6ja\"><div> </div> <div class=\"subtitle-tip svelte-jif6ja\"> </div></div>", 1), ro = y("<button type=\"button\"><span class=\"svelte-jif6ja\"> </span> <span class=\"svelte-jif6ja\"> </span></button>"), io = y("<div class=\"subtitle-table\" role=\"group\"><div class=\"subtitle-table-header svelte-jif6ja\"><span> </span> <span> </span></div> <!></div>"), ao = y("<!> <!>", 1), oo = y("<!> <div class=\"subtitle-tabs svelte-jif6ja\" role=\"group\"></div> <!>", 1);
+function so(e, r) {
+	l(r, !1);
+	let i = () => o($, "$controller", f), [f, p] = c(), m = Z(), h = Z(), g = Z(), v = Z(), y = Z(), b = Z(), x = Z(), C = Z(), k = Z(), j = Z(), N = Z(), P = Y(r, "itemIndex", 8), F = [
 		["none", "noSubtitles"],
 		["original", "subtitleOriginalTab"],
 		["automatic", "subtitleAutomaticTab"]
-	], I = A(null), z = A(null);
-	function B(e) {
-		J(C) && e !== J(z).tab && Z(z, {
+	], L = Z(null), B = Z(null);
+	function V(e) {
+		q(j) && e !== q(B).tab && X(B, {
 			tab: e,
 			source: "",
 			key: ""
 		});
 	}
-	function V(e) {
-		J(C) && Xt(e) !== J(_) && Z(z, {
-			...J(z),
-			source: Xt(e),
+	function ee(e) {
+		q(j) && nn(e) !== q(x) && X(B, {
+			...q(B),
+			source: nn(e),
 			key: ""
 		});
 	}
-	function ne(e) {
-		J(C) && Z(z, {
-			...J(z),
-			source: Xt(e),
-			key: Yt(e)
+	function te(e) {
+		q(j) && X(B, {
+			...q(B),
+			source: nn(e),
+			key: tn(e)
 		});
 	}
-	function W(e = J(y)) {
-		J(C) && (J(z).tab === "none" || e && J(v).some((t) => Yt(t) === Yt(e))) && ($.setSubtitle(J(u), J(z).tab === "none" ? "" : Yt(e)), be((e) => e.views.main?.router.back()));
+	function ne(e = q(k)) {
+		q(j) && (q(B).tab === "none" || e && q(C).some((t) => tn(t) === tn(e))) && ($.setSubtitle(q(m), q(B).tab === "none" ? "" : tn(e)), xe((e) => e.views.main?.router.back()));
 	}
-	G(() => M(j()), () => {
-		Z(u, Number(j()));
-	}), G(() => n(), () => {
-		Z(d, n());
-	}), G(() => (J(d), J(u)), () => {
-		Z(f, Un(J(d), J(u)));
-	}), G(() => J(f), () => {
-		Z(p, J(f)?.subtitles || []);
-	}), G(() => (J(f), J(d), J(u), Dn), () => {
-		Z(m, J(f) ? JSON.stringify([
-			J(d).sourceTabId,
-			J(d).sourceUrl,
-			J(d).unifiedAnalysis?.request?.startedAt,
-			J(u),
-			Dn(J(f).item)
+	W(() => M(P()), () => {
+		X(m, Number(P()));
+	}), W(() => i(), () => {
+		X(h, i());
+	}), W(() => (q(h), q(m)), () => {
+		X(g, Yn(q(h), q(m)));
+	}), W(() => q(g), () => {
+		X(v, q(g)?.subtitles || []);
+	}), W(() => (q(g), q(h), q(m), Nn), () => {
+		X(y, q(g) ? JSON.stringify([
+			q(h).sourceTabId,
+			q(h).sourceUrl,
+			q(h).unifiedAnalysis?.request?.startedAt,
+			q(m),
+			Nn(q(g).item)
 		]) : null);
-	}), G(() => (J(m), J(I), J(f), J(p), Yt), () => {
-		if (J(m) !== J(I)) {
-			Z(I, J(m));
-			let e = J(f) && en(J(p), J(f).choice);
-			Z(z, J(m) ? {
-				tab: Jt(e),
-				source: e ? Xt(e) : "",
-				key: Yt(e)
+	}), W(() => (q(y), q(L), q(g), q(v), tn), () => {
+		if (q(y) !== q(L)) {
+			X(L, q(y));
+			let e = q(g) && sn(q(v), q(g).choice);
+			X(B, q(y) ? {
+				tab: en(e),
+				source: e ? nn(e) : "",
+				key: tn(e)
 			} : null);
 		}
-	}), G(() => (J(z), J(p)), () => {
-		Z(g, J(z) ? nn(J(p), J(z).tab) : []);
-	}), G(() => (J(g), J(z)), () => {
-		Z(_, J(g).some((e) => Xt(e) === J(z)?.source) ? J(z).source : J(g).length ? Xt(J(g)[0]) : "");
-	}), G(() => (J(z), J(g), J(p), J(_)), () => {
-		Z(v, J(z)?.tab === "original" ? J(g) : J(z)?.tab === "automatic" ? rn(J(p), J(_)) : []);
-	}), G(() => (J(v), J(z)), () => {
-		Z(y, J(v).find((e) => Yt(e) === J(z)?.key));
-	}), G(() => (J(f), J(z), J(m), J(I), J(d), J(u)), () => {
-		Z(C, !!(J(f) && J(z) && J(m) === J(I) && !er(J(d), J(u))));
-	}), G(() => (J(C), J(z), J(y)), () => {
-		Z(k, J(C) && (J(z)?.tab === "none" || !!J(y)));
-	}), he(), re(), P(e, {
+	}), W(() => (q(B), q(v)), () => {
+		X(b, q(B) ? ln(q(v), q(B).tab) : []);
+	}), W(() => (q(b), q(B)), () => {
+		X(x, q(b).some((e) => nn(e) === q(B)?.source) ? q(B).source : q(b).length ? nn(q(b)[0]) : "");
+	}), W(() => (q(B), q(b), q(v), q(x)), () => {
+		X(C, q(B)?.tab === "original" ? q(b) : q(B)?.tab === "automatic" ? un(q(v), q(x)) : []);
+	}), W(() => (q(C), q(B)), () => {
+		X(k, q(C).find((e) => tn(e) === q(B)?.key));
+	}), W(() => (q(g), q(B), q(y), q(L), q(h), q(m)), () => {
+		X(j, !!(q(g) && q(B) && q(y) === q(L) && !or(q(h), q(m))));
+	}), W(() => (q(j), q(B), q(k)), () => {
+		X(N, q(j) && (q(B)?.tab === "none" || !!q(k)));
+	}), ve(), t(), le(e, {
 		name: "subtitle-picker",
 		children: (e, t) => {
-			var n = Qa(), r = K(n);
-			ie(r, {
+			var r = oo(), i = U(r);
+			me(i, {
 				children: (e, t) => {
-					var n = Ga(), r = Y(n);
-					te(r, {
+					var n = $a(), r = G(n);
+					ue(r, {
 						href: "#",
 						back: !0,
 						noLinkClass: !0,
 						class: "button subtitle-dialog-action",
 						children: (e, t) => {
-							ye();
-							var n = R();
-							L((e) => D(n, e), [() => (M(Q), F(() => Q("back")))]), E(e, n);
+							s();
+							var n = z();
+							R((e) => D(n, e), [() => (M(Q), I(() => Q("back")))]), E(e, n);
 						},
 						$$slots: { default: !0 }
 					});
-					var i = H(r, 2), a = U(i, !0), o = H(i, 2), s = U(o, !0);
-					S(n), L((e, t, r) => {
-						c(n, "aria-label", e), D(a, t), o.disabled = !J(k), D(s, r);
+					var i = A(r, 2), a = H(i, !0), o = A(i, 2), c = H(o, !0);
+					_(n), R((e, t, r) => {
+						u(n, "aria-label", e), D(a, t), o.disabled = !q(N), D(c, r);
 					}, [
-						() => (M(Q), F(() => Q("subtitles"))),
-						() => (M(Q), F(() => Q("subtitles"))),
-						() => (M(Q), F(() => Q("confirm")))
-					]), q("click", o, () => W()), E(e, n);
+						() => (M(Q), I(() => Q("subtitles"))),
+						() => (M(Q), I(() => Q("subtitles"))),
+						() => (M(Q), I(() => Q("confirm")))
+					]), K("click", o, () => ne()), E(e, n);
 				},
 				$$slots: { default: !0 }
 			});
-			var i = H(r, 2);
-			T(i, 5, () => ee, l, (e, t) => {
-				var n = xe(() => a(J(t), 2));
-				let r = () => J(n)[0], i = () => J(n)[1];
-				var o = Ka();
+			var o = A(i, 2);
+			T(o, 5, () => F, d, (e, t) => {
+				var r = be(() => n(q(t), 2));
+				let i = () => q(r)[0], a = () => q(r)[1];
+				var o = eo();
 				let s;
-				var l = U(o, !0);
-				L((e) => {
-					s = w(o, 1, "button svelte-jif6ja", null, s, { "button-active": J(z)?.tab === r() }), c(o, "aria-pressed", (J(z), r(), F(() => J(z)?.tab === r()))), o.disabled = !J(C), D(l, e);
-				}, [() => (M(Q), i(), F(() => Q(i())))]), q("click", o, () => B(r())), E(e, o);
-			}), S(i);
-			var o = H(i, 2), s = (e) => {
-				var t = qa(), n = U(t, !0);
-				L((e) => D(n, e), [() => (M(Q), F(() => Q("subtitleNoneHint")))]), E(e, t);
-			}, u = (e) => {
-				var t = O(), n = K(t), r = (e) => {
-					var t = qa(), n = U(t, !0);
-					L((e) => D(n, e), [() => (M(Q), F(() => Q("subtitleEmptyTab")))]), E(e, t);
+				var c = H(o, !0);
+				R((e) => {
+					s = w(o, 1, "button svelte-jif6ja", null, s, { "button-active": q(B)?.tab === i() }), u(o, "aria-pressed", (q(B), i(), I(() => q(B)?.tab === i()))), o.disabled = !q(j), D(c, e);
+				}, [() => (M(Q), a(), I(() => Q(a())))]), K("click", o, () => V(i())), E(e, o);
+			}), _(o);
+			var c = A(o, 2), l = (e) => {
+				var t = to(), n = H(t, !0);
+				R((e) => D(n, e), [() => (M(Q), I(() => Q("subtitleNoneHint")))]), E(e, t);
+			}, f = (e) => {
+				var t = O(), n = U(t), r = (e) => {
+					var t = to(), n = H(t, !0);
+					R((e) => D(n, e), [() => (M(Q), I(() => Q("subtitleEmptyTab")))]), E(e, t);
 				}, i = (e) => {
-					var t = Za(), n = K(t), r = (e) => {
-						var t = Ja(), n = K(t), r = Y(n), i = U(r, !0), a = H(r, 2);
-						T(a, 5, () => J(g), l, (e, t) => {
-							var n = Ka();
+					var t = ao(), n = U(t), r = (e) => {
+						var t = no(), n = U(t), r = G(n), i = H(r, !0), a = A(r, 2);
+						T(a, 5, () => q(b), d, (e, t) => {
+							var n = eo();
 							let r;
-							var i = U(n, !0);
-							L((e, t, a) => {
-								r = w(n, 1, "button svelte-jif6ja", null, r, { "button-active": e }), c(n, "aria-pressed", t), n.disabled = !J(C), D(i, a);
+							var i = H(n, !0);
+							R((e, t, a) => {
+								r = w(n, 1, "button svelte-jif6ja", null, r, { "button-active": e }), u(n, "aria-pressed", t), n.disabled = !q(j), D(i, a);
 							}, [
-								() => Xt(J(t)) === J(_),
-								() => (M(Xt), J(t), J(_), F(() => Xt(J(t)) === J(_))),
-								() => (M(Zt), J(t), F(() => Zt(J(t))))
-							]), q("click", n, () => V(J(t))), E(e, n);
-						}), S(a), S(n);
-						var o = H(n, 2), s = Y(o), u = U(s, !0), d = H(s, 2), f = U(d, !0);
-						S(o), L((e, t, n, r) => {
-							D(i, e), c(a, "aria-label", t), D(u, n), D(f, r);
+								() => nn(q(t)) === q(x),
+								() => (M(nn), q(t), q(x), I(() => nn(q(t)) === q(x))),
+								() => (M(rn), q(t), I(() => rn(q(t))))
+							]), K("click", n, () => ee(q(t))), E(e, n);
+						}), _(a), _(n);
+						var o = A(n, 2), s = G(o), c = H(s, !0), l = A(s, 2), f = H(l, !0);
+						_(o), R((e, t, n, r) => {
+							D(i, e), u(a, "aria-label", t), D(c, n), D(f, r);
 						}, [
-							() => (M(Q), F(() => Q("subtitleSourceLanguage"))),
-							() => (M(Q), F(() => Q("subtitleSourceLanguage"))),
-							() => (M(Q), F(() => Q("subtitleTranslationTarget"))),
-							() => (M(Q), F(() => Q("subtitleTranslationTip")))
+							() => (M(Q), I(() => Q("subtitleSourceLanguage"))),
+							() => (M(Q), I(() => Q("subtitleSourceLanguage"))),
+							() => (M(Q), I(() => Q("subtitleTranslationTarget"))),
+							() => (M(Q), I(() => Q("subtitleTranslationTip")))
 						]), E(e, t);
 					}, i = (e) => {
-						var t = qa(), n = U(t, !0);
-						L((e) => D(n, e), [() => (M(Q), F(() => Q("subtitleAvailable")))]), E(e, t);
+						var t = to(), n = H(t, !0);
+						R((e) => D(n, e), [() => (M(Q), I(() => Q("subtitleAvailable")))]), E(e, t);
 					};
-					X(n, (e) => {
-						J(z), F(() => J(z).tab === "automatic") ? e(r) : e(i, -1);
+					J(n, (e) => {
+						q(B), I(() => q(B).tab === "automatic") ? e(r) : e(i, -1);
 					});
-					var a = H(n, 2), o = (e) => {
-						var t = Xa(), n = Y(t), r = Y(n), i = U(r, !0), a = H(r, 2), o = U(a, !0);
-						S(n);
-						var s = H(n, 2);
-						T(s, 1, () => J(v), (e) => Yt(e), (e, t) => {
-							let n = N(() => (M(Yt), J(t), J(z), F(() => Yt(J(t)) === J(z).key)));
-							var r = Ya();
+					var o = A(n, 2), s = (e) => {
+						var t = io(), n = G(t), r = G(n), i = H(r, !0), o = A(r, 2), s = H(o, !0);
+						_(n);
+						var c = A(n, 2);
+						T(c, 1, () => q(C), (e) => tn(e), (e, t) => {
+							let n = a(() => (M(tn), q(t), q(B), I(() => tn(q(t)) === q(B).key)));
+							var r = ro();
 							let i;
-							var a = Y(r), o = U(a, !0), s = H(a, 2), l = U(s, !0);
-							S(r), L((e) => {
-								i = w(r, 1, "subtitle-table-row svelte-jif6ja", null, i, { selected: J(n) }), c(r, "aria-pressed", J(n)), r.disabled = !J(C), D(o, e), D(l, (J(t), F(() => J(t).ext || "—")));
-							}, [() => (J(z), M(Qt), J(t), M(Zt), F(() => J(z).tab === "automatic" ? Qt(J(t)) : Zt(J(t))))]), q("click", r, () => ne(J(t))), q("dblclick", r, () => W(J(t))), E(e, r);
-						}), S(t), L((e, n, r) => {
-							c(t, "aria-label", e), D(i, n), D(o, r);
+							var o = G(r), s = H(o, !0), c = A(o, 2), l = H(c, !0);
+							_(r), R((e) => {
+								i = w(r, 1, "subtitle-table-row svelte-jif6ja", null, i, { selected: q(n) }), u(r, "aria-pressed", q(n)), r.disabled = !q(j), D(s, e), D(l, (q(t), I(() => q(t).ext || "—")));
+							}, [() => (q(B), M(an), q(t), M(rn), I(() => q(B).tab === "automatic" ? an(q(t)) : rn(q(t))))]), K("click", r, () => te(q(t))), K("dblclick", r, () => ne(q(t))), E(e, r);
+						}), _(t), R((e, n, r) => {
+							u(t, "aria-label", e), D(i, n), D(s, r);
 						}, [
-							() => (M(Q), F(() => Q("subtitles"))),
-							() => (M(Q), J(z), F(() => Q(J(z).tab === "automatic" ? "subtitleTarget" : "language"))),
-							() => (M(Q), F(() => Q("subtitleFormat")))
+							() => (M(Q), I(() => Q("subtitles"))),
+							() => (M(Q), q(B), I(() => Q(q(B).tab === "automatic" ? "subtitleTarget" : "language"))),
+							() => (M(Q), I(() => Q("subtitleFormat")))
 						]), E(e, t);
-					}, s = (e) => {
-						var t = qa(), n = U(t, !0);
-						L((e) => D(n, e), [() => (M(Q), F(() => Q("subtitleEmptySource")))]), E(e, t);
+					}, c = (e) => {
+						var t = to(), n = H(t, !0);
+						R((e) => D(n, e), [() => (M(Q), I(() => Q("subtitleEmptySource")))]), E(e, t);
 					};
-					X(a, (e) => {
-						J(v), F(() => J(v).length) ? e(o) : e(s, -1);
+					J(o, (e) => {
+						q(C), I(() => q(C).length) ? e(s) : e(c, -1);
 					}), E(e, t);
 				};
-				X(n, (e) => {
-					J(g), F(() => !J(g).length) ? e(r) : e(i, -1);
+				J(n, (e) => {
+					q(b), I(() => !q(b).length) ? e(r) : e(i, -1);
 				}), E(e, t);
 			};
-			X(o, (e) => {
-				J(z), F(() => J(z)?.tab === "none") ? e(s) : J(z) && e(u, 1);
-			}), L((e) => c(i, "aria-label", e), [() => (M(Q), F(() => Q("subtitles")))]), E(e, n);
+			J(c, (e) => {
+				q(B), I(() => q(B)?.tab === "none") ? e(l) : q(B) && e(f, 1);
+			}), R((e) => u(o, "aria-label", e), [() => (M(Q), I(() => Q("subtitles")))]), E(e, r);
 		},
 		$$slots: { default: !0 }
-	}), b(), s();
+	}), S(), p();
 }
-pe(["click", "dblclick"]);
+ge(["click", "dblclick"]);
 // src/popup/routes.js
-var eo = [
+var co = [
 	{
 		path: "/",
-		component: Fi
-	},
-	{
-		path: "/gallery/:galleryIndex/",
-		component: zi
-	},
-	{
-		path: "/gallery/:galleryIndex/format/",
 		component: Ui
 	},
 	{
+		path: "/gallery/:galleryIndex/",
+		component: qi
+	},
+	{
+		path: "/gallery/:galleryIndex/format/",
+		component: Zi
+	},
+	{
 		path: "/gallery/:galleryIndex/range/",
-		component: Ji
+		component: na
 	},
 	{
 		path: "/item/:itemIndex/format/:formatKind/",
-		component: ka
+		component: La
 	},
 	{
 		path: "/item/:itemIndex/range/",
-		component: Wa
+		component: Qa
 	},
 	{
 		path: "/item/:itemIndex/subtitle/",
-		component: $a
+		component: so
 	}
-], to = _("<label class=\"tool-settings-row\"><input type=\"radio\" name=\"album-wheel\"/> <span> </span></label>"), no = _("<p role=\"status\" class=\"error-message\"> </p>"), ro = _("<div class=\"tool-settings-heading\"> </div> <div> </div> <!> <p class=\"tool-settings-hint\"> </p> <!>", 1), io = _("<!> <!>", 1), ao = _("<span> </span>"), oo = _("<!> <!> <!>", 1);
-function so(e, t) {
-	r(t, !1);
-	let n = () => h($, "$controller", a), [a, o] = i(), s = A(), c = A(null);
-	ve(() => {
+], lo = y("<label class=\"tool-settings-row\"><input type=\"radio\" name=\"album-wheel\"/> <span> </span></label>"), uo = y("<p role=\"status\" class=\"error-message\"> </p>"), fo = y("<div class=\"tool-settings-heading\"> </div> <div> </div> <!> <p class=\"tool-settings-hint\"> </p> <!>", 1), po = y("<!> <!>", 1), mo = y("<span> </span>"), ho = y("<!> <!> <!>", 1);
+function go(e, n) {
+	l(n, !1);
+	let r = () => o($, "$controller", u), [u, p] = c(), h = Z(), g = Z(null);
+	i(() => {
 		let e = async () => {
-			let e = await Bn().catch(() => void 0);
-			e !== void 0 && Z(c, e);
+			let e = await Kn().catch(() => void 0);
+			e !== void 0 && X(g, e);
 		};
 		return e(), window.addEventListener("focus", e), () => window.removeEventListener("focus", e);
-	}), G(() => n(), () => {
-		Z(s, n());
-	}), he(), re();
-	var d = oo(), p = K(d);
-	ge(p, {
+	}), W(() => r(), () => {
+		X(h, r());
+	}), ve(), t();
+	var y = ho(), b = U(y);
+	V(b, {
 		inset: !0,
 		class: "tool-settings",
 		children: (e, t) => {
-			var n = ro(), r = K(n), i = U(r, !0), a = H(r, 2), o = U(a, !0), c = H(a, 2);
-			T(c, 0, () => ["zoom", "navigate"], l, (e, t) => {
-				var n = to(), r = Y(n);
-				g(r);
-				var i = H(r, 2), a = U(i, !0);
-				S(n), L((e) => {
-					f(r, t), u(r, (J(s), F(() => J(s).albumWheelMode === t))), r.disabled = (J(s), F(() => !J(s).preferencesLoaded || J(s).albumPreferenceSaving)), D(a, e);
-				}, [() => (M(Q), F(() => Q(t === "zoom" ? "albumWheelZoom" : "albumWheelNavigate")))]), q("change", r, () => $.setAlbumWheelMode(t)), E(e, n);
+			var n = fo(), r = U(n), i = H(r, !0), a = A(r, 2), o = H(a, !0), s = A(a, 2);
+			T(s, 0, () => ["zoom", "navigate"], d, (e, t) => {
+				var n = lo(), r = G(n);
+				v(r);
+				var i = A(r, 2), a = H(i, !0);
+				_(n), R((e) => {
+					m(r, t), f(r, (q(h), I(() => q(h).albumWheelMode === t))), r.disabled = (q(h), I(() => !q(h).preferencesLoaded || q(h).albumPreferenceSaving)), D(a, e);
+				}, [() => (M(Q), I(() => Q(t === "zoom" ? "albumWheelZoom" : "albumWheelNavigate")))]), K("change", r, () => $.setAlbumWheelMode(t)), E(e, n);
 			});
-			var d = H(c, 2), p = U(d, !0), m = H(d, 2), h = (e) => {
-				var t = no(), n = U(t, !0);
-				L(() => D(n, (J(s), F(() => J(s).albumSettingsMessage)))), E(e, t);
+			var c = A(s, 2), l = H(c, !0), u = A(c, 2), p = (e) => {
+				var t = uo(), n = H(t, !0);
+				R(() => D(n, (q(h), I(() => q(h).albumSettingsMessage)))), E(e, t);
 			};
-			X(m, (e) => {
-				J(s), F(() => J(s).albumSettingsMessage) && e(h);
-			}), L((e, t, n) => {
-				D(i, e), D(o, t), D(p, n);
+			J(u, (e) => {
+				q(h), I(() => q(h).albumSettingsMessage) && e(p);
+			}), R((e, t, n) => {
+				D(i, e), D(o, t), D(l, n);
 			}, [
-				() => (M(Q), F(() => Q("albumSettings"))),
-				() => (M(Q), F(() => Q("albumWheelOperation"))),
-				() => (M(Q), F(() => Q("albumWheelHint")))
+				() => (M(Q), I(() => Q("albumSettings"))),
+				() => (M(Q), I(() => Q("albumWheelOperation"))),
+				() => (M(Q), I(() => Q("albumWheelHint")))
 			]), E(e, n);
 		},
 		$$slots: { default: !0 }
 	});
-	var m = H(p, 2);
-	z(m, {
+	var x = A(b, 2);
+	_e(x, {
 		strong: !0,
 		dividers: !0,
 		outline: !0,
 		inset: !0,
 		children: (e, t) => {
-			var n = io(), r = K(n);
+			var n = po(), r = U(n);
 			{
 				let e = (e) => {
-					var t = O(), n = K(t), r = (e) => {
-						k(e, {});
+					var t = O(), n = U(t), r = (e) => {
+						ee(e, {});
 					}, i = (e) => {
 						{
-							let t = N(() => !J(c));
-							V(e, {
+							let t = a(() => !q(g));
+							se(e, {
 								small: !0,
 								fill: !0,
 								get disabled() {
-									return J(t);
+									return q(t);
 								},
-								onClick: () => $.saveSiteCookies(J(c)),
+								onClick: () => $.saveSiteCookies(q(g)),
 								children: (e, t) => {
-									ye();
-									var n = R();
-									L((e) => D(n, e), [() => (M(Q), F(() => Q("save")))]), E(e, n);
+									s();
+									var n = z();
+									R((e) => D(n, e), [() => (M(Q), I(() => Q("save")))]), E(e, n);
 								},
 								$$slots: { default: !0 }
 							});
 						}
 					};
-					X(n, (e) => {
-						J(s), F(() => J(s).cookieSaveRunning) ? e(r) : e(i, -1);
+					J(n, (e) => {
+						q(h), I(() => q(h).cookieSaveRunning) ? e(r) : e(i, -1);
 					}), E(e, t);
-				}, t = N(() => (M(Q), F(() => Q("saveSiteCookies")))), n = N(() => (M(Q), F(() => Q("saveSiteCookiesHint"))));
-				ce(r, {
+				}, t = a(() => (M(Q), I(() => Q("saveSiteCookies")))), n = a(() => (M(Q), I(() => Q("saveSiteCookiesHint"))));
+				L(r, {
 					get title() {
-						return J(t);
+						return q(t);
 					},
 					get footer() {
-						return J(n);
+						return q(n);
 					},
 					after: e,
 					$$slots: { after: !0 }
 				});
 			}
-			var i = H(r, 2);
+			var i = A(r, 2);
 			{
-				let e = N(() => (J(c), M(Q), F(() => J(c) ? new URL(J(c).origin).hostname : Q("cookieSaveNoPage"))));
-				ce(i, { get title() {
-					return J(e);
+				let e = a(() => (q(g), M(Q), I(() => q(g) ? new URL(q(g).origin).hostname : Q("cookieSaveNoPage"))));
+				L(i, { get title() {
+					return q(e);
 				} });
 			}
 			E(e, n);
 		},
 		$$slots: { default: !0 }
 	});
-	var _ = H(m, 2), v = (e) => {
-		ge(e, {
+	var C = A(x, 2), k = (e) => {
+		V(e, {
 			strong: !0,
 			inset: !0,
 			children: (e, t) => {
-				var n = ao();
+				var n = mo();
 				let r;
-				var i = U(n, !0);
-				L(() => {
-					r = w(n, 1, "", null, r, { "error-message": J(s).cookieSaveError }), D(i, (J(s), F(() => J(s).cookieSaveMessage)));
+				var i = H(n, !0);
+				R(() => {
+					r = w(n, 1, "", null, r, { "error-message": q(h).cookieSaveError }), D(i, (q(h), I(() => q(h).cookieSaveMessage)));
 				}), E(e, n);
 			},
 			$$slots: { default: !0 }
 		});
 	};
-	X(_, (e) => {
-		J(s), F(() => J(s).cookieSaveMessage) && e(v);
-	}), E(e, d), b(), o();
+	J(C, (e) => {
+		q(h), I(() => q(h).cookieSaveMessage) && e(k);
+	}), E(e, y), S(), p();
 }
-pe(["change"]);
+ge(["change"]);
 // src/popup/export-operation-diagnostics.js
-async function co() {
+async function _o() {
 	let e = await chrome.runtime.sendMessage({ type: "GET_OPERATION_DIAGNOSTICS" });
 	if (!e?.ok || !Array.isArray(e.data)) throw Error("Diagnostic journal unavailable.");
 	let t = "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(e.data, null, 2));
@@ -5283,63 +5375,63 @@ async function co() {
 	});
 }
 // src/options/AboutSettings.svelte
-var lo = _("<p role=\"status\"> </p>"), uo = _("<div class=\"tool-settings-heading\"> </div> <!> <!>", 1), fo = _("<!> <!>", 1);
-function po(e, t) {
-	r(t, !1);
-	let n = chrome.runtime.getManifest().version, i = A("");
+var vo = y("<p role=\"status\"> </p>"), yo = y("<div class=\"tool-settings-heading\"> </div> <!> <!>", 1), bo = y("<!> <!>", 1);
+function xo(e, n) {
+	l(n, !1);
+	let r = chrome.runtime.getManifest().version, i = Z("");
 	async function a() {
 		try {
-			await co(), Z(i, Q("optionsDiagnosticsRequested"));
+			await _o(), X(i, Q("optionsDiagnosticsRequested"));
 		} catch {
-			Z(i, Q("optionsDiagnosticsFailed"));
+			X(i, Q("optionsDiagnosticsFailed"));
 		}
 	}
-	re();
-	var o = fo(), s = K(o);
-	ge(s, {
+	t();
+	var o = bo(), c = U(o);
+	V(c, {
 		inset: !0,
 		class: "extension-version",
 		children: (e, t) => {
-			ye();
-			var r = R();
-			L(() => D(r, `yt-dlp-gui v${n ?? ""}`)), E(e, r);
+			s();
+			var n = z();
+			R(() => D(n, `yt-dlp-gui v${r ?? ""}`)), E(e, n);
 		},
 		$$slots: { default: !0 }
 	});
-	var c = H(s, 2);
-	ge(c, {
+	var u = A(c, 2);
+	V(u, {
 		inset: !0,
 		class: "tool-settings",
 		children: (e, t) => {
-			var n = uo(), r = K(n), o = U(r, !0), s = H(r, 2);
-			V(s, {
+			var n = yo(), r = U(n), o = H(r, !0), c = A(r, 2);
+			se(c, {
 				small: !0,
 				fill: !0,
 				onClick: a,
 				children: (e, t) => {
-					ye();
-					var n = R();
-					L((e) => D(n, e), [() => Q("optionsExportDiagnostics")]), E(e, n);
+					s();
+					var n = z();
+					R((e) => D(n, e), [() => Q("optionsExportDiagnostics")]), E(e, n);
 				},
 				$$slots: { default: !0 }
 			});
-			var c = H(s, 2), l = (e) => {
-				var t = lo(), n = U(t, !0);
-				L(() => D(n, J(i))), E(e, t);
+			var l = A(c, 2), u = (e) => {
+				var t = vo(), n = H(t, !0);
+				R(() => D(n, q(i))), E(e, t);
 			};
-			X(c, (e) => {
-				J(i) && e(l);
-			}), L((e) => D(o, e), [() => Q("optionsDiagnostics")]), E(e, n);
+			J(l, (e) => {
+				q(i) && e(u);
+			}), R((e) => D(o, e), [() => Q("optionsDiagnostics")]), E(e, n);
 		},
 		$$slots: { default: !0 }
-	}), E(e, o), b();
+	}), E(e, o), S();
 }
 // src/options/AppUpdateSettings.svelte
-var mo = _("<p role=\"status\"> </p> <!>", 1), ho = _("<p role=\"status\"> </p>"), go = _("<div class=\"tool-settings-heading\"> </div> <div> </div> <!> <!> <!>", 1);
-function _o(e, t) {
-	r(t, !1);
-	let n = x(t, "version", 8), i = x(t, "pauseWatch", 8), a = x(t, "resumeWatch", 8), o = A(), s = A(), c, l = A(""), u = A(!1);
-	async function d(e) {
+var So = y("<p role=\"status\"> </p> <!>", 1), Co = y("<p role=\"status\"> </p>"), wo = y("<div class=\"tool-settings-heading\"> </div> <div> </div> <!> <!> <!>", 1);
+function To(e, n) {
+	l(n, !1);
+	let r = Y(n, "version", 8), o = Y(n, "pauseWatch", 8), c = Y(n, "resumeWatch", 8), u = Z(), d = Z(), f, p = Z(""), m = Z(!1);
+	async function h(e) {
 		let t = await chrome.runtime.sendMessage({
 			type: "YT_DLP_GUI_NATIVE_REQUEST",
 			request: { action: e }
@@ -5347,185 +5439,185 @@ function _o(e, t) {
 		if (!t?.ok) throw Error(t?.message || Q("hostRejected"));
 		return t.data;
 	}
-	function f() {
-		if (c) return c;
+	function g() {
+		if (f) return f;
 		let e = chrome.runtime.connect({ name: "yt-dlp-gui-app-update" });
-		return c = e, e.onMessage.addListener((t) => {
-			if (e !== c) return;
+		return f = e, e.onMessage.addListener((t) => {
+			if (e !== f) return;
 			if (!t?.ok) {
-				Z(l, t?.message || Q("hostRejected")), Z(s, void 0);
+				X(p, t?.message || Q("hostRejected")), X(d, void 0);
 				return;
 			}
 			let n = t.data;
-			n?.event === "appUpdateActive" ? (Z(s, n.request.action), n.progress && Z(o, n.progress)) : n?.event === "appUpdateProgress" ? Z(o, n.progress) : n?.event === "appUpdateComplete" && (Z(o, n.status), Z(s, void 0));
+			n?.event === "appUpdateActive" ? (X(d, n.request.action), n.progress && X(u, n.progress)) : n?.event === "appUpdateProgress" ? X(u, n.progress) : n?.event === "appUpdateComplete" && (X(u, n.status), X(d, void 0));
 		}), e.onDisconnect.addListener(() => {
 			let t = chrome.runtime.lastError?.message;
-			e === c && (c = void 0, J(s) && Z(l, t || Q("hostRejected")), Z(s, void 0));
+			e === f && (f = void 0, q(d) && X(p, t || Q("hostRejected")), X(d, void 0));
 		}), e;
 	}
-	ve(() => (f(), d("getAppUpdateStatus").then((e) => {
-		!J(s) && !J(o) && Z(o, e);
+	i(() => (g(), h("getAppUpdateStatus").then((e) => {
+		!q(d) && !q(u) && X(u, e);
 	}).catch((e) => {
-		Z(l, e.message);
+		X(p, e.message);
 	}), () => {
-		let e = c;
-		c = void 0, e?.disconnect();
+		let e = f;
+		f = void 0, e?.disconnect();
 	}));
-	function p(e) {
-		Z(s, e), Z(l, "");
+	function _(e) {
+		X(d, e), X(p, "");
 		try {
-			f().postMessage({ action: e });
+			g().postMessage({ action: e });
 		} catch (e) {
-			Z(l, e.message), Z(s, void 0);
+			X(p, e.message), X(d, void 0);
 		}
 	}
-	async function m() {
-		Z(s, "applyAppUpdate"), Z(l, ""), i()();
+	async function v() {
+		X(d, "applyAppUpdate"), X(p, ""), o()();
 		try {
-			await d("applyAppUpdate"), Z(u, !0), Z(o, void 0);
+			await h("applyAppUpdate"), X(m, !0), X(u, void 0);
 		} catch (e) {
-			Z(l, e.message), a()();
+			X(p, e.message), c()();
 		} finally {
-			Z(s, void 0);
+			X(d, void 0);
 		}
 	}
-	async function h() {
-		Z(s, "getAppUpdateStatus"), Z(l, "");
+	async function y() {
+		X(d, "getAppUpdateStatus"), X(p, "");
 		try {
-			Z(o, await d("getAppUpdateStatus")), Z(u, !1), J(o).status !== "Applying" && a()();
+			X(u, await h("getAppUpdateStatus")), X(m, !1), q(u).status !== "Applying" && c()();
 		} catch (e) {
-			Z(l, e.message);
+			X(p, e.message);
 		} finally {
-			Z(s, void 0);
+			X(d, void 0);
 		}
 	}
-	re(), ge(e, {
+	t(), V(e, {
 		inset: !0,
 		class: "tool-settings",
 		children: (e, t) => {
-			var r = go(), i = K(r), a = U(i, !0), c = H(i, 2), d = U(c, !0), f = H(c, 2), g = (e) => {
-				var t = mo(), n = K(t), r = U(n, !0), i = H(n, 2), a = (e) => {
+			var n = wo(), i = U(n), o = H(i, !0), c = A(i, 2), l = H(c, !0), f = A(c, 2), h = (e) => {
+				var t = So(), n = U(t), r = H(n, !0), i = A(n, 2), o = (e) => {
 					{
-						let t = N(() => !!J(s));
-						V(e, {
+						let t = a(() => !!q(d));
+						se(e, {
 							small: !0,
 							outline: !0,
 							get disabled() {
-								return J(t);
+								return q(t);
 							},
-							onClick: h,
+							onClick: y,
 							children: (e, t) => {
-								ye();
-								var n = R();
-								L((e) => D(n, e), [() => (M(Q), F(() => Q("applicationRefreshUpdateStatus")))]), E(e, n);
+								s();
+								var n = z();
+								R((e) => D(n, e), [() => (M(Q), I(() => Q("applicationRefreshUpdateStatus")))]), E(e, n);
 							},
 							$$slots: { default: !0 }
 						});
 					}
 				};
-				X(i, (e) => {
-					(J(u) || !J(s)) && e(a);
-				}), L((e) => D(r, e), [() => (M(Q), J(u), F(() => Q(J(u) ? "applicationUpdateScheduled" : "applicationUpdateInProgress")))]), E(e, t);
-			}, _ = (e) => {
-				var t = O(), n = K(t), r = (e) => {
+				J(i, (e) => {
+					(q(m) || !q(d)) && e(o);
+				}), R((e) => D(r, e), [() => (M(Q), q(m), I(() => Q(q(m) ? "applicationUpdateScheduled" : "applicationUpdateInProgress")))]), E(e, t);
+			}, g = (e) => {
+				var t = O(), n = U(t), r = (e) => {
 					{
-						let t = N(() => !!J(s));
-						V(e, {
+						let t = a(() => !!q(d));
+						se(e, {
 							small: !0,
 							fill: !0,
 							get disabled() {
-								return J(t);
+								return q(t);
 							},
-							onClick: m,
+							onClick: v,
 							children: (e, t) => {
-								ye();
-								var n = R();
-								L((e) => D(n, e), [() => (M(Q), F(() => Q("applicationApplyUpdate")))]), E(e, n);
+								s();
+								var n = z();
+								R((e) => D(n, e), [() => (M(Q), I(() => Q("applicationApplyUpdate")))]), E(e, n);
 							},
 							$$slots: { default: !0 }
 						});
 					}
 				}, i = (e) => {
 					{
-						let t = N(() => !!J(s));
-						V(e, {
+						let t = a(() => !!q(d));
+						se(e, {
 							small: !0,
 							fill: !0,
 							get disabled() {
-								return J(t);
+								return q(t);
 							},
-							onClick: () => p("stageAppUpdate"),
+							onClick: () => _("stageAppUpdate"),
 							children: (e, t) => {
-								ye();
-								var n = R();
-								L((e) => D(n, `${e ?? ""} ${J(o), F(() => J(o).latestVersion) ?? ""}`), [() => (M(Q), F(() => Q("sharedUpdateDependencyTool")))]), E(e, n);
+								s();
+								var n = z();
+								R((e) => D(n, `${e ?? ""} ${q(u), I(() => q(u).latestVersion) ?? ""}`), [() => (M(Q), I(() => Q("sharedUpdateDependencyTool")))]), E(e, n);
 							},
 							$$slots: { default: !0 }
 						});
 					}
-				}, a = (e) => {
+				}, o = (e) => {
 					{
-						let t = N(() => !!J(s));
-						V(e, {
+						let t = a(() => !!q(d));
+						se(e, {
 							small: !0,
 							outline: !0,
 							get disabled() {
-								return J(t);
+								return q(t);
 							},
-							onClick: () => p("checkAppUpdate"),
+							onClick: () => _("checkAppUpdate"),
 							children: (e, t) => {
-								ye();
-								var n = R();
-								L((e) => D(n, e), [() => (M(Q), F(() => Q("sharedCheckDependencyTools")))]), E(e, n);
+								s();
+								var n = z();
+								R((e) => D(n, e), [() => (M(Q), I(() => Q("sharedCheckDependencyTools")))]), E(e, n);
 							},
 							$$slots: { default: !0 }
 						});
 					}
 				};
-				X(n, (e) => {
-					J(o), F(() => J(o).status === "PendingRestart") ? e(r) : (J(o), F(() => J(o).status === "UpdateAvailable") ? e(i, 1) : e(a, -1));
+				J(n, (e) => {
+					q(u), I(() => q(u).status === "PendingRestart") ? e(r) : (q(u), I(() => q(u).status === "UpdateAvailable") ? e(i, 1) : e(o, -1));
 				}), E(e, t);
 			};
-			X(f, (e) => {
-				J(u), J(o), F(() => J(u) || J(o)?.status === "Applying") ? e(g) : (J(o), F(() => J(o)?.enabled) && e(_, 1));
+			J(f, (e) => {
+				q(m), q(u), I(() => q(m) || q(u)?.status === "Applying") ? e(h) : (q(u), I(() => q(u)?.enabled) && e(g, 1));
 			});
-			var v = H(f, 2), y = (e) => {
-				var t = ho(), n = U(t, !0);
-				L((e) => D(n, e), [() => (J(o), M(Q), F(() => J(o)?.status === "Downloading" && J(o).progress != null ? `${Q("sharedToolDownloading")} ${J(o).progress}%` : Q("sharedSettingsWorking")))]), E(e, t);
-			}, b = (e) => {
-				var t = ho(), n = U(t, !0);
-				L((e) => D(n, e), [() => (M(Q), F(() => Q("applicationUpToDate")))]), E(e, t);
+			var b = A(f, 2), x = (e) => {
+				var t = Co(), n = H(t, !0);
+				R((e) => D(n, e), [() => (q(u), M(Q), I(() => q(u)?.status === "Downloading" && q(u).progress != null ? `${Q("sharedToolDownloading")} ${q(u).progress}%` : Q("sharedSettingsWorking")))]), E(e, t);
+			}, S = (e) => {
+				var t = Co(), n = H(t, !0);
+				R((e) => D(n, e), [() => (M(Q), I(() => Q("applicationUpToDate")))]), E(e, t);
 			};
-			X(v, (e) => {
-				J(s) ? e(y) : (J(u), J(o), F(() => !J(u) && J(o)?.status === "UpToDate") && e(b, 1));
+			J(b, (e) => {
+				q(d) ? e(x) : (q(m), q(u), I(() => !q(m) && q(u)?.status === "UpToDate") && e(S, 1));
 			});
-			var x = H(v, 2), S = (e) => {
-				var t = ho();
+			var C = A(b, 2), T = (e) => {
+				var t = Co();
 				let n;
-				var r = U(t, !0);
-				L((e) => {
-					n = w(t, 1, "", null, n, { "error-message": e }), D(r, (J(l), J(o), F(() => J(l) || J(o).message)));
-				}, [() => !!J(l) || ["Failed", "PendingRestart"].includes(J(o)?.status)]), E(e, t);
+				var r = H(t, !0);
+				R((e) => {
+					n = w(t, 1, "", null, n, { "error-message": e }), D(r, (q(p), q(u), I(() => q(p) || q(u).message)));
+				}, [() => !!q(p) || ["Failed", "PendingRestart"].includes(q(u)?.status)]), E(e, t);
 			};
-			X(x, (e) => {
-				J(l), J(o), F(() => J(l) || J(o)?.message) && e(S);
-			}), L((e) => {
-				D(a, e), D(d, n());
-			}, [() => (M(Q), F(() => Q("applicationUpdate")))]), E(e, r);
+			J(C, (e) => {
+				q(p), q(u), I(() => q(p) || q(u)?.message) && e(T);
+			}), R((e) => {
+				D(o, e), D(l, r());
+			}, [() => (M(Q), I(() => Q("applicationUpdate")))]), E(e, n);
 		},
 		$$slots: { default: !0 }
-	}), b();
+	}), S();
 }
 // src/options/ConversionSettings.svelte
-var vo = _("<button type=\"button\"> </button>"), yo = _("<span class=\"svelte-vg3lmt\"> </span> <div class=\"conversion-choices svelte-vg3lmt\" role=\"group\"></div>", 1), bo = _("<div class=\"conversion-header svelte-vg3lmt\"><button type=\"button\" class=\"button svelte-vg3lmt\"> </button> <h2 class=\"svelte-vg3lmt\"> </h2></div> <div class=\"conversion-form svelte-vg3lmt\"></div>", 1);
-function xo(e, t) {
-	r(t, !1);
-	let n = x(t, "conversion", 8), i = x(t, "disabled", 8), a = x(t, "onEdit", 8), o = x(t, "onBack", 8), s = {
+var Eo = y("<button type=\"button\"> </button>"), Do = y("<span class=\"svelte-vg3lmt\"> </span> <div class=\"conversion-choices svelte-vg3lmt\" role=\"group\"></div>", 1), Oo = y("<div class=\"conversion-header svelte-vg3lmt\"><button type=\"button\" class=\"button svelte-vg3lmt\"> </button> <h2 class=\"svelte-vg3lmt\"> </h2></div> <div class=\"conversion-form svelte-vg3lmt\"></div>", 1);
+function ko(e, n) {
+	l(n, !1);
+	let r = Y(n, "conversion", 8), i = Y(n, "disabled", 8), a = Y(n, "onEdit", 8), o = Y(n, "onBack", 8), s = {
 		video: "conversionVideo",
 		audio: "conversionAudio",
 		container: "conversionContainer",
 		subtitle: "conversionSubtitle"
-	}, l = {
+	}, c = {
 		h264: "H.264",
 		hevc: "HEVC",
 		av1: "AV1",
@@ -5536,74 +5628,74 @@ function xo(e, t) {
 		mkv: "MKV",
 		mov: "MOV"
 	};
-	function u(e) {
-		return e === "auto" || e === "preserve" ? Q("conversionOriginal") : e === "embed" ? Q("conversionEmbed") : e === "burn" ? Q("conversionBurn") : l[e] ?? e;
+	function d(e) {
+		return e === "auto" || e === "preserve" ? Q("conversionOriginal") : e === "embed" ? Q("conversionEmbed") : e === "burn" ? Q("conversionBurn") : c[e] ?? e;
 	}
-	re(), ge(e, {
+	t(), V(e, {
 		inset: !0,
 		class: "tool-settings shared-settings-group",
 		children: (e, t) => {
-			var r = bo(), l = K(r), d = Y(l), f = U(d, !0), p = H(d, 2), m = U(p, !0);
-			S(l);
-			var h = H(l, 2);
-			T(h, 5, () => (M(n()), F(() => n().rows)), (e) => e.field, (e, t) => {
-				var n = yo(), r = K(n), o = U(r, !0), l = H(r, 2);
-				T(l, 5, () => (J(t), F(() => J(t).choices)), (e) => e.choice.value, (e, t) => {
-					var n = vo();
+			var n = Oo(), c = U(n), l = G(c), f = H(l, !0), p = A(l, 2), m = H(p, !0);
+			_(c);
+			var h = A(c, 2);
+			T(h, 5, () => (M(r()), I(() => r().rows)), (e) => e.field, (e, t) => {
+				var n = Do(), r = U(n), o = H(r, !0), c = A(r, 2);
+				T(c, 5, () => (q(t), I(() => q(t).choices)), (e) => e.choice.value, (e, t) => {
+					var n = Eo();
 					let r;
-					var o = U(n, !0);
-					L((e) => {
+					var o = H(n, !0);
+					R((e) => {
 						r = w(n, 1, "button svelte-vg3lmt", null, r, {
-							"button-active": J(t).selected,
-							incompatible: !J(t).compatible && !J(t).selected
-						}), c(n, "aria-pressed", (J(t), F(() => J(t).selected))), n.disabled = i(), D(o, e);
-					}, [() => (J(t), F(() => u(J(t).choice.value)))]), q("click", n, () => a()({ conversionChoice: J(t).request })), E(e, n);
-				}), S(l), L((e) => {
-					c(r, "id", (J(t), F(() => "conversion-" + J(t).field))), D(o, e), c(l, "aria-labelledby", (J(t), F(() => "conversion-" + J(t).field)));
-				}, [() => (M(Q), J(t), F(() => Q(s[J(t).field])))]), E(e, n);
-			}), S(h), L((e, t) => {
+							"button-active": q(t).selected,
+							incompatible: !q(t).compatible && !q(t).selected
+						}), u(n, "aria-pressed", (q(t), I(() => q(t).selected))), n.disabled = i(), D(o, e);
+					}, [() => (q(t), I(() => d(q(t).choice.value)))]), K("click", n, () => a()({ conversionChoice: q(t).request })), E(e, n);
+				}), _(c), R((e) => {
+					u(r, "id", (q(t), I(() => "conversion-" + q(t).field))), D(o, e), u(c, "aria-labelledby", (q(t), I(() => "conversion-" + q(t).field)));
+				}, [() => (M(Q), q(t), I(() => Q(s[q(t).field])))]), E(e, n);
+			}), _(h), R((e, t) => {
 				D(f, e), D(m, t);
-			}, [() => (M(Q), F(() => Q("back"))), () => (M(Q), F(() => Q("advancedDownloadConversion")))]), q("click", d, function(...e) {
+			}, [() => (M(Q), I(() => Q("back"))), () => (M(Q), I(() => Q("advancedDownloadConversion")))]), K("click", l, function(...e) {
 				o()?.apply(this, e);
-			}), E(e, r);
+			}), E(e, n);
 		},
 		$$slots: { default: !0 }
-	}), b();
+	}), S();
 }
-pe(["click"]);
+ge(["click"]);
 // src/options/AdvancedSettings.svelte
-var So = _("<label class=\"tool-settings-row svelte-mq9zdz\"><input type=\"checkbox\"/> <span class=\"svelte-mq9zdz\"> </span></label>"), Co = _("<button type=\"button\"> </button>"), wo = _("<span class=\"svelte-mq9zdz\"> </span> <div class=\"shared-post-process svelte-mq9zdz\" role=\"group\"></div>", 1), To = _("<input class=\"shared-text-field svelte-mq9zdz\" type=\"text\" spellcheck=\"false\"/>"), Eo = _("<option> </option>"), Do = _("<h2 class=\"svelte-mq9zdz\"> </h2> <div class=\"shared-form svelte-mq9zdz\"><label for=\"yt-dlp-config\" class=\"svelte-mq9zdz\"> </label> <select id=\"yt-dlp-config\" class=\"shared-select-field svelte-mq9zdz\"><option> </option><!><!></select> <span class=\"svelte-mq9zdz\"> </span> <!></div>", 1), Oo = _("<p class=\"tool-settings-hint\"> </p>"), ko = _("<h2 class=\"svelte-mq9zdz\"> </h2> <div class=\"shared-form svelte-mq9zdz\"><span class=\"svelte-mq9zdz\"> </span> <div class=\"shared-field-stack svelte-mq9zdz\"><!> <!></div> <span class=\"svelte-mq9zdz\"> </span> <!> <label for=\"shared-impersonate\" class=\"svelte-mq9zdz\">--impersonate</label> <!></div>", 1), Ao = _("<div class=\"shared-post-process svelte-mq9zdz\"><label class=\"tool-settings-row svelte-mq9zdz\"><input type=\"checkbox\"/> <span class=\"svelte-mq9zdz\"> </span></label> <button type=\"button\" class=\"button svelte-mq9zdz\"> </button></div>"), jo = _("<h2 class=\"svelte-mq9zdz\"> </h2> <!> <div class=\"shared-form svelte-mq9zdz\"><!> <!> <!> <span class=\"svelte-mq9zdz\"> </span> <!></div>", 1), Mo = _("<span class=\"svelte-mq9zdz\"> </span> <!>", 1), No = _("<h2 class=\"svelte-mq9zdz\"> </h2> <div class=\"shared-form svelte-mq9zdz\"><label for=\"shared-concurrent-fragments\" class=\"svelte-mq9zdz\"> </label> <select id=\"shared-concurrent-fragments\" class=\"shared-select-field svelte-mq9zdz\"></select> <span class=\"svelte-mq9zdz\"> </span> <!> <label for=\"shared-limit-rate\" class=\"svelte-mq9zdz\"> </label> <!> <span class=\"svelte-mq9zdz\"> </span> <!> <!> <label for=\"shared-file-time\" class=\"svelte-mq9zdz\"> </label> <select id=\"shared-file-time\" class=\"shared-select-field svelte-mq9zdz\"></select></div>", 1), Po = _("<h2 class=\"svelte-mq9zdz\">Aria2</h2> <div class=\"shared-form svelte-mq9zdz\"><span class=\"svelte-mq9zdz\"> </span> <!></div>", 1), Fo = _("<!> <!> <!> <!> <!>", 1);
-function Io(e, t) {
-	r(t, !1);
-	let n = A(), i = (e, t = s, n = s) => {
-		var r = So(), i = Y(r);
-		g(i);
-		var a = H(i, 2), o = U(a, !0);
-		S(r), L((e) => {
-			u(i, (M(m()), t(), F(() => m()[t()]))), i.disabled = h(), D(o, e);
-		}, [() => (M(Q), n(), F(() => Q(n())))]), q("change", i, (e) => _()(t(), e.currentTarget.checked)), E(e, r);
-	}, o = (e, t = s, n = s) => {
-		var r = wo(), i = K(r), o = U(i, !0), u = H(i, 2);
-		T(u, 5, () => P, l, (e, n) => {
-			var r = xe(() => a(J(n), 2));
-			let i = () => J(r)[0], o = () => J(r)[1];
-			var s = Co();
-			let l;
-			var u = U(s, !0);
-			L((e, n) => {
-				l = w(s, 1, "button svelte-mq9zdz", null, l, { "button-active": m()[t()] === i() }), c(s, "aria-pressed", (M(m()), t(), i(), F(() => m()[t()] === i()))), s.disabled = e, D(u, n);
-			}, [() => (M(h()), M(p()), t(), F(() => h() || !Object.hasOwn(p(), t()))), () => (M(Q), o(), F(() => Q(o())))]), q("click", s, () => _()(t(), i())), E(e, s);
-		}), S(u), L((e) => {
-			c(i, "id", "shared-" + t()), D(o, e), c(u, "aria-labelledby", "shared-" + t());
-		}, [() => (M(Q), n(), F(() => Q(n())))]), E(e, r);
-	}, d = (e, t = s, n = s, r = s, i = s) => {
-		var a = To();
-		g(a), L(() => {
-			c(a, "id", t()), a.disabled = h(), f(a, (M(m()), n(), F(() => m()[n()]))), c(a, "aria-label", i()), c(a, "placeholder", r());
-		}), q("input", a, (e) => _()(n(), e.currentTarget.value, !1)), ue("blur", a, () => y()(n())), q("keydown", a, (e) => {
-			e.key === "Enter" && !e.isComposing && y()(n());
+var Ao = y("<label class=\"tool-settings-row svelte-mq9zdz\"><input type=\"checkbox\"/> <span class=\"svelte-mq9zdz\"> </span></label>"), jo = y("<button type=\"button\"> </button>"), Mo = y("<span class=\"svelte-mq9zdz\"> </span> <div class=\"shared-post-process svelte-mq9zdz\" role=\"group\"></div>", 1), No = y("<input class=\"shared-text-field svelte-mq9zdz\" type=\"text\" spellcheck=\"false\"/>"), Po = y("<option> </option>"), Fo = y("<h2 class=\"svelte-mq9zdz\"> </h2> <div class=\"shared-form svelte-mq9zdz\"><label for=\"yt-dlp-config\" class=\"svelte-mq9zdz\"> </label> <select id=\"yt-dlp-config\" class=\"shared-select-field svelte-mq9zdz\"><option> </option><!><!></select> <span class=\"svelte-mq9zdz\"> </span> <!></div>", 1), Io = y("<p class=\"tool-settings-hint\"> </p>"), Lo = y("<h2 class=\"svelte-mq9zdz\"> </h2> <div class=\"shared-form svelte-mq9zdz\"><span class=\"svelte-mq9zdz\"> </span> <div class=\"shared-field-stack svelte-mq9zdz\"><!> <!></div> <span class=\"svelte-mq9zdz\"> </span> <!> <label for=\"shared-impersonate\" class=\"svelte-mq9zdz\">--impersonate</label> <!></div>", 1), Ro = y("<div class=\"shared-post-process svelte-mq9zdz\"><label class=\"tool-settings-row svelte-mq9zdz\"><input type=\"checkbox\"/> <span class=\"svelte-mq9zdz\"> </span></label> <button type=\"button\" class=\"button svelte-mq9zdz\"> </button></div>"), zo = y("<h2 class=\"svelte-mq9zdz\"> </h2> <!> <div class=\"shared-form svelte-mq9zdz\"><!> <!> <!> <span class=\"svelte-mq9zdz\"> </span> <!></div>", 1), Bo = y("<span class=\"svelte-mq9zdz\"> </span> <!>", 1), Vo = y("<h2 class=\"svelte-mq9zdz\"> </h2> <div class=\"shared-form svelte-mq9zdz\"><label for=\"shared-concurrent-fragments\" class=\"svelte-mq9zdz\"> </label> <select id=\"shared-concurrent-fragments\" class=\"shared-select-field svelte-mq9zdz\"></select> <span class=\"svelte-mq9zdz\"> </span> <!> <label for=\"shared-limit-rate\" class=\"svelte-mq9zdz\"> </label> <!> <span class=\"svelte-mq9zdz\"> </span> <!> <!> <label for=\"shared-file-time\" class=\"svelte-mq9zdz\"> </label> <select id=\"shared-file-time\" class=\"shared-select-field svelte-mq9zdz\"></select></div>", 1), Ho = y("<h2 class=\"svelte-mq9zdz\">Aria2</h2> <div class=\"shared-form svelte-mq9zdz\"><span class=\"svelte-mq9zdz\"> </span> <!></div>", 1), Uo = y("<!> <!> <!> <!> <!>", 1);
+function Wo(e, r) {
+	l(r, !1);
+	let i = Z(), o = (e, t = ae, n = ae) => {
+		var r = Ao(), i = G(r);
+		v(i);
+		var a = A(i, 2), o = H(a, !0);
+		_(r), R((e) => {
+			f(i, (M(h()), t(), I(() => h()[t()]))), i.disabled = g(), D(o, e);
+		}, [() => (M(Q), n(), I(() => Q(n())))]), K("change", i, (e) => y()(t(), e.currentTarget.checked)), E(e, r);
+	}, s = (e, t = ae, r = ae) => {
+		var i = Mo(), a = U(i), o = H(a, !0), s = A(a, 2);
+		T(s, 5, () => P, d, (e, r) => {
+			var i = be(() => n(q(r), 2));
+			let a = () => q(i)[0], o = () => q(i)[1];
+			var s = jo();
+			let c;
+			var l = H(s, !0);
+			R((e, n) => {
+				c = w(s, 1, "button svelte-mq9zdz", null, c, { "button-active": h()[t()] === a() }), u(s, "aria-pressed", (M(h()), t(), a(), I(() => h()[t()] === a()))), s.disabled = e, D(l, n);
+			}, [() => (M(g()), M(p()), t(), I(() => g() || !Object.hasOwn(p(), t()))), () => (M(Q), o(), I(() => Q(o())))]), K("click", s, () => y()(t(), a())), E(e, s);
+		}), _(s), R((e) => {
+			u(a, "id", "shared-" + t()), D(o, e), u(s, "aria-labelledby", "shared-" + t());
+		}, [() => (M(Q), r(), I(() => Q(r())))]), E(e, i);
+	}, c = (e, t = ae, n = ae, r = ae, i = ae) => {
+		var a = No();
+		v(a), R(() => {
+			u(a, "id", t()), a.disabled = g(), m(a, (M(h()), n(), I(() => h()[n()]))), u(a, "aria-label", i()), u(a, "placeholder", r());
+		}), K("input", a, (e) => y()(n(), e.currentTarget.value, !1)), pe("blur", a, () => x()(n())), K("keydown", a, (e) => {
+			e.key === "Enter" && !e.isComposing && x()(n());
 		}), E(e, a);
-	}, p = x(t, "settings", 8), m = x(t, "draft", 8), h = x(t, "busy", 8), _ = x(t, "onEdit", 8), y = x(t, "onCommit", 8), C = x(t, "conversionSaving", 8), k = x(t, "onConversionEdit", 8), j = A(!1), ee = [
+	}, p = Y(r, "settings", 8), h = Y(r, "draft", 8), g = Y(r, "busy", 8), y = Y(r, "onEdit", 8), x = Y(r, "onCommit", 8), C = Y(r, "conversionSaving", 8), k = Y(r, "onConversionEdit", 8), j = Z(!1), N = [
 		["none", "advancedFileTimeNone"],
 		["use_upload_date", "advancedFileTimeUpload"],
 		["use_download_time", "advancedFileTimeDownload"]
@@ -5612,452 +5704,452 @@ function Io(e, t) {
 		["download", "advancedDownload"],
 		["embed", "advancedEmbed"]
 	];
-	G(() => M(p()), () => {
-		Z(n, [
+	W(() => M(p()), () => {
+		X(i, [
 			"thumbnailMode",
 			"subtitleMode",
 			"chapterMode"
 		].every((e) => Object.hasOwn(p(), e)));
-	}), he(), re();
-	var I = O(), R = K(I), z = (e) => {
+	}), ve(), t();
+	var F = O(), L = U(F), z = (e) => {
 		{
-			let t = N(() => h() || C());
-			xo(e, {
+			let t = a(() => g() || C());
+			ko(e, {
 				get conversion() {
-					return M(p()), F(() => p().downloadConversion);
+					return M(p()), I(() => p().downloadConversion);
 				},
 				get disabled() {
-					return J(t);
+					return q(t);
 				},
 				get onEdit() {
 					return k();
 				},
-				onBack: () => Z(j, !1)
+				onBack: () => X(j, !1)
 			});
 		}
 	}, B = (e) => {
-		var t = Fo(), r = K(t);
-		ge(r, {
+		var t = Uo(), r = U(t);
+		V(r, {
 			inset: !0,
 			class: "tool-settings shared-settings-group",
 			children: (e, t) => {
-				var n = Do(), r = K(n), a = U(r, !0), o = H(r, 2), s = Y(o), c = U(s, !0), l = H(s, 2), u = Y(l), d = U(u, !0);
+				var n = Fo(), r = U(n), i = H(r, !0), a = A(r, 2), s = G(a), c = H(s, !0), l = A(s, 2), u = G(l), d = H(u, !0);
 				u.value = u.__value = "";
-				var f = H(u), g = (e) => {
-					var t = Eo(), n = U(t, !0), r = {};
-					L((e) => {
-						D(n, e), r !== (r = (M(m()), F(() => m().ytDlpConfigPath))) && (t.value = (t.__value = r) ?? "");
-					}, [() => (M(m()), F(() => m().ytDlpConfigPath.split(/[\\/]/).at(-1)))]), E(e, t);
-				}, y = xe(() => (M(m()), M(p()), F(() => m().ytDlpConfigPath && !p().configFiles?.some((e) => e.path === m().ytDlpConfigPath))));
-				X(f, (e) => {
-					J(y) && e(g);
+				var f = A(u), m = (e) => {
+					var t = Po(), n = H(t, !0), r = {};
+					R((e) => {
+						D(n, e), r !== (r = (M(h()), I(() => h().ytDlpConfigPath))) && (t.value = (t.__value = r) ?? "");
+					}, [() => (M(h()), I(() => h().ytDlpConfigPath.split(/[\\/]/).at(-1)))]), E(e, t);
+				}, v = be(() => (M(h()), M(p()), I(() => h().ytDlpConfigPath && !p().configFiles?.some((e) => e.path === h().ytDlpConfigPath))));
+				J(f, (e) => {
+					q(v) && e(m);
 				});
-				var b = H(f);
-				T(b, 1, () => (M(p()), F(() => p().configFiles ?? [])), (e) => e.path, (e, t) => {
-					var n = Eo(), r = U(n, !0), i = {};
-					L(() => {
-						D(r, (J(t), F(() => J(t).name))), i !== (i = (J(t), F(() => J(t).path))) && (n.value = (n.__value = i) ?? "");
+				var x = A(f);
+				T(x, 1, () => (M(p()), I(() => p().configFiles ?? [])), (e) => e.path, (e, t) => {
+					var n = Po(), r = H(n, !0), i = {};
+					R(() => {
+						D(r, (q(t), I(() => q(t).name))), i !== (i = (q(t), I(() => q(t).path))) && (n.value = (n.__value = i) ?? "");
 					}), E(e, n);
-				}), S(l);
-				var x;
-				v(l);
-				var C = H(l, 2), w = U(C, !0), O = H(C, 2);
-				i(O, () => "forceAnalysis", () => "advancedForceAnalysis"), S(o), L((e, t, n, r) => {
-					D(a, e), D(c, t), l.disabled = h(), D(d, n), x !== (x = (M(m()), F(() => m().ytDlpConfigPath))) && (l.value = (l.__value = x) ?? "", Ce(l, x)), D(w, r);
+				}), _(l);
+				var S;
+				b(l);
+				var C = A(l, 2), w = H(C, !0), O = A(C, 2);
+				o(O, () => "forceAnalysis", () => "advancedForceAnalysis"), _(a), R((e, t, n, r) => {
+					D(i, e), D(c, t), l.disabled = g(), D(d, n), S !== (S = (M(h()), I(() => h().ytDlpConfigPath))) && (l.value = (l.__value = S) ?? "", Se(l, S)), D(w, r);
 				}, [
-					() => (M(Q), F(() => Q("advancedSource"))),
-					() => (M(Q), F(() => Q("advancedConfig"))),
-					() => (M(Q), F(() => Q("advancedNone"))),
-					() => (M(Q), F(() => Q("advancedAnalysis")))
-				]), q("change", l, (e) => _()("ytDlpConfigPath", e.currentTarget.value)), E(e, n);
+					() => (M(Q), I(() => Q("advancedSource"))),
+					() => (M(Q), I(() => Q("advancedConfig"))),
+					() => (M(Q), I(() => Q("advancedNone"))),
+					() => (M(Q), I(() => Q("advancedAnalysis")))
+				]), K("change", l, (e) => y()("ytDlpConfigPath", e.currentTarget.value)), E(e, n);
 			},
 			$$slots: { default: !0 }
 		});
-		var s = H(r, 2);
-		ge(s, {
+		var l = A(r, 2);
+		V(l, {
 			inset: !0,
 			class: "tool-settings shared-settings-group",
 			children: (e, t) => {
-				var n = ko(), r = K(n), a = U(r, !0), o = H(r, 2), s = Y(o), c = U(s, !0), l = H(s, 2), u = Y(l);
-				i(u, () => "proxyEnabled", () => "advancedEnableProxy");
-				var f = H(u, 2), p = (e) => {
+				var n = Lo(), r = U(n), i = H(r, !0), s = A(r, 2), l = G(s), u = H(l, !0), d = A(l, 2), f = G(d);
+				o(f, () => "proxyEnabled", () => "advancedEnableProxy");
+				var p = A(f, 2), m = (e) => {
 					{
-						let t = N(() => (M(Q), F(() => Q("sharedProxyUrl"))));
-						d(e, () => "shared-proxy-url", () => "proxyUrl", () => "protocol://ip:port", () => J(t));
+						let t = a(() => (M(Q), I(() => Q("sharedProxyUrl"))));
+						c(e, () => "shared-proxy-url", () => "proxyUrl", () => "protocol://ip:port", () => q(t));
 					}
-				}, h = (e) => {
-					var t = Oo(), n = U(t, !0);
-					L((e) => D(n, e), [() => (M(Q), F(() => Q("sharedProxyDesktopOnly")))]), E(e, t);
+				}, g = (e) => {
+					var t = Io(), n = H(t, !0);
+					R((e) => D(n, e), [() => (M(Q), I(() => Q("sharedProxyDesktopOnly")))]), E(e, t);
 				};
-				X(f, (e) => {
-					M(m()), F(() => m().proxyUrl !== null) ? e(p) : e(h, -1);
-				}), S(l);
-				var g = H(l, 2), _ = U(g, !0), v = H(g, 2);
-				i(v, () => "noCheckCertificates", () => "advancedSkipCertificate");
-				var y = H(v, 4);
-				d(y, () => "shared-impersonate", () => "impersonate", () => "chrome", () => "--impersonate"), S(o), L((e, t, n) => {
-					D(a, e), D(c, t), D(_, n);
+				J(p, (e) => {
+					M(h()), I(() => h().proxyUrl !== null) ? e(m) : e(g, -1);
+				}), _(d);
+				var v = A(d, 2), y = H(v, !0), b = A(v, 2);
+				o(b, () => "noCheckCertificates", () => "advancedSkipCertificate");
+				var x = A(b, 4);
+				c(x, () => "shared-impersonate", () => "impersonate", () => "chrome", () => "--impersonate"), _(s), R((e, t, n) => {
+					D(i, e), D(u, t), D(y, n);
 				}, [
-					() => (M(Q), F(() => Q("advancedNetwork"))),
-					() => (M(Q), F(() => Q("advancedProxy"))),
-					() => (M(Q), F(() => Q("advancedCertificate")))
+					() => (M(Q), I(() => Q("advancedNetwork"))),
+					() => (M(Q), I(() => Q("advancedProxy"))),
+					() => (M(Q), I(() => Q("advancedCertificate")))
 				]), E(e, n);
 			},
 			$$slots: { default: !0 }
 		});
-		var c = H(s, 2);
-		ge(c, {
+		var u = A(l, 2);
+		V(u, {
 			inset: !0,
 			class: "tool-settings shared-settings-group",
 			children: (e, t) => {
-				var r = jo(), i = K(r), a = U(i, !0), s = H(i, 2), c = (e) => {
-					var t = Oo(), n = U(t, !0);
-					L((e) => D(n, e), [() => (M(Q), F(() => Q("advancedPostProcessingHostUpdate")))]), E(e, t);
+				var n = zo(), r = U(n), a = H(r, !0), o = A(r, 2), c = (e) => {
+					var t = Io(), n = H(t, !0);
+					R((e) => D(n, e), [() => (M(Q), I(() => Q("advancedPostProcessingHostUpdate")))]), E(e, t);
 				};
-				X(s, (e) => {
-					J(n) || e(c);
+				J(o, (e) => {
+					q(i) || e(c);
 				});
-				var l = H(s, 2), d = Y(l);
-				o(d, () => "thumbnailMode", () => "advancedThumbnail");
-				var f = H(d, 2);
-				o(f, () => "subtitleMode", () => "advancedSubtitles");
-				var m = H(f, 2);
-				o(m, () => "chapterMode", () => "advancedChapters");
-				var _ = H(m, 2), v = U(_, !0), y = H(_, 2), b = (e) => {
-					var t = Ao(), n = Y(t), r = Y(n);
-					g(r);
-					var i = H(r, 2), a = U(i, !0);
-					S(n);
-					var o = H(n, 2), s = U(o);
-					S(t), L((e, t) => {
-						u(r, (M(p()), F(() => p().downloadConversion.enabled))), r.disabled = h() || C(), D(a, e), D(s, `${t ?? ""} ›`);
-					}, [() => (M(Q), F(() => Q("conversionEnable"))), () => (M(Q), F(() => Q("settings")))]), q("change", r, (e) => {
+				var l = A(o, 2), u = G(l);
+				s(u, () => "thumbnailMode", () => "advancedThumbnail");
+				var d = A(u, 2);
+				s(d, () => "subtitleMode", () => "advancedSubtitles");
+				var m = A(d, 2);
+				s(m, () => "chapterMode", () => "advancedChapters");
+				var h = A(m, 2), y = H(h, !0), b = A(h, 2), x = (e) => {
+					var t = Ro(), n = G(t), r = G(n);
+					v(r);
+					var i = A(r, 2), a = H(i, !0);
+					_(n);
+					var o = A(n, 2), s = H(o);
+					_(t), R((e, t) => {
+						f(r, (M(p()), I(() => p().downloadConversion.enabled))), r.disabled = g() || C(), D(a, e), D(s, `${t ?? ""} ›`);
+					}, [() => (M(Q), I(() => Q("conversionEnable"))), () => (M(Q), I(() => Q("settings")))]), K("change", r, (e) => {
 						let t = e.currentTarget.checked;
 						e.currentTarget.checked = p().downloadConversion.enabled, k()({ conversionEnabled: t });
-					}), q("click", o, () => Z(j, !0)), E(e, t);
-				}, x = (e) => {
-					var t = Oo(), n = U(t, !0);
-					L((e) => D(n, e), [() => (M(Q), F(() => Q("advancedPostProcessingHostUpdate")))]), E(e, t);
+					}), K("click", o, () => X(j, !0)), E(e, t);
+				}, S = (e) => {
+					var t = Io(), n = H(t, !0);
+					R((e) => D(n, e), [() => (M(Q), I(() => Q("advancedPostProcessingHostUpdate")))]), E(e, t);
 				};
-				X(y, (e) => {
-					M(p()), F(() => p().downloadConversion) ? e(b) : e(x, -1);
-				}), S(l), L((e, t) => {
-					D(a, e), D(v, t);
-				}, [() => (M(Q), F(() => Q("advancedPostProcessing"))), () => (M(Q), F(() => Q("advancedDownloadConversion")))]), E(e, r);
+				J(b, (e) => {
+					M(p()), I(() => p().downloadConversion) ? e(x) : e(S, -1);
+				}), _(l), R((e, t) => {
+					D(a, e), D(y, t);
+				}, [() => (M(Q), I(() => Q("advancedPostProcessing"))), () => (M(Q), I(() => Q("advancedDownloadConversion")))]), E(e, n);
 			},
 			$$slots: { default: !0 }
 		});
-		var f = H(c, 2);
-		ge(f, {
+		var m = A(u, 2);
+		V(m, {
 			inset: !0,
 			class: "tool-settings shared-settings-group",
 			children: (e, t) => {
-				var n = No(), r = K(n), o = U(r, !0), s = H(r, 2), c = Y(s), u = U(c, !0), f = H(c, 2);
-				T(f, 4, () => [
+				var r = Vo(), i = U(r), s = H(i, !0), l = A(i, 2), u = G(l), f = H(u, !0), m = A(u, 2);
+				T(m, 4, () => [
 					1,
 					2,
 					4,
 					8
-				], l, (e, t) => {
-					var n = Eo(), r = U(n, !0), i = {};
-					L(() => {
+				], d, (e, t) => {
+					var n = Po(), r = H(n, !0), i = {};
+					R(() => {
 						D(r, t), i !== (i = t) && (n.value = (n.__value = i) ?? "");
 					}), E(e, n);
-				}), S(f);
-				var g;
-				v(f);
-				var y = H(f, 2), b = U(y, !0), x = H(y, 2);
-				i(x, () => "liveFromStart", () => "advancedLiveFromStart");
-				var C = H(x, 2), w = U(C, !0), O = H(C, 2);
+				}), _(m);
+				var v;
+				b(m);
+				var x = A(m, 2), S = H(x, !0), C = A(x, 2);
+				o(C, () => "liveFromStart", () => "advancedLiveFromStart");
+				var w = A(C, 2), O = H(w, !0), k = A(w, 2);
 				{
-					let e = N(() => (M(Q), F(() => Q("advancedRateLimitHint")))), t = N(() => (M(Q), F(() => Q("advancedRateLimit"))));
-					d(O, () => "shared-limit-rate", () => "limitRate", () => J(e), () => J(t));
+					let e = a(() => (M(Q), I(() => Q("advancedRateLimitHint")))), t = a(() => (M(Q), I(() => Q("advancedRateLimit"))));
+					c(k, () => "shared-limit-rate", () => "limitRate", () => q(e), () => q(t));
 				}
-				var k = H(O, 2), A = U(k, !0), j = H(k, 2);
-				i(j, () => "chapterCompatibilityMode", () => "advancedChapterCompatibility");
-				var P = H(j, 2), I = (e) => {
-					var t = Mo(), n = K(t), r = U(n, !0), a = H(n, 2);
-					i(a, () => "alwaysShowDownloadRange", () => "alwaysShowDownloadRange"), L((e) => D(r, e), [() => (M(Q), F(() => Q("downloadRange")))]), E(e, t);
-				}, R = xe(() => (M(p()), F(() => Object.hasOwn(p(), "alwaysShowDownloadRange"))));
-				X(P, (e) => {
-					J(R) && e(I);
+				var j = A(k, 2), P = H(j, !0), F = A(j, 2);
+				o(F, () => "chapterCompatibilityMode", () => "advancedChapterCompatibility");
+				var L = A(F, 2), z = (e) => {
+					var t = Bo(), n = U(t), r = H(n, !0), i = A(n, 2);
+					o(i, () => "alwaysShowDownloadRange", () => "alwaysShowDownloadRange"), R((e) => D(r, e), [() => (M(Q), I(() => Q("downloadRange")))]), E(e, t);
+				}, B = be(() => (M(p()), I(() => Object.hasOwn(p(), "alwaysShowDownloadRange"))));
+				J(L, (e) => {
+					q(B) && e(z);
 				});
-				var z = H(P, 2), B = U(z, !0), V = H(z, 2);
-				T(V, 5, () => ee, l, (e, t) => {
-					var n = xe(() => a(J(t), 2));
-					let r = () => J(n)[0], i = () => J(n)[1];
-					var o = Eo(), s = U(o, !0), c = {};
-					L((e) => {
-						D(s, e), c !== (c = r()) && (o.value = (o.__value = c) ?? "");
-					}, [() => (M(Q), i(), F(() => Q(i())))]), E(e, o);
-				}), S(V);
-				var te;
-				v(V), S(s), L((e, t, n, r, i, a) => {
-					D(o, e), D(u, t), f.disabled = h(), g !== (g = (M(m()), F(() => m().concurrentFragments))) && (f.value = (f.__value = g) ?? "", Ce(f, g)), D(b, n), D(w, r), D(A, i), D(B, a), V.disabled = h(), te !== (te = (M(m()), F(() => m().fileTimeMode))) && (V.value = (V.__value = te) ?? "", Ce(V, te));
+				var V = A(L, 2), ee = H(V, !0), te = A(V, 2);
+				T(te, 5, () => N, d, (e, t) => {
+					var r = be(() => n(q(t), 2));
+					let i = () => q(r)[0], a = () => q(r)[1];
+					var o = Po(), s = H(o, !0), c = {};
+					R((e) => {
+						D(s, e), c !== (c = i()) && (o.value = (o.__value = c) ?? "");
+					}, [() => (M(Q), a(), I(() => Q(a())))]), E(e, o);
+				}), _(te);
+				var ne;
+				b(te), _(l), R((e, t, n, r, i, a) => {
+					D(s, e), D(f, t), m.disabled = g(), v !== (v = (M(h()), I(() => h().concurrentFragments))) && (m.value = (m.__value = v) ?? "", Se(m, v)), D(S, n), D(O, r), D(P, i), D(ee, a), te.disabled = g(), ne !== (ne = (M(h()), I(() => h().fileTimeMode))) && (te.value = (te.__value = ne) ?? "", Se(te, ne));
 				}, [
-					() => (M(Q), F(() => Q("advancedDownloadControl"))),
-					() => (M(Q), F(() => Q("advancedConcurrentFragments"))),
-					() => (M(Q), F(() => Q("advancedLiveStreams"))),
-					() => (M(Q), F(() => Q("advancedRateLimit"))),
-					() => (M(Q), F(() => Q("advancedChapters"))),
-					() => (M(Q), F(() => Q("advancedFileTime")))
-				]), q("change", f, (e) => _()("concurrentFragments", Number(e.currentTarget.value))), q("change", V, (e) => _()("fileTimeMode", e.currentTarget.value)), E(e, n);
+					() => (M(Q), I(() => Q("advancedDownloadControl"))),
+					() => (M(Q), I(() => Q("advancedConcurrentFragments"))),
+					() => (M(Q), I(() => Q("advancedLiveStreams"))),
+					() => (M(Q), I(() => Q("advancedRateLimit"))),
+					() => (M(Q), I(() => Q("advancedChapters"))),
+					() => (M(Q), I(() => Q("advancedFileTime")))
+				]), K("change", m, (e) => y()("concurrentFragments", Number(e.currentTarget.value))), K("change", te, (e) => y()("fileTimeMode", e.currentTarget.value)), E(e, r);
 			},
 			$$slots: { default: !0 }
 		});
-		var y = H(f, 2);
-		ge(y, {
+		var x = A(m, 2);
+		V(x, {
 			inset: !0,
 			class: "tool-settings shared-settings-group",
 			children: (e, t) => {
-				var n = Po(), r = H(K(n), 2), a = Y(r), o = U(a, !0), s = H(a, 2);
-				i(s, () => "useAria2", () => "advancedUseAria2"), S(r), L((e) => D(o, e), [() => (M(Q), F(() => Q("advancedExternalDownloader")))]), E(e, n);
+				var n = Ho(), r = A(U(n), 2), i = G(r), a = H(i, !0), s = A(i, 2);
+				o(s, () => "useAria2", () => "advancedUseAria2"), _(r), R((e) => D(a, e), [() => (M(Q), I(() => Q("advancedExternalDownloader")))]), E(e, n);
 			},
 			$$slots: { default: !0 }
 		}), E(e, t);
 	};
-	X(R, (e) => {
-		J(j), M(p()), F(() => J(j) && p().downloadConversion) ? e(z) : e(B, -1);
-	}), E(e, I), b();
+	J(L, (e) => {
+		q(j), M(p()), I(() => q(j) && p().downloadConversion) ? e(z) : e(B, -1);
+	}), E(e, F), S();
 }
-pe([
+ge([
 	"change",
 	"click",
 	"input",
 	"keydown"
 ]);
 // src/options/DependencyTools.svelte
-var Lo = _("<span role=\"status\"> </span>"), Ro = _("<span role=\"status\" class=\"error-message\"> </span>"), zo = _("<div class=\"dependency-version\"> </div> <div class=\"dependency-version\"> </div> <div> </div>", 1), Bo = _("<button type=\"button\" class=\"button button-small button-outline\"> </button> <button type=\"button\" class=\"button button-small button-fill\"> </button>", 1), Vo = _("<button type=\"button\" class=\"button button-small button-fill\"> </button>"), Ho = _("<button type=\"button\" class=\"button button-small error-message\"> </button>"), Uo = _("<tr><th scope=\"row\"> </th><td><span class=\"dependency-path\"> </span></td><td><div> </div> <!></td><td><div class=\"dependency-actions\"><!> <!></div></td></tr>"), Wo = _("<div class=\"dependency-toolbar\"><button type=\"button\" class=\"button button-small button-outline\"> </button> <!> <!></div> <div class=\"dependency-table-scroll\"><table class=\"dependency-table\"><thead><tr><th scope=\"col\"> </th><th scope=\"col\"> </th><th scope=\"col\"> </th><th scope=\"col\"> </th></tr></thead><tbody></tbody></table></div>", 1);
-function Go(e, t) {
-	r(t, !1);
-	let n = x(t, "tools", 24, () => []), i = x(t, "disabled", 8, !1), a = x(t, "onRows", 8), o = A(null), s = A({}), l = A({}), u = A({}), d;
-	ve(() => (h(), () => d?.disconnect()));
-	function f(e) {
-		let t = J(o)?.tool || "check";
-		Z(l, {
-			...J(l),
+var Go = y("<span role=\"status\"> </span>"), Ko = y("<span role=\"status\" class=\"error-message\"> </span>"), qo = y("<div class=\"dependency-version\"> </div> <div class=\"dependency-version\"> </div> <div> </div>", 1), Jo = y("<button type=\"button\" class=\"button button-small button-outline\"> </button> <button type=\"button\" class=\"button button-small button-fill\"> </button>", 1), Yo = y("<button type=\"button\" class=\"button button-small button-fill\"> </button>"), Xo = y("<button type=\"button\" class=\"button button-small error-message\"> </button>"), Zo = y("<tr><th scope=\"row\"> </th><td><span class=\"dependency-path\"> </span></td><td><div> </div> <!></td><td><div class=\"dependency-actions\"><!> <!></div></td></tr>"), Qo = y("<div class=\"dependency-toolbar\"><button type=\"button\" class=\"button button-small button-outline\"> </button> <!> <!></div> <div class=\"dependency-table-scroll\"><table class=\"dependency-table\"><thead><tr><th scope=\"col\"> </th><th scope=\"col\"> </th><th scope=\"col\"> </th><th scope=\"col\"> </th></tr></thead><tbody></tbody></table></div>", 1);
+function $o(e, n) {
+	l(n, !1);
+	let r = Y(n, "tools", 24, () => []), a = Y(n, "disabled", 8, !1), o = Y(n, "onRows", 8), s = Z(null), c = Z({}), d = Z({}), f = Z({}), p;
+	i(() => (v(), () => p?.disconnect()));
+	function m(e) {
+		let t = q(s)?.tool || "check";
+		X(d, {
+			...q(d),
 			[t]: e || Q("hostRejected")
-		}), J(o)?.action === "updateDependencyTool" && Z(u, {
-			...J(u),
-			[t]: J(o).action
+		}), q(s)?.action === "updateDependencyTool" && X(f, {
+			...q(f),
+			[t]: q(s).action
 		});
 	}
-	function p() {
-		Z(o, null), Z(s, {});
+	function h() {
+		X(s, null), X(c, {});
 	}
-	async function m(e) {
-		Z(o, {
+	async function g(e) {
+		X(s, {
 			tool: e,
 			action: "selectDependencyToolPath"
-		}), Z(l, {
-			...J(l),
+		}), X(d, {
+			...q(d),
 			[e]: ""
 		});
 		try {
 			let t = await chrome.runtime.sendMessage({
 				type: "YT_DLP_GUI_NATIVE_REQUEST",
 				request: {
-					action: J(o).action,
+					action: q(s).action,
 					tool: e
 				}
 			});
 			if (!t?.ok) throw Error(t?.message || Q("hostRejected"));
-			a()(t.data.dependencies);
+			o()(t.data.dependencies);
 		} catch (e) {
-			f(e.message);
+			m(e.message);
 		} finally {
-			p();
+			h();
 		}
 	}
-	function h() {
-		if (d) return d;
+	function v() {
+		if (p) return p;
 		try {
 			let e = chrome.runtime.connect({ name: "yt-dlp-gui-dependency-tools" });
-			return d = e, e.onDisconnect.addListener(() => {
+			return p = e, e.onDisconnect.addListener(() => {
 				let t = chrome.runtime.lastError?.message;
-				d === e && (d = null, J(o) && f(t), p());
+				p === e && (p = null, q(s) && m(t), h());
 			}), e.onMessage.addListener((t) => {
-				if (d === e) {
-					if (!t?.ok) f(t?.message), p();
-					else if (t.data?.event === "dependencyActive") Z(o, t.data.request), Z(s, t.data.steps);
+				if (p === e) {
+					if (!t?.ok) m(t?.message), h();
+					else if (t.data?.event === "dependencyActive") X(s, t.data.request), X(c, t.data.steps);
 					else if (t.data?.event === "dependencyProgress") {
 						let e = t.data.progress;
-						Z(s, {
-							...J(s),
+						X(c, {
+							...q(c),
 							[e.tool]: e
 						});
 					} else if (t.data?.event === "dependencyComplete") {
-						let { tool: e, action: n } = J(o) || {};
-						a()(t.data.dependencies), Z(l, {
-							...J(l),
+						let { tool: e, action: n } = q(s) || {};
+						o()(t.data.dependencies), X(d, {
+							...q(d),
 							...t.data.errors
-						}), t.data.errors?.[e] && n === "updateDependencyTool" && Z(u, {
-							...J(u),
+						}), t.data.errors?.[e] && n === "updateDependencyTool" && X(f, {
+							...q(f),
 							[e]: n
-						}), p();
+						}), h();
 					}
 				}
 			}), e;
 		} catch (e) {
-			f(e.message), p();
+			m(e.message), h();
 		}
 	}
-	function g(e, t) {
-		Z(o, {
+	function y(e, t) {
+		X(s, {
 			action: e,
 			tool: t
-		}), Z(l, t ? {
-			...J(l),
+		}), X(d, t ? {
+			...q(d),
 			[t]: ""
-		} : {}), Z(u, t ? {
-			...J(u),
+		} : {}), X(f, t ? {
+			...q(f),
 			[t]: ""
 		} : {});
 		try {
-			h()?.postMessage({
+			v()?.postMessage({
 				action: e,
 				tool: t
 			});
 		} catch (e) {
-			f(e.message), p();
+			m(e.message), h();
 		}
 	}
-	function _(e) {
+	function b(e) {
 		return e.checkStatus === "failed" ? Q("sharedDependencyCheckFailed") : e.checkStatus === "upToDate" ? Q("sharedDependencyUpToDate") : e.checkStatus === "updateAvailable" ? Q("sharedUpdateDependencyTool") : e.checkStatus === "installed" ? Q("sharedDependencyCheckedInstalled") : Q("sharedDependencyNotChecked");
 	}
-	function v(e) {
+	function x(e) {
 		return e?.phase === "Downloading" && e.percent != null ? `${Q("sharedToolDownloading")} ${e.percent}%` : e?.phase === "Applying" ? Q("sharedToolApplying") : Q("sharedSettingsWorking");
 	}
-	re();
-	var y = Wo(), C = K(y), O = Y(C), k = U(O, !0), j = H(O, 2), ee = (e) => {
-		var t = Lo(), n = U(t, !0);
-		L((e) => D(n, e), [() => (M(Q), F(() => Q("sharedSettingsWorking")))]), E(e, t);
+	t();
+	var C = Qo(), O = U(C), k = G(O), j = H(k, !0), N = A(k, 2), P = (e) => {
+		var t = Go(), n = H(t, !0);
+		R((e) => D(n, e), [() => (M(Q), I(() => Q("sharedSettingsWorking")))]), E(e, t);
 	};
-	X(j, (e) => {
-		J(o), F(() => J(o)?.action === "checkDependencyTools") && e(ee);
+	J(N, (e) => {
+		q(s), I(() => q(s)?.action === "checkDependencyTools") && e(P);
 	});
-	var N = H(j, 2), P = (e) => {
-		var t = Ro(), n = U(t, !0);
-		L(() => {
-			c(t, "title", (J(l), F(() => J(l).check))), D(n, (J(l), F(() => J(l).check)));
+	var F = A(N, 2), L = (e) => {
+		var t = Ko(), n = H(t, !0);
+		R(() => {
+			u(t, "title", (q(d), I(() => q(d).check))), D(n, (q(d), I(() => q(d).check)));
 		}), E(e, t);
 	};
-	X(N, (e) => {
-		J(l), F(() => J(l).check) && e(P);
-	}), S(C);
-	var I = H(C, 2), R = Y(I), z = Y(R), B = Y(z), V = Y(B), te = U(V, !0), ne = H(V), W = U(ne, !0), ie = H(ne), G = U(ie, !0), ae = H(ie), oe = U(ae, !0);
-	S(B), S(z);
-	var se = H(z);
-	T(se, 5, n, (e) => e.id, (e, t) => {
-		var n = Uo(), r = Y(n), a = U(r, !0), d = H(r), f = Y(d), p = U(f, !0);
-		S(d);
-		var h = H(d), y = Y(h), b = U(y, !0), x = H(y, 2), C = (e) => {
-			var n = zo(), r = K(n), i = U(r), a = H(r, 2), o = U(a), s = H(a, 2);
-			let l;
-			var u = U(s, !0);
-			L((e, n, d) => {
-				c(r, "title", (J(t), F(() => J(t).localVersion || ""))), D(i, `${e ?? ""}: ${J(t), F(() => J(t).localVersion || "—") ?? ""}`), c(a, "title", (J(t), F(() => J(t).latestVersion || ""))), D(o, `${n ?? ""}: ${J(t), F(() => J(t).latestVersion || "—") ?? ""}`), l = w(s, 1, "dependency-version", null, l, { "error-message": J(t).checkStatus === "failed" }), D(u, d);
+	J(F, (e) => {
+		q(d), I(() => q(d).check) && e(L);
+	}), _(O);
+	var z = A(O, 2), B = G(z), V = G(B), ee = G(V), te = G(ee), ne = H(te, !0), re = A(te), ie = H(re, !0), ae = A(re), oe = H(ae, !0), W = A(ae), se = H(W, !0);
+	_(ee), _(V);
+	var ce = A(V);
+	T(ce, 5, r, (e) => e.id, (e, t) => {
+		var n = Zo(), r = G(n), i = H(r, !0), o = A(r), l = G(o), p = H(l, !0);
+		_(o);
+		var m = A(o), h = G(m), v = H(h, !0), S = A(h, 2), C = (e) => {
+			var n = qo(), r = U(n), i = H(r), a = A(r, 2), o = H(a), s = A(a, 2);
+			let c;
+			var l = H(s, !0);
+			R((e, n, d) => {
+				u(r, "title", (q(t), I(() => q(t).localVersion || ""))), D(i, `${e ?? ""}: ${q(t), I(() => q(t).localVersion || "—") ?? ""}`), u(a, "title", (q(t), I(() => q(t).latestVersion || ""))), D(o, `${n ?? ""}: ${q(t), I(() => q(t).latestVersion || "—") ?? ""}`), c = w(s, 1, "dependency-version", null, c, { "error-message": q(t).checkStatus === "failed" }), D(l, d);
 			}, [
-				() => (M(Q), F(() => Q("sharedDependencyLocalVersion"))),
-				() => (M(Q), F(() => Q("sharedDependencyRemoteVersion"))),
-				() => (J(t), F(() => _(J(t))))
+				() => (M(Q), I(() => Q("sharedDependencyLocalVersion"))),
+				() => (M(Q), I(() => Q("sharedDependencyRemoteVersion"))),
+				() => (q(t), I(() => b(q(t))))
 			]), E(e, n);
 		};
-		X(x, (e) => {
-			J(t), F(() => J(t).available && J(t).managed) && e(C);
-		}), S(h);
-		var T = H(h), O = Y(T), k = Y(O), A = (e) => {
-			var n = Lo(), r = U(n, !0);
-			L((e) => D(r, e), [() => (J(s), J(t), F(() => v(J(s)[J(t).id])))]), E(e, n);
-		}, j = (e) => {
-			var n = Bo(), r = K(n), a = U(r, !0), s = H(r, 2), c = U(s, !0);
-			L((e, t) => {
-				r.disabled = i() || !!J(o), D(a, e), s.disabled = i() || !!J(o), D(c, t);
-			}, [() => (M(Q), F(() => Q("sharedChooseDependencyPath"))), () => (M(Q), F(() => Q("sharedInstallDependencyTool")))]), q("click", r, () => m(J(t).id)), q("click", s, () => g("installDependencyTool", J(t).id)), E(e, n);
-		}, ee = (e) => {
-			var n = Vo(), r = U(n, !0);
-			L((e) => {
-				n.disabled = i() || !!J(o), D(r, e);
-			}, [() => (M(Q), F(() => Q("sharedUpdateDependencyTool")))]), q("click", n, () => g("updateDependencyTool", J(t).id)), E(e, n);
+		J(S, (e) => {
+			q(t), I(() => q(t).available && q(t).managed) && e(C);
+		}), _(m);
+		var T = A(m), O = G(T), k = G(O), j = (e) => {
+			var n = Go(), r = H(n, !0);
+			R((e) => D(r, e), [() => (q(c), q(t), I(() => x(q(c)[q(t).id])))]), E(e, n);
 		}, N = (e) => {
-			var n = Vo(), r = U(n, !0);
-			L((e) => {
-				n.disabled = i() || !!J(o), D(r, e);
-			}, [() => (M(Q), F(() => Q("sharedReloadSettings")))]), q("click", n, () => g(J(u)[J(t).id], J(t).id)), E(e, n);
+			var n = Jo(), r = U(n), i = H(r, !0), o = A(r, 2), c = H(o, !0);
+			R((e, t) => {
+				r.disabled = a() || !!q(s), D(i, e), o.disabled = a() || !!q(s), D(c, t);
+			}, [() => (M(Q), I(() => Q("sharedChooseDependencyPath"))), () => (M(Q), I(() => Q("sharedInstallDependencyTool")))]), K("click", r, () => g(q(t).id)), K("click", o, () => y("installDependencyTool", q(t).id)), E(e, n);
+		}, P = (e) => {
+			var n = Yo(), r = H(n, !0);
+			R((e) => {
+				n.disabled = a() || !!q(s), D(r, e);
+			}, [() => (M(Q), I(() => Q("sharedUpdateDependencyTool")))]), K("click", n, () => y("updateDependencyTool", q(t).id)), E(e, n);
+		}, F = (e) => {
+			var n = Yo(), r = H(n, !0);
+			R((e) => {
+				n.disabled = a() || !!q(s), D(r, e);
+			}, [() => (M(Q), I(() => Q("sharedReloadSettings")))]), K("click", n, () => y(q(f)[q(t).id], q(t).id)), E(e, n);
 		};
-		X(k, (e) => {
-			J(o), J(t), F(() => J(o)?.tool === J(t).id) ? e(A) : (J(t), F(() => !J(t).available) ? e(j, 1) : (J(t), F(() => J(t).updateAvailable) ? e(ee, 2) : (J(u), J(t), F(() => J(u)[J(t).id]) && e(N, 3))));
+		J(k, (e) => {
+			q(s), q(t), I(() => q(s)?.tool === q(t).id) ? e(j) : (q(t), I(() => !q(t).available) ? e(N, 1) : (q(t), I(() => q(t).updateAvailable) ? e(P, 2) : (q(f), q(t), I(() => q(f)[q(t).id]) && e(F, 3))));
 		});
-		var P = H(k, 2), I = (e) => {
-			var n = Ho(), r = U(n, !0);
-			L((e) => {
-				c(n, "title", (J(l), J(t), F(() => J(l)[J(t).id]))), D(r, e);
-			}, [() => (M(Q), F(() => Q("sharedToolError")))]), q("click", n, () => window.alert(J(l)[J(t).id])), E(e, n);
+		var L = A(k, 2), z = (e) => {
+			var n = Xo(), r = H(n, !0);
+			R((e) => {
+				u(n, "title", (q(d), q(t), I(() => q(d)[q(t).id]))), D(r, e);
+			}, [() => (M(Q), I(() => Q("sharedToolError")))]), K("click", n, () => window.alert(q(d)[q(t).id])), E(e, n);
 		};
-		X(P, (e) => {
-			J(l), J(t), F(() => J(l)[J(t).id]) && e(I);
-		}), S(O), S(T), S(n), L((e) => {
-			D(a, (J(t), F(() => J(t).name))), c(f, "title", (J(t), F(() => J(t).path || ""))), D(p, (J(t), F(() => J(t).path || "—"))), D(b, e);
-		}, [() => (J(t), M(Q), F(() => J(t).available ? Q("sharedDependencyReady") : J(t).required ? Q("sharedDependencyMissing") : ""))]), E(e, n);
-	}), S(se), S(R), S(I), L((e, t, n, r, a, s) => {
-		O.disabled = i() || !!J(o), D(k, e), c(R, "aria-label", t), D(te, n), D(W, r), D(G, a), D(oe, s);
+		J(L, (e) => {
+			q(d), q(t), I(() => q(d)[q(t).id]) && e(z);
+		}), _(O), _(T), _(n), R((e) => {
+			D(i, (q(t), I(() => q(t).name))), u(l, "title", (q(t), I(() => q(t).path || ""))), D(p, (q(t), I(() => q(t).path || "—"))), D(v, e);
+		}, [() => (q(t), M(Q), I(() => q(t).available ? Q("sharedDependencyReady") : q(t).required ? Q("sharedDependencyMissing") : ""))]), E(e, n);
+	}), _(ce), _(B), _(z), R((e, t, n, r, i, o) => {
+		k.disabled = a() || !!q(s), D(j, e), u(B, "aria-label", t), D(ne, n), D(ie, r), D(oe, i), D(se, o);
 	}, [
-		() => (M(Q), F(() => Q("sharedCheckDependencyTools"))),
-		() => (M(Q), F(() => Q("sharedDependencyTools"))),
-		() => (M(Q), F(() => Q("sharedDependencyName"))),
-		() => (M(Q), F(() => Q("sharedDependencyPath"))),
-		() => (M(Q), F(() => Q("sharedDependencyStatus"))),
-		() => (M(Q), F(() => Q("sharedDependencyAction")))
-	]), q("click", O, () => g("checkDependencyTools")), E(e, y), b();
+		() => (M(Q), I(() => Q("sharedCheckDependencyTools"))),
+		() => (M(Q), I(() => Q("sharedDependencyTools"))),
+		() => (M(Q), I(() => Q("sharedDependencyName"))),
+		() => (M(Q), I(() => Q("sharedDependencyPath"))),
+		() => (M(Q), I(() => Q("sharedDependencyStatus"))),
+		() => (M(Q), I(() => Q("sharedDependencyAction")))
+	]), K("click", k, () => y("checkDependencyTools")), E(e, C), S();
 }
-pe(["click"]);
+ge(["click"]);
 // src/popup/components/NumberControl.svelte
-var Ko = _("<input type=\"number\" step=\"1\"/>");
-function qo(e, t) {
-	r(t, !1);
-	let n = x(t, "id", 8), i = x(t, "label", 8), a = x(t, "value", 8), o = x(t, "min", 8), s = x(t, "max", 8), l = x(t, "disabled", 8, !1), u = x(t, "onCommit", 8), d = A(!1), p = A(""), m = A();
-	function h(e) {
+var es = y("<input type=\"number\" step=\"1\"/>");
+function ts(e, n) {
+	l(n, !1);
+	let r = Y(n, "id", 8), i = Y(n, "label", 8), a = Y(n, "value", 8), o = Y(n, "min", 8), s = Y(n, "max", 8), c = Y(n, "disabled", 8, !1), d = Y(n, "onCommit", 8), f = Z(!1), p = Z(""), h = Z();
+	function g(e) {
 		return Math.max(o(), Math.min(s(), Math.round(e)));
 	}
 	function _() {
-		let e = J(p).trim() === "" ? a() : Number(J(p)), t = Number.isFinite(e) ? h(e) : a();
-		Z(m, void 0), Z(d, !1), Z(p, String(t)), t !== a() && u()(t);
-	}
-	function v(e) {
-		(e.key === "Enter" || e.key === "Escape") && (e.preventDefault(), e.key === "Escape" && Z(p, String(a())), e.currentTarget.blur());
+		let e = q(p).trim() === "" ? a() : Number(q(p)), t = Number.isFinite(e) ? g(e) : a();
+		X(h, void 0), X(f, !1), X(p, String(t)), t !== a() && d()(t);
 	}
 	function y(e) {
-		e.pointerType !== "mouse" || e.button !== 0 || J(d) || (Z(m, {
+		(e.key === "Enter" || e.key === "Escape") && (e.preventDefault(), e.key === "Escape" && X(p, String(a())), e.currentTarget.blur());
+	}
+	function b(e) {
+		e.pointerType !== "mouse" || e.button !== 0 || q(f) || (X(h, {
 			pointer: e.pointerId,
 			startX: e.clientX,
 			value: a(),
 			moved: !1
 		}), e.currentTarget.setPointerCapture(e.pointerId));
 	}
-	function S(e) {
-		if (J(m)?.pointer !== e.pointerId) return;
-		let t = e.clientX - J(m).startX;
-		!J(m).moved && Math.abs(t) < 4 || (_e(m, J(m).moved = !0), Z(p, String(h(J(m).value + t))));
+	function x(e) {
+		if (q(h)?.pointer !== e.pointerId) return;
+		let t = e.clientX - q(h).startX;
+		!q(h).moved && Math.abs(t) < 4 || (P(h, q(h).moved = !0), X(p, String(g(q(h).value + t))));
 	}
 	function C(e) {
-		if (J(m)?.pointer !== e.pointerId) return;
-		let t = J(m).moved;
-		Z(m, void 0), t && e.currentTarget.blur();
+		if (q(h)?.pointer !== e.pointerId) return;
+		let t = q(h).moved;
+		X(h, void 0), t && e.currentTarget.blur();
 	}
 	function T(e) {
-		J(m)?.pointer === e.pointerId && (Z(p, String(a())), C(e));
+		q(h)?.pointer === e.pointerId && (X(p, String(a())), C(e));
 	}
-	G(() => (J(d), M(a())), () => {
-		J(d) || Z(p, String(a()));
-	}), he(), re();
-	var D = Ko();
-	g(D);
+	W(() => (q(f), M(a())), () => {
+		q(f) || X(p, String(a()));
+	}), ve(), t();
+	var D = es();
+	v(D);
 	let O;
-	L(() => {
-		c(D, "id", n()), O = w(D, 1, "egui-number-control", null, O, { dragging: J(m)?.moved }), c(D, "min", o()), c(D, "max", s()), D.disabled = l(), c(D, "aria-label", i()), f(D, J(p));
-	}), ue("focus", D, () => Z(d, !0)), ue("blur", D, _), q("input", D, (e) => Z(p, e.currentTarget.value)), q("keydown", D, v), q("pointerdown", D, y), q("pointermove", D, S), q("pointerup", D, C), ue("pointercancel", D, T), E(e, D), b();
+	R(() => {
+		u(D, "id", r()), O = w(D, 1, "egui-number-control", null, O, { dragging: q(h)?.moved }), u(D, "min", o()), u(D, "max", s()), D.disabled = c(), u(D, "aria-label", i()), m(D, q(p));
+	}), pe("focus", D, () => X(f, !0)), pe("blur", D, _), K("input", D, (e) => X(p, e.currentTarget.value)), K("keydown", D, y), K("pointerdown", D, b), K("pointermove", D, x), K("pointerup", D, C), pe("pointercancel", D, T), E(e, D), S();
 }
-pe([
+ge([
 	"input",
 	"keydown",
 	"pointerdown",
@@ -6065,10 +6157,10 @@ pe([
 	"pointerup"
 ]);
 // src/options/SharedSettings.svelte
-var Jo = _("<!> <!>", 1), Yo = _("<div class=\"tool-settings-heading\"> </div> <div class=\"shared-setting-path\"> </div> <!>", 1), Xo = _("<label class=\"tool-settings-row\"><input type=\"radio\" name=\"cache-mode\"/> <span> </span></label>"), Zo = _("<div class=\"shared-setting-path\"> </div> <!>", 1), Qo = _("<div class=\"shared-setting-path\"> </div>"), $o = _("<div class=\"tool-settings-heading\"> </div> <!> <!> <p class=\"tool-settings-hint\"> </p> <!>", 1), es = _("<div class=\"tool-settings-heading\"> </div> <label class=\"tool-settings-row\"><input type=\"checkbox\"/> <span> </span></label>", 1), ts = _("<div class=\"tool-settings-heading\"> </div> <div class=\"shared-option-row\"><label for=\"shared-playlist-count\"> </label> <div class=\"playlist-limit-controls\"><label class=\"tool-settings-row\"><input type=\"checkbox\"/> <span> </span></label> <!></div></div>", 1), ns = _("<div class=\"tool-settings-heading\"> </div> <div class=\"shared-option-row\"><label for=\"shared-unknown-size-formats\"> </label> <select id=\"shared-unknown-size-formats\" class=\"shared-select-field\"><option> </option><option> </option></select></div>", 1), rs = _("<div class=\"tool-settings-heading\"> </div> <!>", 1), is = _("<!> <div><!> <!> <!> <!> <!></div> <div><!></div> <!>", 1), as = _("<!> <!> <!> <!> <!>", 1);
-function os(e, t) {
-	r(t, !1);
-	let n = A(), i = x(t, "section", 8), o = A(), s = A({}), d = A({}), p = A(!1), m = A(""), h = A(!1), _, y, C = A(!1), w = A(0), O = !1, k = Promise.resolve(), j = A(!1), ee = [
+var ns = y("<!> <!>", 1), rs = y("<div class=\"tool-settings-heading\"> </div> <div class=\"shared-setting-path\"> </div> <!>", 1), is = y("<label class=\"tool-settings-row\"><input type=\"radio\" name=\"cache-mode\"/> <span> </span></label>"), as = y("<div class=\"shared-setting-path\"> </div> <!>", 1), os = y("<div class=\"shared-setting-path\"> </div>"), ss = y("<div class=\"tool-settings-heading\"> </div> <!> <!> <p class=\"tool-settings-hint\"> </p> <!>", 1), cs = y("<div class=\"tool-settings-heading\"> </div> <label class=\"tool-settings-row\"><input type=\"checkbox\"/> <span> </span></label>", 1), ls = y("<div class=\"tool-settings-heading\"> </div> <div class=\"shared-option-row\"><label for=\"shared-playlist-count\"> </label> <div class=\"playlist-limit-controls\"><label class=\"tool-settings-row\"><input type=\"checkbox\"/> <span> </span></label> <!></div></div>", 1), us = y("<div class=\"tool-settings-heading\"> </div> <div class=\"shared-option-row\"><label for=\"shared-unknown-size-formats\"> </label> <select id=\"shared-unknown-size-formats\" class=\"shared-select-field\"><option> </option><option> </option></select></div>", 1), ds = y("<div class=\"tool-settings-heading\"> </div> <!>", 1), fs = y("<!> <div><!> <!> <!> <!> <!></div> <div><!></div> <!>", 1), ps = y("<!> <!> <!> <!> <!>", 1);
+function ms(e, r) {
+	l(r, !1);
+	let o = Z(), c = Y(r, "section", 8), p = Z(), h = Z({}), g = Z({}), y = Z(!1), x = Z(""), C = Z(!1), w, O, k = Z(!1), j = Z(0), N = !1, P = Promise.resolve(), F = Z(!1), L = [
 		"ytDlpConfigPath",
 		"forceAnalysis",
 		"proxyEnabled",
@@ -6085,30 +6177,30 @@ function os(e, t) {
 		"subtitleMode",
 		"chapterMode",
 		"alwaysShowDownloadRange"
-	], P = [
+	], B = [
 		"cacheMode",
 		"cacheDirectory",
 		"autoUpdateDependencies",
 		"batchLimitEnabled",
 		"batchLimitCount",
 		"unknownFilesizeFormatPolicy"
-	], I = [...ee, ...P], z = [
+	], ee = [...L, ...B], te = [
 		["yt_dlp_default", "sharedCacheDefault"],
 		["windows_temp", "sharedCacheWindows"],
 		["v2_cache", "sharedCacheCustom"]
 	];
-	ve(() => (oe(), () => {
-		O = !0, clearTimeout(y), _?.disconnect();
+	i(() => (le(), () => {
+		N = !0, clearTimeout(O), w?.disconnect();
 	}));
-	function B(e, t = {}) {
-		e.downloadDirectory && e.downloadDirectory !== J(o)?.downloadDirectory && chrome.storage.local.set({ v2DownloadDirectory: e.downloadDirectory }).catch(console.warn), Z(o, e), chrome.runtime.sendMessage({
+	function ne(e, t = {}) {
+		e.downloadDirectory && e.downloadDirectory !== q(p)?.downloadDirectory && chrome.storage.local.set({ v2DownloadDirectory: e.downloadDirectory }).catch(console.warn), X(p, e), chrome.runtime.sendMessage({
 			type: "YT_DLP_GUI_TOOL_STATUS",
 			data: { dependencies: e.dependencies }
 		}).catch(console.warn);
-		let n = Object.fromEntries(I.filter((t) => t in e).map((t) => [t, e[t]]));
-		Z(d, Object.fromEntries(Object.entries(n).map(([e, n]) => [e, !(e in J(d)) || n === null || J(d)[e] === J(s)[e] || J(d)[e] === t[e] ? n : J(d)[e]]))), Z(s, n);
+		let n = Object.fromEntries(ee.filter((t) => t in e).map((t) => [t, e[t]]));
+		X(g, Object.fromEntries(Object.entries(n).map(([e, n]) => [e, !(e in q(g)) || n === null || q(g)[e] === q(h)[e] || q(g)[e] === t[e] ? n : q(g)[e]]))), X(h, n);
 	}
-	async function te(e, t = {}) {
+	async function re(e, t = {}) {
 		let n = await chrome.runtime.sendMessage({
 			type: "YT_DLP_GUI_NATIVE_REQUEST",
 			request: {
@@ -6119,382 +6211,382 @@ function os(e, t) {
 		if (!n?.ok) throw Error(n?.message || Q("hostRejected"));
 		return n.data;
 	}
-	function ne(e) {
-		Z(m, Q("sharedSettingsFailed", { message: e.message })), Z(h, !0);
+	function ie(e) {
+		X(x, Q("sharedSettingsFailed", { message: e.message })), X(C, !0);
 	}
-	function W() {
-		if (O || _) return;
-		let e = chrome.runtime.connectNative(Ne);
-		_ = e, e.onMessage.addListener((t) => {
-			if (!O) {
-				if (t.ok) Z(w, J(w) + 1), Z(C, !1), B(t.data);
+	function ae() {
+		if (N || w) return;
+		let e = chrome.runtime.connectNative(Ge);
+		w = e, e.onMessage.addListener((t) => {
+			if (!N) {
+				if (t.ok) X(j, q(j) + 1), X(k, !1), ne(t.data);
 				else {
-					if (_ = void 0, e.disconnect(), !J(w) && /action is not supported/i.test(t.message || "")) {
-						Z(C, !0);
+					if (w = void 0, e.disconnect(), !q(j) && /action is not supported/i.test(t.message || "")) {
+						X(k, !0);
 						return;
 					}
-					ne(Error(t.message || Q("hostRejected"))), J(w) && (y = setTimeout(W, 1500));
+					ie(Error(t.message || Q("hostRejected"))), q(j) && (O = setTimeout(ae, 1500));
 				}
 			}
 		}), e.onDisconnect.addListener(() => {
 			let t = chrome.runtime.lastError;
-			O || _ !== e || (_ = void 0, J(w) ? y = setTimeout(W, 1500) : t && ne(t));
+			N || w !== e || (w = void 0, q(j) ? O = setTimeout(ae, 1500) : t && ie(t));
 		}), e.postMessage({ action: "watchSharedSettings" });
 	}
-	function ie() {
-		clearTimeout(y);
-		let e = _;
-		_ = void 0, e?.disconnect();
+	function oe() {
+		clearTimeout(O);
+		let e = w;
+		w = void 0, e?.disconnect();
 	}
-	async function ae(e, t, n) {
-		if (!J(p)) {
-			Z(p, !0), Z(m, ""), Z(h, !1);
+	async function ce(e, t, n) {
+		if (!q(y)) {
+			X(y, !0), X(x, ""), X(C, !1);
 			try {
-				n(await te(e, t));
+				n(await re(e, t));
 			} catch (e) {
-				ne(e);
+				ie(e);
 			} finally {
-				Z(p, !1);
+				X(y, !1);
 			}
 		}
 	}
-	function oe() {
-		return ae("getSharedSettings", {}, (e) => {
-			B(e), W();
-		});
-	}
-	function se(e, t, n = !0) {
-		Object.hasOwn(J(s), e) && (Z(d, {
-			...J(d),
-			[e]: t
-		}), n && de([e]));
-	}
-	function ce() {
-		if (window.confirm(Q("sharedClearCacheConfirm"))) return ae("clearSharedCache", {}, ({ entries: e }) => {
-			Z(m, Q("sharedCacheCleared", { count: e }));
-		});
-	}
 	function le() {
-		return ae("chooseSharedCacheDirectory", {}, ({ cacheDirectory: e }) => {
-			e && (Z(d, {
-				...J(d),
+		return ce("getSharedSettings", {}, (e) => {
+			ne(e), ae();
+		});
+	}
+	function ue(e, t, n = !0) {
+		Object.hasOwn(q(h), e) && (X(g, {
+			...q(g),
+			[e]: t
+		}), n && me([e]));
+	}
+	function de() {
+		if (window.confirm(Q("sharedClearCacheConfirm"))) return ce("clearSharedCache", {}, ({ entries: e }) => {
+			X(x, Q("sharedCacheCleared", { count: e }));
+		});
+	}
+	function fe() {
+		return ce("chooseSharedCacheDirectory", {}, ({ cacheDirectory: e }) => {
+			e && (X(g, {
+				...q(g),
 				cacheMode: "v2_cache",
 				cacheDirectory: e
-			}), de(["cacheMode", "cacheDirectory"]));
+			}), me(["cacheMode", "cacheDirectory"]));
 		});
 	}
-	function ue(e) {
-		O || J(p) || J(j) || !J(o)?.downloadConversion || (Z(j, !0), Z(m, ""), Z(h, !1), k = k.then(async () => {
+	function pe(e) {
+		N || q(y) || q(F) || !q(p)?.downloadConversion || (X(F, !0), X(x, ""), X(C, !1), P = P.then(async () => {
 			try {
-				if (O) return;
-				let t = J(w), n = await te("updateSharedSettings", { settings: e });
-				if (O) return;
-				t === J(w) && B({
+				if (N) return;
+				let t = q(j), n = await re("updateSharedSettings", { settings: e });
+				if (N) return;
+				t === q(j) && ne({
 					...n,
-					protocol: n.protocol ?? J(o).protocol,
-					applicationVersion: n.applicationVersion ?? J(o).applicationVersion
-				}), Z(m, Q("sharedSettingsSaved")), Z(h, !1);
+					protocol: n.protocol ?? q(p).protocol,
+					applicationVersion: n.applicationVersion ?? q(p).applicationVersion
+				}), X(x, Q("sharedSettingsSaved")), X(C, !1);
 			} catch (e) {
-				O || ne(e);
+				N || ie(e);
 			} finally {
-				Z(j, !1);
+				X(F, !1);
 			}
 		}));
 	}
-	function de(e) {
-		let t = Object.fromEntries(e.map((e) => [e, J(d)[e]]));
-		k = k.then(async () => {
-			if (O) return;
-			let e = Object.fromEntries(Object.entries(t).filter(([e, t]) => t !== J(s)[e]));
+	function me(e) {
+		let t = Object.fromEntries(e.map((e) => [e, q(g)[e]]));
+		P = P.then(async () => {
+			if (N) return;
+			let e = Object.fromEntries(Object.entries(t).filter(([e, t]) => t !== q(h)[e]));
 			if (!Object.keys(e).length) return;
-			let n = J(w);
+			let n = q(j);
 			try {
-				let t = await te("updateSharedSettings", { settings: e });
-				B(n === J(w) ? {
+				let t = await re("updateSharedSettings", { settings: e });
+				ne(n === q(j) ? {
 					...t,
-					protocol: t.protocol ?? J(o).protocol,
-					applicationVersion: t.applicationVersion ?? J(o).applicationVersion
-				} : J(o), e), Z(m, Q("sharedSettingsSaved")), Z(h, !1);
+					protocol: t.protocol ?? q(p).protocol,
+					applicationVersion: t.applicationVersion ?? q(p).applicationVersion
+				} : q(p), e), X(x, Q("sharedSettingsSaved")), X(C, !1);
 			} catch (e) {
-				ne(e);
+				ie(e);
 			}
 		});
 	}
-	G(() => (M(i()), J(d), J(s)), () => {
-		Z(n, (i() === "advanced" ? ee : P).filter((e) => e in J(d) && J(d)[e] !== J(s)[e]));
-	}), he(), re();
-	var fe = as(), pe = K(fe), me = (e) => {
-		var t = Jo(), n = K(t);
-		po(n, {});
-		var r = H(n, 2), i = (e) => {
-			_o(e, {
+	W(() => (M(c()), q(g), q(h)), () => {
+		X(o, (c() === "advanced" ? L : B).filter((e) => e in q(g) && q(g)[e] !== q(h)[e]));
+	}), ve(), t();
+	var he = ps(), ge = U(he), _e = (e) => {
+		var t = ns(), n = U(t);
+		xo(n, {});
+		var r = A(n, 2), i = (e) => {
+			To(e, {
 				get version() {
-					return J(o), F(() => J(o).applicationVersion);
+					return q(p), I(() => q(p).applicationVersion);
 				},
-				pauseWatch: ie,
-				resumeWatch: W
+				pauseWatch: oe,
+				resumeWatch: ae
 			});
-		}, a = xe(() => (J(o), F(() => J(o)?.protocol?.capabilities?.includes("application.update.v1")))), s = (e) => {
-			ge(e, {
+		}, a = be(() => (q(p), I(() => q(p)?.protocol?.capabilities?.includes("application.update.v1")))), o = (e) => {
+			V(e, {
 				inset: !0,
 				class: "tool-settings-hint",
 				children: (e, t) => {
-					ye();
-					var n = R();
-					L((e) => D(n, e), [() => (M(Q), F(() => Q("applicationUpdateUnavailable")))]), E(e, n);
+					s();
+					var n = z();
+					R((e) => D(n, e), [() => (M(Q), I(() => Q("applicationUpdateUnavailable")))]), E(e, n);
 				},
 				$$slots: { default: !0 }
 			});
 		};
-		X(r, (e) => {
-			J(a) ? e(i) : J(o) && e(s, 1);
+		J(r, (e) => {
+			q(a) ? e(i) : q(p) && e(o, 1);
 		}), E(e, t);
 	};
-	X(pe, (e) => {
-		i() === "about" && e(me);
+	J(ge, (e) => {
+		c() === "about" && e(_e);
 	});
-	var _e = H(pe, 2), be = (e) => {
-		var t = is(), r = K(t), s = (e) => {
-			Io(e, {
+	var ye = A(ge, 2), xe = (e) => {
+		var t = fs(), r = U(t), i = (e) => {
+			Wo(e, {
 				get settings() {
-					return J(o);
+					return q(p);
 				},
 				get draft() {
-					return J(d);
+					return q(g);
 				},
 				get busy() {
-					return J(p);
+					return q(y);
 				},
 				get conversionSaving() {
-					return J(j);
+					return q(F);
 				},
-				onEdit: se,
-				onCommit: (e) => de([e]),
-				onConversionEdit: ue
+				onEdit: ue,
+				onCommit: (e) => me([e]),
+				onConversionEdit: pe
 			});
 		};
-		X(r, (e) => {
-			i() === "advanced" && e(s);
+		J(r, (e) => {
+			c() === "advanced" && e(i);
 		});
-		var m = H(r, 2), _ = Y(m);
-		ge(_, {
+		var l = A(r, 2), h = G(l);
+		V(h, {
 			inset: !0,
 			class: "tool-settings",
 			children: (e, t) => {
-				var n = Yo(), r = K(n), i = U(r, !0), a = H(r, 2), s = U(a, !0), c = H(a, 2);
-				V(c, {
+				var n = rs(), r = U(n), i = H(r, !0), a = A(r, 2), o = H(a, !0), c = A(a, 2);
+				se(c, {
 					small: !0,
 					outline: !0,
 					get disabled() {
-						return J(p);
+						return q(y);
 					},
 					onClick: () => {
-						let e = J(w);
-						return ae("chooseDirectory", {}, ({ directory: t }) => {
-							t && e === J(w) && Z(o, {
-								...J(o),
+						let e = q(j);
+						return ce("chooseDirectory", {}, ({ directory: t }) => {
+							t && e === q(j) && X(p, {
+								...q(p),
 								downloadDirectory: t
 							});
 						});
 					},
 					children: (e, t) => {
-						ye();
-						var n = R();
-						L((e) => D(n, e), [() => (M(Q), F(() => Q("sharedChooseFolder")))]), E(e, n);
+						s();
+						var n = z();
+						R((e) => D(n, e), [() => (M(Q), I(() => Q("sharedChooseFolder")))]), E(e, n);
 					},
 					$$slots: { default: !0 }
-				}), L((e) => {
-					D(i, e), D(s, (J(o), F(() => J(o).downloadDirectory)));
-				}, [() => (M(Q), F(() => Q("sharedDownloadDirectory")))]), E(e, n);
+				}), R((e) => {
+					D(i, e), D(o, (q(p), I(() => q(p).downloadDirectory)));
+				}, [() => (M(Q), I(() => Q("sharedDownloadDirectory")))]), E(e, n);
 			},
 			$$slots: { default: !0 }
 		});
-		var y = H(_, 2);
-		ge(y, {
+		var x = A(h, 2);
+		V(x, {
 			inset: !0,
 			class: "tool-settings",
 			children: (e, t) => {
-				var n = $o(), r = K(n), i = U(r, !0), s = H(r, 2);
-				T(s, 1, () => z, l, (e, t) => {
-					var n = xe(() => a(J(t), 2));
-					let r = () => J(n)[0], i = () => J(n)[1];
-					var s = Xo(), c = Y(s);
-					g(c);
-					var l = H(c, 2), m = U(l, !0);
-					S(s), L((e) => {
-						f(c, r()), u(c, (J(d), r(), F(() => J(d).cacheMode === r()))), c.disabled = J(p), D(m, e);
-					}, [() => (M(Q), i(), F(() => Q(i())))]), q("click", c, (e) => {
-						r() === "v2_cache" && J(d).cacheDirectory === J(o).cacheDefaultDirectory && (e.preventDefault(), le());
-					}), q("change", c, () => se("cacheMode", r())), E(e, s);
+				var r = ss(), i = U(r), a = H(i, !0), o = A(i, 2);
+				T(o, 1, () => te, d, (e, t) => {
+					var r = be(() => n(q(t), 2));
+					let i = () => q(r)[0], a = () => q(r)[1];
+					var o = is(), s = G(o);
+					v(s);
+					var c = A(s, 2), l = H(c, !0);
+					_(o), R((e) => {
+						m(s, i()), f(s, (q(g), i(), I(() => q(g).cacheMode === i()))), s.disabled = q(y), D(l, e);
+					}, [() => (M(Q), a(), I(() => Q(a())))]), K("click", s, (e) => {
+						i() === "v2_cache" && q(g).cacheDirectory === q(p).cacheDefaultDirectory && (e.preventDefault(), fe());
+					}), K("change", s, () => ue("cacheMode", i())), E(e, o);
 				});
-				var c = H(s, 2), m = (e) => {
-					var t = Zo(), n = K(t), r = U(n, !0), i = H(n, 2);
-					V(i, {
+				var c = A(o, 2), l = (e) => {
+					var t = as(), n = U(t), r = H(n, !0), i = A(n, 2);
+					se(i, {
 						small: !0,
 						outline: !0,
 						get disabled() {
-							return J(p);
+							return q(y);
 						},
-						onClick: le,
+						onClick: fe,
 						children: (e, t) => {
-							ye();
-							var n = R();
-							L((e) => D(n, e), [() => (M(Q), F(() => Q("sharedChooseFolder")))]), E(e, n);
+							s();
+							var n = z();
+							R((e) => D(n, e), [() => (M(Q), I(() => Q("sharedChooseFolder")))]), E(e, n);
 						},
 						$$slots: { default: !0 }
-					}), L(() => D(r, (J(d), F(() => J(d).cacheDirectory)))), E(e, t);
+					}), R(() => D(r, (q(g), I(() => q(g).cacheDirectory)))), E(e, t);
+				}, u = (e) => {
+					var t = os(), n = H(t, !0);
+					R(() => D(n, (q(p), I(() => q(p).cacheDefaultDirectory)))), E(e, t);
 				}, h = (e) => {
-					var t = Qo(), n = U(t, !0);
-					L(() => D(n, (J(o), F(() => J(o).cacheDefaultDirectory)))), E(e, t);
-				}, _ = (e) => {
-					var t = Qo(), n = U(t, !0);
-					L(() => D(n, (J(o), F(() => J(o).cacheWindowsDirectory)))), E(e, t);
+					var t = os(), n = H(t, !0);
+					R(() => D(n, (q(p), I(() => q(p).cacheWindowsDirectory)))), E(e, t);
 				};
-				X(c, (e) => {
-					J(d), F(() => J(d).cacheMode === "v2_cache") ? e(m) : (J(d), J(o), F(() => J(d).cacheMode === "yt_dlp_default" && J(o).cacheDefaultDirectory) ? e(h, 1) : (J(d), J(o), F(() => J(d).cacheMode === "windows_temp" && J(o).cacheWindowsDirectory) && e(_, 2)));
+				J(c, (e) => {
+					q(g), I(() => q(g).cacheMode === "v2_cache") ? e(l) : (q(g), q(p), I(() => q(g).cacheMode === "yt_dlp_default" && q(p).cacheDefaultDirectory) ? e(u, 1) : (q(g), q(p), I(() => q(g).cacheMode === "windows_temp" && q(p).cacheWindowsDirectory) && e(h, 2)));
 				});
-				var v = H(c, 2), y = U(v, !0), b = H(v, 2), x = (e) => {
-					V(e, {
+				var b = A(c, 2), x = H(b, !0), S = A(b, 2), C = (e) => {
+					se(e, {
 						small: !0,
 						outline: !0,
 						get disabled() {
-							return J(p);
+							return q(y);
 						},
-						onClick: ce,
+						onClick: de,
 						children: (e, t) => {
-							ye();
-							var n = R();
-							L((e) => D(n, e), [() => (M(Q), F(() => Q("sharedClearCache")))]), E(e, n);
+							s();
+							var n = z();
+							R((e) => D(n, e), [() => (M(Q), I(() => Q("sharedClearCache")))]), E(e, n);
 						},
 						$$slots: { default: !0 }
 					});
 				};
-				X(b, (e) => {
-					J(o), F(() => J(o).canClearCache) && e(x);
-				}), L((e, t) => {
-					D(i, e), D(y, t);
-				}, [() => (M(Q), F(() => Q("sharedCache"))), () => (M(Q), F(() => Q("sharedCacheRestartHint")))]), E(e, n);
+				J(S, (e) => {
+					q(p), I(() => q(p).canClearCache) && e(C);
+				}), R((e, t) => {
+					D(a, e), D(x, t);
+				}, [() => (M(Q), I(() => Q("sharedCache"))), () => (M(Q), I(() => Q("sharedCacheRestartHint")))]), E(e, r);
 			},
 			$$slots: { default: !0 }
 		});
-		var b = H(y, 2);
-		ge(b, {
+		var S = A(x, 2);
+		V(S, {
 			inset: !0,
 			class: "tool-settings",
 			children: (e, t) => {
-				var n = es(), r = K(n), i = U(r, !0), a = H(r, 2), o = Y(a);
-				g(o);
-				var s = H(o, 2), c = U(s, !0);
-				S(a), L((e, t) => {
-					D(i, e), u(o, (J(d), F(() => J(d).autoUpdateDependencies))), o.disabled = J(p), D(c, t);
-				}, [() => (M(Q), F(() => Q("sharedBehavior"))), () => (M(Q), F(() => Q("sharedAutoUpdateDownloadTools")))]), q("change", o, (e) => se("autoUpdateDependencies", e.currentTarget.checked)), E(e, n);
+				var n = cs(), r = U(n), i = H(r, !0), a = A(r, 2), o = G(a);
+				v(o);
+				var s = A(o, 2), c = H(s, !0);
+				_(a), R((e, t) => {
+					D(i, e), f(o, (q(g), I(() => q(g).autoUpdateDependencies))), o.disabled = q(y), D(c, t);
+				}, [() => (M(Q), I(() => Q("sharedBehavior"))), () => (M(Q), I(() => Q("sharedAutoUpdateDownloadTools")))]), K("change", o, (e) => ue("autoUpdateDependencies", e.currentTarget.checked)), E(e, n);
 			},
 			$$slots: { default: !0 }
 		});
-		var x = H(b, 2), C = (e) => {
-			ge(e, {
+		var w = A(S, 2), O = (e) => {
+			V(e, {
 				inset: !0,
 				class: "tool-settings",
 				children: (e, t) => {
-					var n = ts(), r = K(n), i = U(r, !0), a = H(r, 2), o = Y(a), s = U(o, !0), c = H(o, 2), l = Y(c), f = Y(l);
-					g(f);
-					var m = H(f, 2), h = U(m, !0);
-					S(l);
-					var _ = H(l, 2);
+					var n = ls(), r = U(n), i = H(r, !0), o = A(r, 2), s = G(o), c = H(s, !0), l = A(s, 2), u = G(l), d = G(u);
+					v(d);
+					var p = A(d, 2), m = H(p, !0);
+					_(u);
+					var h = A(u, 2);
 					{
-						let e = N(() => (M(Q), F(() => Q("sharedPlaylistCount")))), t = N(() => (J(p), J(d), F(() => J(p) || !J(d).batchLimitEnabled)));
-						qo(_, {
+						let e = a(() => (M(Q), I(() => Q("sharedPlaylistCount")))), t = a(() => (q(y), q(g), I(() => q(y) || !q(g).batchLimitEnabled)));
+						ts(h, {
 							id: "shared-playlist-count",
 							get label() {
-								return J(e);
+								return q(e);
 							},
 							min: 1,
-							max: F(() => 2 ** 53 - 1),
+							max: I(() => 2 ** 53 - 1),
 							get disabled() {
-								return J(t);
+								return q(t);
 							},
 							get value() {
-								return J(d), F(() => J(d).batchLimitCount);
+								return q(g), I(() => q(g).batchLimitCount);
 							},
-							onCommit: (e) => se("batchLimitCount", e)
+							onCommit: (e) => ue("batchLimitCount", e)
 						});
 					}
-					S(c), S(a), L((e, t, n) => {
-						D(i, e), D(s, t), u(f, (J(d), F(() => J(d).batchLimitEnabled))), f.disabled = J(p), D(h, n);
+					_(l), _(o), R((e, t, n) => {
+						D(i, e), D(c, t), f(d, (q(g), I(() => q(g).batchLimitEnabled))), d.disabled = q(y), D(m, n);
 					}, [
-						() => (M(Q), F(() => Q("sharedPlaylist"))),
-						() => (M(Q), F(() => Q("sharedPlaylistCount"))),
-						() => (M(Q), F(() => Q("sharedPlaylistLimit")))
-					]), q("change", f, (e) => se("batchLimitEnabled", e.currentTarget.checked)), E(e, n);
+						() => (M(Q), I(() => Q("sharedPlaylist"))),
+						() => (M(Q), I(() => Q("sharedPlaylistCount"))),
+						() => (M(Q), I(() => Q("sharedPlaylistLimit")))
+					]), K("change", d, (e) => ue("batchLimitEnabled", e.currentTarget.checked)), E(e, n);
 				},
 				$$slots: { default: !0 }
 			});
 		};
-		X(x, (e) => {
-			"batchLimitEnabled" in J(d) && e(C);
+		J(w, (e) => {
+			"batchLimitEnabled" in q(g) && e(O);
 		});
-		var O = H(x, 2), k = (e) => {
-			ge(e, {
+		var k = A(w, 2), N = (e) => {
+			V(e, {
 				inset: !0,
 				class: "tool-settings",
 				children: (e, t) => {
-					var n = ns(), r = K(n), i = U(r, !0), a = H(r, 2), o = Y(a), s = U(o, !0), c = H(o, 2), l = Y(c), u = U(l, !0);
+					var n = us(), r = U(n), i = H(r, !0), a = A(r, 2), o = G(a), s = H(o, !0), c = A(o, 2), l = G(c), u = H(l, !0);
 					l.value = l.__value = "off";
-					var f = H(l), m = U(f, !0);
-					f.value = f.__value = "filter", S(c);
-					var h;
-					v(c), S(a), L((e, t, n, r) => {
-						D(i, e), D(s, t), c.disabled = J(p), D(u, n), D(m, r), h !== (h = (J(d), F(() => J(d).unknownFilesizeFormatPolicy))) && (c.value = (c.__value = h) ?? "", Ce(c, h));
+					var d = A(l), f = H(d, !0);
+					d.value = d.__value = "filter", _(c);
+					var p;
+					b(c), _(a), R((e, t, n, r) => {
+						D(i, e), D(s, t), c.disabled = q(y), D(u, n), D(f, r), p !== (p = (q(g), I(() => q(g).unknownFilesizeFormatPolicy))) && (c.value = (c.__value = p) ?? "", Se(c, p));
 					}, [
-						() => (M(Q), F(() => Q("sharedFormatList"))),
-						() => (M(Q), F(() => Q("sharedUnknownSizeFormats"))),
-						() => (M(Q), F(() => Q("sharedUnknownSizeShow"))),
-						() => (M(Q), F(() => Q("sharedUnknownSizeFilter")))
-					]), q("change", c, (e) => se("unknownFilesizeFormatPolicy", e.currentTarget.value)), E(e, n);
+						() => (M(Q), I(() => Q("sharedFormatList"))),
+						() => (M(Q), I(() => Q("sharedUnknownSizeFormats"))),
+						() => (M(Q), I(() => Q("sharedUnknownSizeShow"))),
+						() => (M(Q), I(() => Q("sharedUnknownSizeFilter")))
+					]), K("change", c, (e) => ue("unknownFilesizeFormatPolicy", e.currentTarget.value)), E(e, n);
 				},
 				$$slots: { default: !0 }
 			});
 		};
-		X(O, (e) => {
-			"unknownFilesizeFormatPolicy" in J(d) && e(k);
-		}), S(m);
-		var A = H(m, 2), ee = Y(A);
-		ge(ee, {
+		J(k, (e) => {
+			"unknownFilesizeFormatPolicy" in q(g) && e(N);
+		}), _(l);
+		var P = A(l, 2), L = G(P);
+		V(L, {
 			inset: !0,
 			class: "tool-settings",
 			children: (e, t) => {
-				var n = rs(), r = K(n), i = U(r, !0);
-				Go(H(r, 2), {
+				var n = ds(), r = U(n), i = H(r, !0);
+				$o(A(r, 2), {
 					get tools() {
-						return J(o), F(() => J(o).dependencies);
+						return q(p), I(() => q(p).dependencies);
 					},
 					get disabled() {
-						return J(p);
+						return q(y);
 					},
-					onRows: (e) => Z(o, {
-						...J(o),
+					onRows: (e) => X(p, {
+						...q(p),
 						dependencies: e
 					})
-				}), L((e) => D(i, e), [() => (M(Q), F(() => Q("sharedDependencyTools")))]), E(e, n);
+				}), R((e) => D(i, e), [() => (M(Q), I(() => Q("sharedDependencyTools")))]), E(e, n);
 			},
 			$$slots: { default: !0 }
-		}), S(A);
-		var P = H(A, 2), I = (e) => {
-			ge(e, {
+		}), _(P);
+		var B = A(P, 2), ee = (e) => {
+			V(e, {
 				inset: !0,
 				class: "tool-settings",
 				children: (e, t) => {
-					V(e, {
+					se(e, {
 						small: !0,
 						fill: !0,
 						get disabled() {
-							return J(p);
+							return q(y);
 						},
-						onClick: () => de(J(n)),
+						onClick: () => me(q(o)),
 						children: (e, t) => {
-							ye();
-							var n = R();
-							L((e) => D(n, e), [() => (M(Q), F(() => Q("save")))]), E(e, n);
+							s();
+							var n = z();
+							R((e) => D(n, e), [() => (M(Q), I(() => Q("save")))]), E(e, n);
 						},
 						$$slots: { default: !0 }
 					});
@@ -6502,23 +6594,23 @@ function os(e, t) {
 				$$slots: { default: !0 }
 			});
 		};
-		X(P, (e) => {
-			J(h), J(n), M(i()), F(() => J(h) && J(n).length && (i() === "advanced" || i() === "options")) && e(I);
-		}), L(() => {
-			c(m, "hidden", i() !== "options"), c(A, "hidden", i() !== "about");
+		J(B, (e) => {
+			q(C), q(o), M(c()), I(() => q(C) && q(o).length && (c() === "advanced" || c() === "options")) && e(ee);
+		}), R(() => {
+			u(l, "hidden", c() !== "options"), u(P, "hidden", c() !== "about");
 		}), E(e, t);
-	}, Se = (e) => {
-		ge(e, {
+	}, Ce = (e) => {
+		V(e, {
 			inset: !0,
 			children: (e, t) => {
-				V(e, {
+				se(e, {
 					small: !0,
 					outline: !0,
-					onClick: oe,
+					onClick: le,
 					children: (e, t) => {
-						ye();
-						var n = R();
-						L((e) => D(n, e), [() => (M(Q), F(() => Q("sharedReloadSettings")))]), E(e, n);
+						s();
+						var n = z();
+						R((e) => D(n, e), [() => (M(Q), I(() => Q("sharedReloadSettings")))]), E(e, n);
 					},
 					$$slots: { default: !0 }
 				});
@@ -6526,106 +6618,106 @@ function os(e, t) {
 			$$slots: { default: !0 }
 		});
 	};
-	X(_e, (e) => {
-		J(o) ? e(be) : J(p) || e(Se, 1);
+	J(ye, (e) => {
+		q(p) ? e(xe) : q(y) || e(Ce, 1);
 	});
-	var we = H(_e, 2), Te = (e) => {
-		ge(e, {
+	var we = A(ye, 2), Te = (e) => {
+		V(e, {
 			inset: !0,
 			role: "status",
 			children: (e, t) => {
-				ye();
-				var n = R();
-				L((e) => D(n, e), [() => (M(Q), F(() => Q("sharedSettingsWorking")))]), E(e, n);
+				s();
+				var n = z();
+				R((e) => D(n, e), [() => (M(Q), I(() => Q("sharedSettingsWorking")))]), E(e, n);
 			},
 			$$slots: { default: !0 }
 		});
 	};
-	X(we, (e) => {
-		(J(p) || J(j)) && e(Te);
+	J(we, (e) => {
+		(q(y) || q(F)) && e(Te);
 	});
-	var Ee = H(we, 2), De = (e) => {
-		ge(e, {
+	var Ee = A(we, 2), De = (e) => {
+		V(e, {
 			inset: !0,
 			class: "tool-settings-hint",
 			children: (e, t) => {
-				ye();
-				var n = R();
-				L((e) => D(n, e), [() => (M(Q), F(() => Q("sharedSettingsWatchUnavailable")))]), E(e, n);
+				s();
+				var n = z();
+				R((e) => D(n, e), [() => (M(Q), I(() => Q("sharedSettingsWatchUnavailable")))]), E(e, n);
 			},
 			$$slots: { default: !0 }
 		});
 	};
-	X(Ee, (e) => {
-		J(C) && e(De);
+	J(Ee, (e) => {
+		q(k) && e(De);
 	});
-	var Oe = H(Ee, 2), ke = (e) => {
+	var Oe = A(Ee, 2), ke = (e) => {
 		{
-			let t = N(() => J(h) ? "error-message" : "");
-			ge(e, {
+			let t = a(() => q(C) ? "error-message" : "");
+			V(e, {
 				inset: !0,
 				role: "status",
 				get class() {
-					return J(t);
+					return q(t);
 				},
 				children: (e, t) => {
-					ye();
-					var n = R();
-					L(() => D(n, J(m))), E(e, n);
+					s();
+					var n = z();
+					R(() => D(n, q(x))), E(e, n);
 				},
 				$$slots: { default: !0 }
 			});
 		}
 	};
-	X(Oe, (e) => {
-		J(m) && e(ke);
-	}), E(e, fe), b();
+	J(Oe, (e) => {
+		q(x) && e(ke);
+	}), E(e, he), S();
 }
-pe(["click", "change"]);
+ge(["click", "change"]);
 // src/options/SettingsPage.svelte
-var ss = _("<button type=\"button\"> </button>"), cs = _("<div><!></div>"), ls = _("<!> <div class=\"options-content\"><!> <!> <div><!></div></div>", 1);
-function us(e, t) {
-	r(t, !1);
-	let n = A(location.hash === "#about" ? "about" : "extension"), i = A(J(n) !== "extension"), o = [
+var hs = y("<button type=\"button\"> </button>"), gs = y("<div><!></div>"), _s = y("<!> <div class=\"options-content\"><!> <!> <div><!></div></div>", 1);
+function vs(e, r) {
+	l(r, !1);
+	let o = Z(location.hash === "#about" ? "about" : "extension"), s = Z(q(o) !== "extension"), c = [
 		["extension", "extensionOptionsTab"],
 		["advanced", "advancedOptionsTab"],
 		["options", "generalOptionsTab"],
 		["about", "aboutOptionsTab"]
 	];
-	ve(() => {
+	i(() => {
 		document.title = `${Q("settings")} · yt-dlp-gui`;
 	});
-	function s(e) {
-		Z(n, e), e !== "extension" && Z(i, !0);
+	function f(e) {
+		X(o, e), e !== "extension" && X(s, !0);
 	}
-	re(), P(e, {
+	t(), le(e, {
 		name: "settings",
 		class: "options-page",
 		children: (e, t) => {
-			var r = ls(), u = K(r);
+			var r = _s(), i = U(r);
 			{
-				let e = N(() => Q("settings"));
-				ie(u, { get title() {
-					return J(e);
+				let e = a(() => Q("settings"));
+				me(i, { get title() {
+					return q(e);
 				} });
 			}
-			var d = H(u, 2), f = Y(d);
-			ge(f, {
+			var l = A(i, 2), p = G(l);
+			V(p, {
 				inset: !0,
 				children: (e, t) => {
-					de(e, {
+					j(e, {
 						strong: !0,
 						children: (e, t) => {
-							var r = O(), i = K(r);
-							T(i, 1, () => o, l, (e, t) => {
-								var r = xe(() => a(J(t), 2));
-								let i = () => J(r)[0], o = () => J(r)[1];
-								var l = ss();
-								let u;
-								var d = U(l, !0);
-								L((e) => {
-									u = w(l, 1, "button", null, u, { "button-active": J(n) === i() }), c(l, "aria-pressed", J(n) === i()), D(d, e);
-								}, [() => Q(o())]), q("click", l, () => s(i())), E(e, l);
+							var r = O(), i = U(r);
+							T(i, 1, () => c, d, (e, t) => {
+								var r = be(() => n(q(t), 2));
+								let i = () => q(r)[0], a = () => q(r)[1];
+								var s = hs();
+								let c;
+								var l = H(s, !0);
+								R((e) => {
+									c = w(s, 1, "button", null, c, { "button-active": q(o) === i() }), u(s, "aria-pressed", q(o) === i()), D(l, e);
+								}, [() => Q(a())]), K("click", s, () => f(i())), E(e, s);
 							}), E(e, r);
 						},
 						$$slots: { default: !0 }
@@ -6633,37 +6725,37 @@ function us(e, t) {
 				},
 				$$slots: { default: !0 }
 			});
-			var p = H(f, 2), m = (e) => {
-				var t = cs();
-				os(Y(t), { get section() {
-					return J(n);
-				} }), S(t), L(() => c(t, "hidden", J(n) === "extension")), E(e, t);
+			var m = A(p, 2), h = (e) => {
+				var t = gs();
+				ms(G(t), { get section() {
+					return q(o);
+				} }), _(t), R(() => u(t, "hidden", q(o) === "extension")), E(e, t);
 			};
-			X(p, (e) => {
-				J(i) && e(m);
+			J(m, (e) => {
+				q(s) && e(h);
 			});
-			var h = H(p, 2);
-			so(Y(h), {}), S(h), S(d), L(() => c(h, "hidden", J(n) !== "extension")), E(e, r);
+			var g = A(m, 2);
+			go(G(g), {}), _(g), _(l), R(() => u(g, "hidden", q(o) !== "extension")), E(e, r);
 		},
 		$$slots: { default: !0 }
-	}), b();
+	}), S();
 }
-pe(["click"]);
+ge(["click"]);
 // src/popup/App.svelte
-function ds(e, t) {
-	r(t, !1);
-	let n = x(t, "navigation", 28, () => ({
+function ys(e, n) {
+	l(n, !1);
+	let r = Y(n, "navigation", 28, () => ({
 		key: null,
 		route: "/"
-	})), i = x(t, "options", 8, !1), a = matchMedia("(prefers-color-scheme: dark)"), s = A(a.matches), c = {
+	})), a = Y(n, "options", 8, !1), o = matchMedia("(prefers-color-scheme: dark)"), s = Z(o.matches), c = {
 		name: "yt-dlp-gui",
 		id: "me.kannagi.ytdlpgui.extension",
 		theme: "md",
-		touch: fe,
-		routes: i() ? [{
+		touch: he,
+		routes: a() ? [{
 			path: "/",
-			component: us
-		}] : eo,
+			component: vs
+		}] : co,
 		smartSelect: {
 			openIn: "page",
 			closeOnSelect: !0,
@@ -6671,48 +6763,48 @@ function ds(e, t) {
 			searchbar: !1
 		}
 	};
-	ve(() => {
+	i(() => {
 		let e = (e) => {
-			Z(s, e.matches);
+			X(s, e.matches);
 		};
-		if (a.addEventListener("change", e), i()) return $.initOptions(), () => {
-			a.removeEventListener("change", e), $.destroy();
+		if (o.addEventListener("change", e), a()) return $.initOptions(), () => {
+			o.removeEventListener("change", e), $.destroy();
 		};
-		let t = !1, r = null, o = 0, c = $.subscribe((e) => {
-			e.pageResetRevision !== o && (o = e.pageResetRevision, n(n().route = "/", !0), r && r.currentRoute?.url !== "/" && r.back("/", {
+		let t = !1, n = null, i = 0, c = $.subscribe((e) => {
+			e.pageResetRevision !== i && (i = e.pageResetRevision, r(r().route = "/", !0), n && n.currentRoute?.url !== "/" && n.back("/", {
 				force: !0,
 				animate: !1
 			}));
 		}), l = (e) => {
-			t || at(chrome.storage.session, n(), e?.url).catch(() => {});
+			t || dt(chrome.storage.session, r(), e?.url).catch(() => {});
 		};
-		return be((e) => {
-			t || (r = e.views.main?.router, r && (n().route !== "/" && r.navigate(n().route, { animate: !1 }), r.on("routeChange", l)));
+		return xe((e) => {
+			t || (n = e.views.main?.router, n && (r().route !== "/" && n.navigate(r().route, { animate: !1 }), n.on("routeChange", l)));
 		}), $.init(), () => {
-			a.removeEventListener("change", e), t = !0, c(), r?.off("routeChange", l), $.destroy();
+			o.removeEventListener("change", e), t = !0, c(), n?.off("routeChange", l), $.destroy();
 		};
-	}), re(), Se(e, o(() => c, {
+	}), t(), k(e, x(() => c, {
 		get dark() {
-			return J(s);
+			return q(s);
 		},
 		children: (e, t) => {
-			ee(e, {
+			ye(e, {
 				main: !0,
 				url: "/",
 				class: "popup-view"
 			});
 		},
 		$$slots: { default: !0 }
-	})), b();
+	})), S();
 }
-y.use(j), Re();
-var fs = document.getElementById("app");
-if (fs.hasAttribute("data-options")) d(ds, {
-	target: fs,
+N.use(ce), Le();
+var bs = document.getElementById("app");
+if (bs.hasAttribute("data-options")) p(ys, {
+	target: bs,
 	props: { options: !0 }
 });
 else {
-	let e = Ze(fs), t = await it(chrome.tabs, chrome.storage.session, (e, t) => chrome.runtime.sendMessage({
+	let e = rt(bs), t = await ut(chrome.tabs, chrome.storage.session, (e, t) => chrome.runtime.sendMessage({
 		type: "YT_DLP_GUI_ANALYSIS_SNAPSHOT",
 		request: {
 			sourceTabId: e,
@@ -6723,8 +6815,8 @@ else {
 		key: null,
 		route: "/"
 	}));
-	d(ds, {
-		target: fs,
+	p(ys, {
+		target: bs,
 		props: { navigation: t }
 	}), window.addEventListener("unload", e, { once: !0 });
 }

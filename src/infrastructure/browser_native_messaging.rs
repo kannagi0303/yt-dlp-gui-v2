@@ -37,6 +37,8 @@ mod browser_native_gallery_download;
 mod browser_native_track_export;
 #[path = "browser_native_post_process.rs"]
 mod browser_native_post_process;
+#[path = "browser_native_music.rs"]
+mod browser_native_music;
 
 pub const HOST_NAME: &str = "kannagi0303.yt_dlp_gui";
 
@@ -796,6 +798,9 @@ fn stream_analysis_inner(
                 );
             }
         };
+        if request["action"] == "resolveMusic" {
+            return browser_native_music::resolve(&output.json);
+        }
         let values = output
             .json
             .get("entries")
@@ -1962,6 +1967,9 @@ fn browser_output_file_action(request: &Value) -> Result<Value, String> {
 
 fn handle_request(request: &Value) -> Result<(&'static str, Value), String> {
     match request.get("action").and_then(Value::as_str) {
+        Some("musicImportCapability") => Ok(("Music import capability", json!({"available": cfg!(feature = "desktop")}))),
+        #[cfg(feature = "desktop")]
+        Some("readGuiMusic") => Ok(("GUI music playlist", browser_native_music::read_gui_playlist()?)),
         Some("outputFileAction") => Ok(("Output action", browser_output_file_action(request)?)),
         Some("chooseDirectory") => {
             let (mut config, _) = AppConfig::load_runtime()?;
@@ -2251,6 +2259,7 @@ pub fn run_native_host_if_requested() -> bool {
             action,
             Some(
                 "analyze"
+                    | "resolveMusic"
                     | "analyzeSelected"
                     | "analyzeSources"
                     | "analyzeIndexedSources"
@@ -2263,7 +2272,11 @@ pub fn run_native_host_if_requested() -> bool {
             let terminal_for_listener = Arc::clone(&terminal);
             thread::spawn(move || listen_for_native_cancellation("cancelAnalysis", cancellation, terminal_for_listener));
             let owner = NativeUseOwner::default();
-            let data = if action == Some("galleryRead") {
+            let data = if action == Some("resolveMusic") {
+                let music = json!({"action": "resolveMusic", "backend": "y", "url": request["url"]});
+                stream_analysis(&music, &mut writer, &cancelled, &owner)
+                    .unwrap_or_else(|_| json!({"event": "musicFailed"}))
+            } else if action == Some("galleryRead") {
                 stream_gallery_analysis(&request, &mut writer, &cancelled)?
             } else if matches!(
                 action,

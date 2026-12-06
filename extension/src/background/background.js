@@ -1081,6 +1081,11 @@ async function openGalleryAlbum(gallery, autoDownload = null) {
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === 'EXTENSION_MUSIC') {
+    queueMusicCommand(message).then(data => sendResponse({ ok: true, data }),
+      () => sendResponse({ ok: false }));
+    return true;
+  }
   if (message?.type === 'YT_DLP_GUI_TOOL_STATUS' && _sender?.url?.split(/[?#]/, 1)[0] === chrome.runtime.getURL('options.html')) {
     publishToolStatus(message.data).then(() => sendResponse({ ok: true })).catch(error => sendResponse({ ok: false, message: error.message }));
     return true;
@@ -1171,3 +1176,4 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     .catch(() => sendResponse({ ok: false, message: t('cookieReadFailed') }));
   return true;
 });
+import { queueMusicCommand } from './music-commands.js';

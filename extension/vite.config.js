@@ -15,6 +15,7 @@ export default defineConfig({
       entry: {
         popup: source('./src/popup/main.js'),
         album: source('./src/album/album.js'),
+        music: source('./src/music/music.js'),
         background: source('./src/background/background.js'),
         'matcher-worker': source('./src/matcher/matcher-worker.js'),
         'xmp-worker': source('./src/image/xmp-worker.js'),

@@ -858,5 +858,125 @@
   "sharedUnknownSizeFilter": { "message": "除外" },
   "sharedClearCache": { "message": "キャッシュを消去" },
   "sharedClearCacheConfirm": { "message": "再生成できるアプリのキャッシュを消去しますか？" },
-  "sharedCacheCleared": { "message": "キャッシュを {count} 件消去しました。" }
+  "sharedCacheCleared": { "message": "キャッシュを {count} 件消去しました。" },
+  "musicAdded": {
+    "message": "音楽リストに追加しました"
+  },
+  "musicOperationFailed": {
+    "message": "音楽の操作に失敗しました"
+  },
+  "musicAddToPlaylist": {
+    "message": "音楽リストに追加"
+  },
+  "musicOpenPlaylist": {
+    "message": "開く"
+  },
+  "musicSavePlaylist": {
+    "message": "保存"
+  },
+  "musicImportGui": {
+    "message": "GUI から読み込む"
+  },
+  "musicInvalidPlaylist": {
+    "message": "有効な曲がありません"
+  },
+  "musicImportTitle": {
+    "message": "プレイリストを読み込む"
+  },
+  "musicImportCounts": {
+    "message": "現在 {current} 曲 · 読み込み {incoming} 曲"
+  },
+  "musicReplace": {
+    "message": "置き換え"
+  },
+  "musicMoveUp": {
+    "message": "上に移動"
+  },
+  "musicMoveDown": {
+    "message": "下に移動"
+  },
+  "musicRemote": {
+    "message": "別の端末で再生"
+  },
+  "musicMore": {
+    "message": "その他"
+  },
+  "musicShuffle": {
+    "message": "シャッフル"
+  },
+  "musicPrevious": {
+    "message": "前の曲"
+  },
+  "musicNext": {
+    "message": "次の曲"
+  },
+  "musicRepeatOff": {
+    "message": "リピートなし"
+  },
+  "musicRepeatAll": {
+    "message": "全曲リピート"
+  },
+  "musicRepeatOne": {
+    "message": "1 曲リピート"
+  },
+  "musicDrag": {
+    "message": "ドラッグして並べ替え"
+  },
+  "musicReconnecting": {
+    "message": "再生を再試行中…"
+  },
+  "musicTitle": {
+    "message": "音楽"
+  },
+  "musicOpenFailed": {
+    "message": "音楽ページを開けませんでした。"
+  },
+  "musicUrl": {
+    "message": "メディア URL"
+  },
+  "musicAdd": {
+    "message": "追加"
+  },
+  "musicInvalidUrl": {
+    "message": "有効な HTTP または HTTPS URL を入力してください。"
+  },
+  "musicPlayer": {
+    "message": "音声プレーヤー"
+  },
+  "musicQueued": {
+    "message": "解析待ち"
+  },
+  "musicAnalyzing": {
+    "message": "解析中…"
+  },
+  "musicReady": {
+    "message": "再生可能"
+  },
+  "musicNoAudio": {
+    "message": "直接再生できる音声が見つかりません"
+  },
+  "musicAnalyzeFailed": {
+    "message": "解析に失敗しました"
+  },
+  "musicHostFailed": {
+    "message": "Native Host に接続できないか、接続が切れました"
+  },
+  "musicPlaybackFailed": {
+    "message": "再生できませんでした。もう一度再生するか、再解析してください。"
+  },
+  "musicPause": {
+    "message": "一時停止"
+  },
+  "musicVolume": {
+    "message": "音量"
+  },
+  "musicPlay": {
+    "message": "再生"
+  },
+  "musicRetry": {
+    "message": "再解析"
+  },
+  "musicRemove": {
+    "message": "削除"
+  }
 }

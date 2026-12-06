@@ -145,8 +145,23 @@
 .tool-settings-hint { margin: 0; }
 .tool-settings .button { justify-self: start; }
 .tool-settings .preloader { width: var(--ui-icon-size); height: var(--ui-icon-size); }
-.popup-view .playlist-scope-controls { margin: var(--ui-space); }
+.playlist-scope-controls { margin-block: var(--ui-space); }
 .home-navbar .home-navbar-actions { gap: var(--ui-space); }
+.home-navbar .music-count { border-inline-start: 1px solid currentColor; margin-inline-start: .35em; padding-inline-start: .4em; font-variant-numeric: tabular-nums; }
+.home-page { --f7-subnavbar-height: calc(var(--egui-control-height) + var(--ui-space)); }
+.home-source-actions { --f7-subnavbar-bg-color: var(--egui-window); }
+.home-source-actions::after { display: none; }
+.home-action-grid {
+  box-sizing: border-box;
+  display: grid;
+  align-items: center;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  inline-size: 100%;
+  padding-inline: var(--shadow-action-inset);
+  gap: var(--ui-space);
+}
+.home-source-action-grid { block-size: 100%; }
 .shared-option-row, .playlist-limit-controls {
   display: flex;
   flex-wrap: wrap;

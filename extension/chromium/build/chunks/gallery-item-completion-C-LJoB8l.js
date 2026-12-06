@@ -1,4 +1,4 @@
-import { n as e } from "./i18n-DHpEsNmA.js";
+import { n as e } from "./i18n-CED-VmuF.js";
 // src/shared/page-cache-key.js
 function t(e) {
 	try {
@@ -306,6 +306,4 @@ function k(e, t, n, r, i) {
 function A(e, t, n, r = !1) {
 	return Object.values(e?.galleryItemCompletions || {}).find((e) => e.taskId === t && e.sourceItemKey === n && !!e.archive === r)?.folder || null;
 }
-// src/shared/native-host.js
-var j = "kannagi0303.yt_dlp_gui";
-export { t as S, c as _, E as a, i as b, C as c, _ as d, v as f, s as g, l as h, D as i, w as l, g as m, k as n, O as o, h as p, A as r, S as s, j as t, x as u, a as v, n as x, o as y };
+export { a as _, O as a, n as b, w as c, v as d, h as f, c as g, s as h, E as i, x as l, l as m, A as n, S as o, g as p, D as r, C as s, k as t, _ as u, o as v, t as x, i as y };
