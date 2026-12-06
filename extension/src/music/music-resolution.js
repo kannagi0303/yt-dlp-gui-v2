@@ -6,8 +6,8 @@ const mimeTypes = {
   aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac',
 };
 
-export function compatibleStream(audio, streams) {
-  return streams.find(({ ext, codec, videoCodec }) => {
+export function compatibleStreams(audio, streams) {
+  return streams.filter(({ ext, codec, videoCodec }) => {
     if (videoCodec && videoCodec !== 'none') {
       return audio.canPlayType(`video/${ext}; codecs="${videoCodec}, ${codec}"`);
     }
@@ -41,7 +41,7 @@ export function resolveMusic(url, onResult) {
   port.onMessage.addListener(({ ok, data }) => {
     if (!ok || data?.event === 'musicFailed') finish('musicAnalyzeFailed');
     else if (data?.event === 'musicResolved') finish('', data);
-    else if (data?.event === 'complete') finish('musicNoAudio');
+    else if (data?.event === 'complete') finish(data.playlistRequired ? 'musicPlaylistUnsupported' : 'musicNoAudio');
   });
   try {
     port.postMessage({ action: 'resolveMusic', url });

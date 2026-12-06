@@ -1,6 +1,21 @@
 import { LIBRARY_KEY, readLibrary, musicTrack, musicUrlKey } from '../music/music-library.js';
 
 let pending = Promise.resolve();
+const boundsKey = 'extensionMusicWindowBounds';
+
+function isMusicWindow(window) {
+  const url = chrome.runtime.getURL('music.html');
+  return window.tabs?.some(tab => tab.url === url || tab.pendingUrl === url);
+}
+
+chrome.windows.onBoundsChanged.addListener(window => {
+  if (window.type !== 'popup' || window.state !== 'normal') return;
+  const { left, top, width, height } = window;
+  if (![left, top, width, height].every(Number.isInteger)) return;
+  chrome.windows.get(window.id, { populate: true }).then(current => {
+    if (isMusicWindow(current)) return chrome.storage.local.set({ [boundsKey]: { left, top, width, height } });
+  }).catch(() => {});
+});
 
 export function queueMusicCommand(message) {
   const result = pending.then(() => execute(message));
@@ -10,13 +25,21 @@ export function queueMusicCommand(message) {
 
 async function openWindow() {
   const url = chrome.runtime.getURL('music.html');
-  const windows = await chrome.windows.getAll({ populate: true, windowTypes: ['popup'] });
-  const existing = windows.find(window => window.tabs?.some(tab => tab.url === url || tab.pendingUrl === url));
+  const windows = await chrome.windows.getAll({ populate: true, windowTypes: ['normal', 'popup'] });
+  const existing = windows.find(window => window.type === 'popup' && isMusicWindow(window));
   if (existing) {
     await chrome.windows.update(existing.id, existing.state === 'minimized'
       ? { state: 'normal', focused: true } : { focused: true });
   } else {
-    await chrome.windows.create({ url, type: 'popup', width: 520, height: 760 });
+    const saved = (await chrome.storage.local.get(boundsKey))[boundsKey];
+    const normal = windows.filter(window => window.type === 'normal' && window.state !== 'minimized');
+    const visible = saved && normal.some(window =>
+      saved.left + 80 < window.left + window.width && saved.left + saved.width > window.left + 80 &&
+      saved.top + 40 < window.top + window.height && saved.top + 40 > window.top);
+    await chrome.windows.create({
+      url, type: 'popup', width: saved?.width ?? 520, height: saved?.height ?? 760,
+      ...(visible ? { left: saved.left, top: saved.top } : {}),
+    });
   }
 }
 

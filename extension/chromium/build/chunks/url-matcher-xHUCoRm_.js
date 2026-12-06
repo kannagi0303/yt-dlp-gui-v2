@@ -1,6 +1,6 @@
 import { r as e } from "./rolldown-runtime-DKYsOz5J.js";
-import { n as t } from "./i18n-CED-VmuF.js";
-import { t as n } from "./url-validation-CO6KZfkx.js";
+import { n as t } from "./i18n-Q2BHiOAc.js";
+import { t as n } from "./url-validation-S4jxnmfg.js";
 // node_modules/.pnpm/pcre2-wasm@10.49.3/node_modules/pcre2-wasm/dist/pcre2.js
 async function r(t = {}) {
 	var n = t, r = !!globalThis.window, i = !!globalThis.WorkerGlobalScope, a = globalThis.process?.versions?.node && globalThis.process?.type != "renderer";

@@ -15,6 +15,7 @@ function updateEntries(update) {
 }
 
 export async function readMusicStream(track) {
+  await pending;
   const entries = (await chrome.storage.session.get(storageKey))[storageKey] ?? [];
   const entry = entries.find(entry => entry.id === track.id && entry.source === track.url && entry.until > Date.now());
   return entry?.stream;

@@ -3,7 +3,7 @@
   import { App, Button, Page, View } from 'framework7-svelte';
   import { extensionTouchPolicy } from '../shared/framework7-interaction-policy.js';
   import { t } from '../shared/i18n.js';
-  import { compatibleStream, musicNative, resolveMusic } from './music-resolution.js';
+  import { compatibleStreams, musicNative, resolveMusic } from './music-resolution.js';
   import { emptyLibrary, musicCommand, musicTrack, readLibrary, watchLibrary } from './music-library.js';
   import { parseMusicPlaylist, serializeMusicPlaylist } from './music-m3u.js';
   import { forgetMusicStream, readMusicStream, rememberMusicStream } from './music-stream-session.js';
@@ -40,6 +40,9 @@
   let cancelResolution;
   let generation = 0;
   let startup;
+  let resumePoint;
+  let back = [];
+  let forward = [];
   let retryTimer;
   let capabilityRead;
   let disposeWatch = () => {};
@@ -59,6 +62,9 @@
       currentId = hadSurvivor ? tracks[Math.min(Math.max(0, index), tracks.length - 1)]?.id ?? null : null;
     }
     const ids = new Set(tracks.map(track => track.id));
+    back = back.filter(id => ids.has(id));
+    forward = forward.filter(id => ids.has(id));
+    if (resumePoint && !ids.has(resumePoint.id)) resumePoint = null;
     for (const id of Object.keys(statuses)) if (!ids.has(id)) delete statuses[id];
   }
 
@@ -156,13 +162,18 @@
     syncPlayer();
   }
 
-  async function play(track, fresh = false) {
+  async function play(track, fresh = false, fromHistory = false) {
     if (!track) return;
     if (currentId === track.id && audio.hasAttribute('src') && !fresh) {
       const attempt = generation;
       audio.play().catch(error => handlePlayRejection(error, attempt));
       return;
     }
+    if (currentId && currentId !== track.id && !fromHistory) {
+      back = [...back.slice(-99), currentId];
+      forward = [];
+    }
+    if (resumePoint?.id !== track.id) resumePoint = null;
     stop();
     currentId = track.id;
     const attempt = generation;
@@ -175,19 +186,19 @@
       cancelResolution = resolveMusic(track.url, (error, data) => {
         if (generation !== attempt) return;
         cancelResolution = null;
-        const stream = data && compatibleStream(audio, data.streams);
+        const [stream, ...alternatives] = data ? compatibleStreams(audio, data.streams).slice(0, 3) : [];
         if (!stream) { statuses[track.id] = error || 'musicNoAudio'; return; }
         const metadata = Object.fromEntries(Object.entries({
           title: data.title, artist: data.artist, thumbnail: data.thumbnail, duration: data.duration,
         }).filter(([, value]) => value !== null && value !== undefined && value !== ''));
         void musicCommand('metadata', { id: track.id, metadata }).catch(showFailure);
-        startStream(track.id, stream, attempt);
+        startStream(track.id, stream, attempt, { alternatives });
       });
     } catch { statuses[track.id] = 'musicHostFailed'; }
   }
 
-  function startStream(id, stream, attempt, { retried = false, cached = false } = {}) {
-    startup = { id, stream, retried, cached, startedAt: performance.now() };
+  function startStream(id, stream, attempt, { retried = false, cached = false, alternatives = [] } = {}) {
+    startup = { id, stream, retried, cached, alternatives, startedAt: performance.now() };
     statuses[id] = 'musicReady';
     audio.src = stream.url;
     hasSource = true;
@@ -200,12 +211,20 @@
   }
 
   function handlePlayRejection(error, attempt) {
-    if (generation !== attempt || ['AbortError', 'NotAllowedError'].includes(error.name)) return;
+    if (generation !== attempt || error.name === 'AbortError') return;
+    if (error.name === 'NotAllowedError') {
+      if (currentId) statuses[currentId] = 'musicPressPlay';
+      return;
+    }
     failPlayback();
   }
 
   function failPlayback() {
     const initial = startup;
+    if (!initial && currentId && audio.currentTime > 0) {
+      resumePoint = { id: currentId, seconds: audio.currentTime };
+    }
+    if (!initial && currentId) void forgetMusicStream(currentId).catch(() => {});
     stop();
     if (initial && !initial.retried) {
       const attempt = generation;
@@ -213,8 +232,11 @@
       // Some fresh CDN URLs fail immediately and work on a later request.
       const delay = Math.max(500, 5500 - (performance.now() - initial.startedAt));
       retryTimer = setTimeout(() => {
-        if (generation === attempt) startStream(initial.id, initial.stream, attempt, { retried: true, cached: initial.cached });
+        if (generation === attempt) startStream(initial.id, initial.stream, attempt, { ...initial, retried: true });
       }, delay);
+    } else if (initial?.alternatives.length) {
+      const [stream, ...alternatives] = initial.alternatives;
+      startStream(initial.id, stream, generation, { alternatives, retried: true });
     } else if (initial?.cached && current) {
       void play(current, true);
     } else if (currentId) {
@@ -227,7 +249,12 @@
       void rememberMusicStream(current, startup.stream).catch(() => {});
     }
     startup = null;
+    if (currentId) statuses[currentId] = 'musicReady';
     syncPlayer();
+    if (resumePoint && resumePoint.id === currentId) {
+      seek(resumePoint.seconds);
+      resumePoint = null;
+    }
   }
 
   function dragStart(event, id) {
@@ -264,6 +291,16 @@
       return;
     }
     const index = tracks.findIndex(track => track.id === currentId);
+    if (settings.shuffle) {
+      const history = direction < 0 ? back : forward;
+      const destination = tracks.find(track => track.id === history.pop());
+      if (destination) {
+        if (currentId) (direction < 0 ? forward : back).push(currentId);
+        void play(destination, false, true);
+        return;
+      }
+      if (direction < 0 && current) return;
+    }
     const alternatives = settings.shuffle ? tracks.filter(track => track.id !== currentId) : [];
     if (alternatives.length) {
       play(alternatives[Math.floor(Math.random() * alternatives.length)]);
@@ -390,7 +427,7 @@
                 <span class="time">{formatTime(track.duration)}</span>
               </button>
               <div class="track-actions">
-                {#if statuses[track.id] && !['musicAnalyzing', 'musicReconnecting', 'musicReady'].includes(statuses[track.id])}
+                {#if statuses[track.id] && !['musicAnalyzing', 'musicReconnecting', 'musicReady', 'musicPressPlay', 'musicPlaylistUnsupported'].includes(statuses[track.id])}
                   <Button type="button" small outline onClick={() => play(track, true)}>{t('musicRetry')}</Button>
                 {/if}
                 <Button type="button" small outline aria-label={t('musicRemove')}

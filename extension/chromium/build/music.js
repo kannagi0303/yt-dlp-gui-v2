@@ -1,9 +1,9 @@
-import { B as e, C as t, Dt as n, Et as r, F as i, J as a, L as o, N as s, Ot as c, P as l, Q as u, S as ee, St as d, Tt as te, U as f, V as ne, W as re, X as p, Y as m, Z as ie, _ as ae, _t as h, b as g, dt as _, et as v, ft as oe, gt as y, ht as se, j as b, m as x, mt as S, n as C, nt as ce, o as le, ot as w, pt as T, q as E, rt as D, t as ue, tt as de, v as fe, vt as pe, w as O, wt as k, xt as A } from "./chunks/framework7-interaction-policy-BochnyzF.js";
-import { t as j } from "./chunks/PlaylistPlay-DX_DG3Dk.js";
-import { n as M, t as N } from "./chunks/i18n-CED-VmuF.js";
-import { a as me, c as he, i as ge, r as _e, s as ve, t as P } from "./chunks/native-host-Dq6s0qJ0.js";
+import { B as e, C as t, Dt as n, Et as r, F as i, J as a, L as o, N as s, Ot as c, P as l, Q as u, S as ee, St as d, Tt as te, U as f, V as ne, W as re, X as p, Y as m, Z as ie, _ as ae, _t as h, b as g, dt as _, et as v, ft as oe, gt as y, ht as se, j as ce, m as b, mt as x, n as S, nt as le, o as ue, ot as C, pt as de, q as w, rt as T, t as fe, tt as pe, v as me, vt as he, w as E, wt as D, xt as O } from "./chunks/framework7-interaction-policy-BochnyzF.js";
+import { t as k } from "./chunks/PlaylistPlay-DX_DG3Dk.js";
+import { n as A, t as j } from "./chunks/i18n-Q2BHiOAc.js";
+import { a as ge, c as _e, i as ve, r as ye, s as be, t as M } from "./chunks/native-host-Dq6s0qJ0.js";
 // src/music/music-resolution.js
-var F = {
+var N = {
 	webm: "audio/webm",
 	m4a: "audio/mp4",
 	mp4: "audio/mp4",
@@ -14,10 +14,10 @@ var F = {
 	wav: "audio/wav",
 	flac: "audio/flac"
 };
-function ye(e, t) {
-	return t.find(({ ext: t, codec: n, videoCodec: r }) => {
+function xe(e, t) {
+	return t.filter(({ ext: t, codec: n, videoCodec: r }) => {
 		if (r && r !== "none") return e.canPlayType(`video/${t}; codecs="${r}, ${n}"`);
-		let i = F[t];
+		let i = N[t];
 		if (!i) return !1;
 		let a = [
 			"webm",
@@ -29,13 +29,13 @@ function ye(e, t) {
 		return e.canPlayType(a ? `${i}; codecs="${n}"` : i);
 	});
 }
-async function be(e) {
-	let t = await chrome.runtime.sendNativeMessage(P, { action: e });
+async function Se(e) {
+	let t = await chrome.runtime.sendNativeMessage(M, { action: e });
 	if (!t?.ok) throw Error("Native music request failed");
 	return t.data;
 }
-function xe(e, t) {
-	let n = chrome.runtime.connectNative(P), r = !1;
+function Ce(e, t) {
+	let n = chrome.runtime.connectNative(M), r = !1;
 	function i(e, i) {
 		r || (r = !0, n.disconnect(), t(e, i));
 	}
@@ -43,7 +43,7 @@ function xe(e, t) {
 		let e = chrome.runtime.lastError;
 		r || i(e ? "musicHostFailed" : "musicAnalyzeFailed");
 	}), n.onMessage.addListener(({ ok: e, data: t }) => {
-		!e || t?.event === "musicFailed" ? i("musicAnalyzeFailed") : t?.event === "musicResolved" ? i("", t) : t?.event === "complete" && i("musicNoAudio");
+		!e || t?.event === "musicFailed" ? i("musicAnalyzeFailed") : t?.event === "musicResolved" ? i("", t) : t?.event === "complete" && i(t.playlistRequired ? "musicPlaylistUnsupported" : "musicNoAudio");
 	});
 	try {
 		n.postMessage({
@@ -64,7 +64,7 @@ function xe(e, t) {
 	};
 }
 // src/music/music-m3u.js
-function Se(e) {
+function we(e) {
 	let t = e.replace(/^\uFEFF/, "").split(/\r?\n/).map((e) => e.trim());
 	if (t.some((e) => /^#EXT-X-/i.test(e))) return [];
 	let n = [], r = {};
@@ -81,7 +81,7 @@ function Se(e) {
 		} else if (e.startsWith("#EXTART:")) r.artist = e.slice(8);
 		else if (e.startsWith("#EXTTITLE:")) r.title = e.slice(10);
 		else if (!e.startsWith("#")) {
-			let t = me({
+			let t = ge({
 				...r,
 				url: e
 			});
@@ -90,10 +90,10 @@ function Se(e) {
 	}
 	return n;
 }
-function Ce(e) {
+function Te(e) {
 	let t = ["#EXTM3U"];
 	for (let n of e) {
-		let e = me(n);
+		let e = ge(n);
 		if (!e) continue;
 		let [r, i] = [e.artist, e.title].map((e) => e.replace(/[\r\n]/g, " "));
 		t.push(`#EXTINF:${e.duration ?? -1},${[r, i].filter(Boolean).join(" - ")}`), (r || i.includes(" - ")) && t.push(`#EXTART:${r}`, `#EXTTITLE:${i}`), t.push(e.url);
@@ -101,19 +101,19 @@ function Ce(e) {
 	return t.join("\n") + "\n";
 }
 // src/music/music-stream-session.js
-var I = "extensionMusicStreamSession", L = 32, R = 6e5, z = Promise.resolve();
-function we(e) {
-	let t = z.then(async () => {
-		let t = (await chrome.storage.session.get(I))[I] ?? [];
-		await chrome.storage.session.set({ [I]: e(t.filter((e) => e.until > Date.now())) });
+var P = "extensionMusicStreamSession", F = 32, I = 6e5, L = Promise.resolve();
+function Ee(e) {
+	let t = L.then(async () => {
+		let t = (await chrome.storage.session.get(P))[P] ?? [];
+		await chrome.storage.session.set({ [P]: e(t.filter((e) => e.until > Date.now())) });
 	});
-	return z = t.catch(() => {}), t;
+	return L = t.catch(() => {}), t;
 }
-async function Te(e) {
-	return ((await chrome.storage.session.get(I))[I] ?? []).find((t) => t.id === e.id && t.source === e.url && t.until > Date.now())?.stream;
+async function De(e) {
+	return await L, ((await chrome.storage.session.get(P))[P] ?? []).find((t) => t.id === e.id && t.source === e.url && t.until > Date.now())?.stream;
 }
-async function Ee(e, t) {
-	let n = Date.now(), r = Number(new URL(t.url).searchParams.get("expire")), i = r > 0 ? Math.min(n + R, r * 1e3 - 3e4) : n + R;
+async function Oe(e, t) {
+	let n = Date.now(), r = Number(new URL(t.url).searchParams.get("expire")), i = r > 0 ? Math.min(n + I, r * 1e3 - 3e4) : n + I;
 	if (i <= n) return;
 	let { url: a, codec: o, ext: s, videoCodec: c } = t, l = {
 		id: e.id,
@@ -126,27 +126,27 @@ async function Ee(e, t) {
 			videoCodec: c
 		}
 	};
-	return we((e) => [l, ...e.filter((e) => e.id !== l.id)].slice(0, L));
+	return Ee((e) => [l, ...e.filter((e) => e.id !== l.id)].slice(0, F));
 }
-async function B(e) {
-	return we((t) => t.filter((t) => t.id !== e));
+async function R(e) {
+	return Ee((t) => t.filter((t) => t.id !== e));
 }
 // ../assets/icons/Shuffle.svg?raw
-var De = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M10.6 7.4 8.5 5.3 7.1 6.7l2.1 2.1L3 15v3h3l5.6-5.6-1.4-1.4L5.2 16H5v-.2l5.6-5.6zm6.4-2.4v3h-2.2l-2.3 2.3 1.4 1.4L15.6 10H17v3l4-4-4-4zm-3.1 7.3-1.4 1.4 2.3 2.3H17v3l4-4-4-4v3h-1.4l-1.7-1.7z\"/></svg>", Oe = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M6 6h2v12H6V6zm3.5 6 8.5 6V6l-8.5 6z\"/></svg>", ke = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"Play\">\n  <path d=\"M8,5.14V19.14L19,12.14L8,5.14Z\" fill=\"currentColor\"/>\n</svg>\n", Ae = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\">\n  <path fill=\"currentColor\" d=\"M6 19h4V5H6v14Zm8-14v14h4V5h-4Z\"/>\n</svg>\n", V = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M16 6h2v12h-2V6zM6 18l8.5-6L6 6v12z\"/></svg>", H = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z\"/></svg>", U = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zM12 9h1.5v6H12v-4.2l-1 .7-.7-1.1L12 9z\"/></svg>", W = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"VolumeHigh\">\n  <path d=\"M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.84 14,18.7V20.77C18,19.86 21,16.28 21,12C21,7.72 18,4.14 14,3.23M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16C15.5,15.29 16.5,13.76 16.5,12M3,9V15H7L12,20V4L7,9H3Z\" fill=\"currentColor\"/>\n</svg>\n", je = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"Monitor\">\n  <path d=\"M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z\" fill=\"currentColor\"/>\n</svg>\n", G = u("<span aria-hidden=\"true\">⋯</span>"), Me = u("<span class=\"glyph svelte-a1wuj5\" aria-hidden=\"true\"></span>");
-function K(e, t) {
+var ke = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M10.6 7.4 8.5 5.3 7.1 6.7l2.1 2.1L3 15v3h3l5.6-5.6-1.4-1.4L5.2 16H5v-.2l5.6-5.6zm6.4-2.4v3h-2.2l-2.3 2.3 1.4 1.4L15.6 10H17v3l4-4-4-4zm-3.1 7.3-1.4 1.4 2.3 2.3H17v3l4-4-4-4v3h-1.4l-1.7-1.7z\"/></svg>", Ae = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M6 6h2v12H6V6zm3.5 6 8.5 6V6l-8.5 6z\"/></svg>", je = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"Play\">\n  <path d=\"M8,5.14V19.14L19,12.14L8,5.14Z\" fill=\"currentColor\"/>\n</svg>\n", Me = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\">\n  <path fill=\"currentColor\" d=\"M6 19h4V5H6v14Zm8-14v14h4V5h-4Z\"/>\n</svg>\n", z = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M16 6h2v12h-2V6zM6 18l8.5-6L6 6v12z\"/></svg>", B = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z\"/></svg>", V = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zM12 9h1.5v6H12v-4.2l-1 .7-.7-1.1L12 9z\"/></svg>", H = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"VolumeHigh\">\n  <path d=\"M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.84 14,18.7V20.77C18,19.86 21,16.28 21,12C21,7.72 18,4.14 14,3.23M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16C15.5,15.29 16.5,13.76 16.5,12M3,9V15H7L12,20V4L7,9H3Z\" fill=\"currentColor\"/>\n</svg>\n", Ne = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" role=\"img\" aria-label=\"Monitor\">\n  <path d=\"M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z\" fill=\"currentColor\"/>\n</svg>\n", U = u("<span aria-hidden=\"true\">⋯</span>"), Pe = u("<span class=\"glyph svelte-a1wuj5\" aria-hidden=\"true\"></span>");
+function W(e, t) {
 	let n = {
-		shuffle: De,
-		previous: Oe,
-		play: ke,
-		pause: Ae,
-		next: V,
-		repeat: H,
-		one: U,
-		volume: W,
-		remote: je,
-		artwork: j
-	}, r = O(t, "pressed", 3, void 0), i = O(t, "disabled", 3, !1), a = O(t, "onwheel", 3, void 0);
-	x(e, {
+		shuffle: ke,
+		previous: Ae,
+		play: je,
+		pause: Me,
+		next: z,
+		repeat: B,
+		one: V,
+		volume: H,
+		remote: Ne,
+		artwork: k
+	}, r = E(t, "pressed", 3, void 0), i = E(t, "disabled", 3, !1), a = E(t, "onwheel", 3, void 0);
+	b(e, {
 		type: "button",
 		class: "music-icon-button",
 		get "aria-label"() {
@@ -169,13 +169,13 @@ function K(e, t) {
 		},
 		children: (e, r) => {
 			var i = ie(), a = se(i), o = (e) => {
-				var t = G();
+				var t = U();
 				p(e, t);
 			}, s = (e) => {
-				var r = Me();
+				var r = Pe();
 				f(r, () => n[t.icon].replace(/<\?xml[^?]*\?>\s*/, ""), !0), c(r), p(e, r);
 			};
-			E(a, (e) => {
+			w(a, (e) => {
 				t.icon === "menu" ? e(o) : n[t.icon] && e(s, 1);
 			}), p(e, i);
 		},
@@ -183,350 +183,372 @@ function K(e, t) {
 	});
 }
 // src/music/MusicApp.svelte
-var Ne = u("<span class=\"drag-handle svelte-1u8lpbl\" role=\"img\" draggable=\"true\">⠿</span>"), Pe = u("<img alt=\"\" referrerpolicy=\"no-referrer\" class=\"svelte-1u8lpbl\"/>"), Fe = u("<li><!> <button type=\"button\" class=\"track svelte-1u8lpbl\"><span class=\"art svelte-1u8lpbl\"><!></span> <span class=\"info svelte-1u8lpbl\"><strong class=\"svelte-1u8lpbl\"> </strong> <span class=\"svelte-1u8lpbl\"> </span></span> <span class=\"time svelte-1u8lpbl\"> </span></button> <div class=\"track-actions svelte-1u8lpbl\"><!> <!></div></li>"), Ie = u("<div class=\"notice\" role=\"status\"> </div>"), Le = u("<div class=\"flyout volume svelte-1u8lpbl\"><input type=\"range\" min=\"0\" max=\"1\" step=\"0.01\" class=\"svelte-1u8lpbl\"/></div>"), Re = u("<hr class=\"svelte-1u8lpbl\"/><!>", 1), ze = u("<div class=\"flyout menu svelte-1u8lpbl\"><!> <hr class=\"svelte-1u8lpbl\"/> <!> <!> <!></div>"), Be = u("<main class=\"svelte-1u8lpbl\"><ul class=\"tracks svelte-1u8lpbl\"></ul> <footer class=\"svelte-1u8lpbl\"><!> <div class=\"player-info svelte-1u8lpbl\"><span class=\"art svelte-1u8lpbl\"><!></span> <div class=\"info svelte-1u8lpbl\"><strong class=\"svelte-1u8lpbl\"> </strong> <span class=\"svelte-1u8lpbl\"> </span></div> <div class=\"flyout-anchor svelte-1u8lpbl\"><!> <!></div> <!> <div class=\"flyout-anchor svelte-1u8lpbl\"><!> <!></div></div> <div class=\"progress svelte-1u8lpbl\"><span class=\"svelte-1u8lpbl\"> </span> <input type=\"range\" min=\"0\" step=\"any\" class=\"svelte-1u8lpbl\"/> <span class=\"svelte-1u8lpbl\"> </span></div> <div class=\"transport svelte-1u8lpbl\"><!> <!> <!> <!> <!></div></footer> <audio preload=\"none\"></audio> <input type=\"file\" hidden=\"\" accept=\".m3u,.m3u8\"/></main>"), Ve = u("<div role=\"alert\"> </div>"), He = u("<!> <dialog class=\"svelte-1u8lpbl\"><form class=\"svelte-1u8lpbl\"><label class=\"svelte-1u8lpbl\"> <input type=\"url\" required=\"\" placeholder=\"https://\" class=\"svelte-1u8lpbl\"/></label> <!> <div class=\"dialog-actions svelte-1u8lpbl\"><!> <!></div></form></dialog> <dialog class=\"svelte-1u8lpbl\"><div> </div> <!> <div class=\"dialog-actions svelte-1u8lpbl\"><!> <!> <!></div></dialog>", 1);
-function Ue(a, u) {
+var Fe = u("<span class=\"drag-handle svelte-1u8lpbl\" role=\"img\" draggable=\"true\">⠿</span>"), Ie = u("<img alt=\"\" referrerpolicy=\"no-referrer\" class=\"svelte-1u8lpbl\"/>"), Le = u("<li><!> <button type=\"button\" class=\"track svelte-1u8lpbl\"><span class=\"art svelte-1u8lpbl\"><!></span> <span class=\"info svelte-1u8lpbl\"><strong class=\"svelte-1u8lpbl\"> </strong> <span class=\"svelte-1u8lpbl\"> </span></span> <span class=\"time svelte-1u8lpbl\"> </span></button> <div class=\"track-actions svelte-1u8lpbl\"><!> <!></div></li>"), Re = u("<div class=\"notice\" role=\"status\"> </div>"), ze = u("<div class=\"flyout volume svelte-1u8lpbl\"><input type=\"range\" min=\"0\" max=\"1\" step=\"0.01\" class=\"svelte-1u8lpbl\"/></div>"), Be = u("<hr class=\"svelte-1u8lpbl\"/><!>", 1), Ve = u("<div class=\"flyout menu svelte-1u8lpbl\"><!> <hr class=\"svelte-1u8lpbl\"/> <!> <!> <!></div>"), He = u("<main class=\"svelte-1u8lpbl\"><ul class=\"tracks svelte-1u8lpbl\"></ul> <footer class=\"svelte-1u8lpbl\"><!> <div class=\"player-info svelte-1u8lpbl\"><span class=\"art svelte-1u8lpbl\"><!></span> <div class=\"info svelte-1u8lpbl\"><strong class=\"svelte-1u8lpbl\"> </strong> <span class=\"svelte-1u8lpbl\"> </span></div> <div class=\"flyout-anchor svelte-1u8lpbl\"><!> <!></div> <!> <div class=\"flyout-anchor svelte-1u8lpbl\"><!> <!></div></div> <div class=\"progress svelte-1u8lpbl\"><span class=\"svelte-1u8lpbl\"> </span> <input type=\"range\" min=\"0\" step=\"any\" class=\"svelte-1u8lpbl\"/> <span class=\"svelte-1u8lpbl\"> </span></div> <div class=\"transport svelte-1u8lpbl\"><!> <!> <!> <!> <!></div></footer> <audio preload=\"none\"></audio> <input type=\"file\" hidden=\"\" accept=\".m3u,.m3u8\"/></main>"), Ue = u("<div role=\"alert\"> </div>"), We = u("<!> <dialog class=\"svelte-1u8lpbl\"><form class=\"svelte-1u8lpbl\"><label class=\"svelte-1u8lpbl\"> <input type=\"url\" required=\"\" placeholder=\"https://\" class=\"svelte-1u8lpbl\"/></label> <!> <div class=\"dialog-actions svelte-1u8lpbl\"><!> <!></div></form></dialog> <dialog class=\"svelte-1u8lpbl\"><div> </div> <!> <div class=\"dialog-actions svelte-1u8lpbl\"><!> <!> <!></div></dialog>", 1);
+function Ge(a, u) {
 	r(u, !0);
-	let f = matchMedia("(prefers-color-scheme: dark)"), ie = d(_e), g = k(() => w(ie).tracks), C = k(() => w(ie).settings), de = d(pe(f.matches)), O = d(null), j = k(() => w(g).find((e) => e.id === w(O))), N = pe({}), P = d(!0), F = d(0), I = d(0), L = d(""), R = d(""), z = d(1), we = d(!1), De = d(!1), Oe = d(!1), ke = d(""), Ae = d([]), V = d(!1), H = d(null), U = d(null), W, je, G, Me, Ue, q = d(void 0), J, Y = 0, X, We, Ge, Ke = () => {};
-	function qe(e) {
-		let t = w(g), n = w(C).volume !== e.settings.volume;
-		if (A(ie, e), w(q) && n && (A(z, w(C).volume, !0), w(q).volume = w(z)), w(O) && !w(g).some((e) => e.id === w(O))) {
-			let e = t.some((e) => w(g).some((t) => t.id === e.id)), n = t.findIndex((e) => e.id === w(O));
-			Ze(), A(O, e ? w(g)[Math.min(Math.max(0, n), w(g).length - 1)]?.id ?? null : null, !0);
+	let f = matchMedia("(prefers-color-scheme: dark)"), ie = d(ye), g = D(() => C(ie).tracks), S = D(() => C(ie).settings), pe = d(he(f.matches)), E = d(null), k = D(() => C(g).find((e) => e.id === C(E))), j = he({}), M = d(!0), N = d(0), P = d(0), F = d(""), I = d(""), L = d(1), Ee = d(!1), ke = d(!1), Ae = d(!1), je = d(""), Me = d([]), z = d(!1), B = d(null), V = d(null), H, Ne, U, Pe, Ge, G = d(void 0), K, q = 0, J, Y, Ke = [], qe = [], Je, Ye, Xe = () => {};
+	function Ze(e) {
+		let t = C(g), n = C(S).volume !== e.settings.volume;
+		if (O(ie, e), C(G) && n && (O(L, C(S).volume, !0), C(G).volume = C(L)), C(E) && !C(g).some((e) => e.id === C(E))) {
+			let e = t.some((e) => C(g).some((t) => t.id === e.id)), n = t.findIndex((e) => e.id === C(E));
+			et(), O(E, e ? C(g)[Math.min(Math.max(0, n), C(g).length - 1)]?.id ?? null : null, !0);
 		}
-		let r = new Set(w(g).map((e) => e.id));
-		for (let e of Object.keys(N)) r.has(e) || delete N[e];
+		let r = new Set(C(g).map((e) => e.id));
+		Ke = Ke.filter((e) => r.has(e)), qe = qe.filter((e) => r.has(e)), Y && !r.has(Y.id) && (Y = null);
+		for (let e of Object.keys(j)) r.has(e) || delete j[e];
 	}
 	t(() => {
 		let e = !1, t = !0;
-		Ke = he((t) => {
-			e = !0, qe(t);
-		}), ve().then((n) => {
-			t && !e && qe(n);
-		}).catch(Je);
+		Xe = _e((t) => {
+			e = !0, Ze(t);
+		}), be().then((n) => {
+			t && !e && Ze(n);
+		}).catch(Qe);
 		let n = (e) => {
-			A(de, e.matches, !0);
+			O(pe, e.matches, !0);
 		};
 		f.addEventListener("change", n);
 		let r = (e) => {
-			(w(L) === "volume" || e.deltaY !== 0) && (e.preventDefault(), st(w(z) - Math.sign(e.deltaY) * .05), ct());
+			(C(F) === "volume" || e.deltaY !== 0) && (e.preventDefault(), ut(C(L) - Math.sign(e.deltaY) * .05), dt());
 		};
-		Ue.addEventListener("wheel", r, { passive: !1 });
+		Ge.addEventListener("wheel", r, { passive: !1 });
 		let i = {
-			play: () => w(j) && void $(w(j)),
-			pause: () => w(q).pause(),
-			previoustrack: () => ot(-1, !1),
-			nexttrack: () => ot(1, !1),
-			seekto: ({ seekTime: e }) => Ye(e),
-			seekbackward: ({ seekOffset: e }) => Ye(w(q).currentTime - (e ?? 10)),
-			seekforward: ({ seekOffset: e }) => Ye(w(q).currentTime + (e ?? 10))
+			play: () => C(k) && void $(C(k)),
+			pause: () => C(G).pause(),
+			previoustrack: () => lt(-1, !1),
+			nexttrack: () => lt(1, !1),
+			seekto: ({ seekTime: e }) => Q(e),
+			seekbackward: ({ seekOffset: e }) => Q(C(G).currentTime - (e ?? 10)),
+			seekforward: ({ seekOffset: e }) => Q(C(G).currentTime + (e ?? 10))
 		};
 		if (navigator.mediaSession) for (let [e, t] of Object.entries(i)) try {
 			navigator.mediaSession.setActionHandler(e, t);
 		} catch {}
 		return () => {
-			if (t = !1, f.removeEventListener("change", n), Ue?.removeEventListener("wheel", r), navigator.mediaSession) for (let e of Object.keys(i)) try {
+			if (t = !1, f.removeEventListener("change", n), Ge?.removeEventListener("wheel", r), navigator.mediaSession) for (let e of Object.keys(i)) try {
 				navigator.mediaSession.setActionHandler(e, null);
 			} catch {}
 		};
 	}), oe(() => {
-		navigator.mediaSession && (navigator.mediaSession.metadata = w(j) ? new MediaMetadata({
-			title: w(j).title || w(j).url,
-			artist: w(j).artist,
-			artwork: w(j).thumbnail ? [{ src: w(j).thumbnail }] : []
-		}) : null, navigator.mediaSession.playbackState = !w(j) || !w(De) ? "none" : w(P) ? "paused" : "playing");
+		navigator.mediaSession && (navigator.mediaSession.metadata = C(k) ? new MediaMetadata({
+			title: C(k).title || C(k).url,
+			artist: C(k).artist,
+			artwork: C(k).thumbnail ? [{ src: C(k).thumbnail }] : []
+		}) : null, navigator.mediaSession.playbackState = !C(k) || !C(ke) ? "none" : C(M) ? "paused" : "playing");
 	});
-	function Je() {
-		A(R, "musicOperationFailed");
+	function Qe() {
+		O(I, "musicOperationFailed");
 	}
-	async function Z(e, t) {
-		A(R, "");
+	async function X(e, t) {
+		O(I, "");
 		try {
-			return await ge(e, t), !0;
+			return await ve(e, t), !0;
 		} catch {
-			return Je(), !1;
+			return Qe(), !1;
 		}
 	}
-	function Q() {
-		w(q) && (A(P, w(q).paused, !0), A(F, w(q).currentTime, !0), A(I, Number.isFinite(w(q).duration) ? w(q).duration : 0, !0), navigator.mediaSession?.setPositionState?.(w(I) > 0 && w(F) <= w(I) ? {
-			duration: w(I),
-			position: w(F),
-			playbackRate: w(q).playbackRate
+	function Z() {
+		C(G) && (O(M, C(G).paused, !0), O(N, C(G).currentTime, !0), O(P, Number.isFinite(C(G).duration) ? C(G).duration : 0, !0), navigator.mediaSession?.setPositionState?.(C(P) > 0 && C(N) <= C(P) ? {
+			duration: C(P),
+			position: C(N),
+			playbackRate: C(G).playbackRate
 		} : {}));
 	}
-	function Ye(e) {
-		w(I) && Number.isFinite(e) && (w(q).currentTime = Math.max(0, Math.min(w(I), e)), Q());
+	function Q(e) {
+		C(P) && Number.isFinite(e) && (C(G).currentTime = Math.max(0, Math.min(C(P), e)), Z());
 	}
-	function Xe(e) {
+	function $e(e) {
 		if (!Number.isFinite(e)) return "–:––";
 		let t = Math.floor(e);
 		return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 	}
-	function Ze() {
-		Y++, clearTimeout(We), X = null, J?.(), J = null, w(O) && ["musicAnalyzing", "musicReconnecting"].includes(N[w(O)]) && delete N[w(O)], A(we, !1), A(De, !1), w(q) && (w(q).remote?.cancelWatchAvailability().catch(() => {}), w(q).pause(), w(q).removeAttribute("src"), w(q).load(), Q());
+	function et() {
+		q++, clearTimeout(Je), J = null, K?.(), K = null, C(E) && ["musicAnalyzing", "musicReconnecting"].includes(j[C(E)]) && delete j[C(E)], O(Ee, !1), O(ke, !1), C(G) && (C(G).remote?.cancelWatchAvailability().catch(() => {}), C(G).pause(), C(G).removeAttribute("src"), C(G).load(), Z());
 	}
-	async function $(e, t = !1) {
+	async function $(e, t = !1, n = !1) {
 		if (!e) return;
-		if (w(O) === e.id && w(q).hasAttribute("src") && !t) {
-			let e = Y;
-			w(q).play().catch((t) => $e(t, e));
+		if (C(E) === e.id && C(G).hasAttribute("src") && !t) {
+			let e = q;
+			C(G).play().catch((t) => nt(t, e));
 			return;
 		}
-		Ze(), A(O, e.id, !0);
-		let n = Y;
-		N[e.id] = "musicAnalyzing", t && B(e.id).catch(() => {});
-		let r = t ? null : await Te(e).catch(() => null);
-		if (Y === n) {
-			if (r) Qe(e.id, r, n, { cached: !0 });
+		C(E) && C(E) !== e.id && !n && (Ke = [...Ke.slice(-99), C(E)], qe = []), Y?.id !== e.id && (Y = null), et(), O(E, e.id, !0);
+		let r = q;
+		j[e.id] = "musicAnalyzing", t && R(e.id).catch(() => {});
+		let i = t ? null : await De(e).catch(() => null);
+		if (q === r) {
+			if (i) tt(e.id, i, r, { cached: !0 });
 			else try {
-				J = xe(e.url, (t, r) => {
-					if (Y !== n) return;
-					J = null;
-					let i = r && ye(w(q), r.streams);
+				K = Ce(e.url, (t, n) => {
+					if (q !== r) return;
+					K = null;
+					let [i, ...a] = n ? xe(C(G), n.streams).slice(0, 3) : [];
 					if (!i) {
-						N[e.id] = t || "musicNoAudio";
+						j[e.id] = t || "musicNoAudio";
 						return;
 					}
-					let a = Object.fromEntries(Object.entries({
-						title: r.title,
-						artist: r.artist,
-						thumbnail: r.thumbnail,
-						duration: r.duration
+					let o = Object.fromEntries(Object.entries({
+						title: n.title,
+						artist: n.artist,
+						thumbnail: n.thumbnail,
+						duration: n.duration
 					}).filter(([, e]) => e != null && e !== ""));
-					ge("metadata", {
+					ve("metadata", {
 						id: e.id,
-						metadata: a
-					}).catch(Je), Qe(e.id, i, n);
+						metadata: o
+					}).catch(Qe), tt(e.id, i, r, { alternatives: a });
 				});
 			} catch {
-				N[e.id] = "musicHostFailed";
+				j[e.id] = "musicHostFailed";
 			}
 		}
 	}
-	function Qe(e, t, n, { retried: r = !1, cached: i = !1 } = {}) {
-		X = {
+	function tt(e, t, n, { retried: r = !1, cached: i = !1, alternatives: a = [] } = {}) {
+		J = {
 			id: e,
 			stream: t,
 			retried: r,
 			cached: i,
+			alternatives: a,
 			startedAt: performance.now()
-		}, N[e] = "musicReady", w(q).src = t.url, A(De, !0), w(q).play().catch((e) => $e(e, n)), w(q).remote?.watchAvailability((e) => {
-			Y === n && A(we, e, !0);
+		}, j[e] = "musicReady", C(G).src = t.url, O(ke, !0), C(G).play().catch((e) => nt(e, n)), C(G).remote?.watchAvailability((e) => {
+			q === n && O(Ee, e, !0);
 		}).then((e) => {
-			Y !== n && w(q).remote.cancelWatchAvailability(e).catch(() => {});
+			q !== n && C(G).remote.cancelWatchAvailability(e).catch(() => {});
 		}).catch(() => {});
 	}
-	function $e(e, t) {
-		Y !== t || ["AbortError", "NotAllowedError"].includes(e.name) || et();
+	function nt(e, t) {
+		q === t && e.name !== "AbortError" && (e.name === "NotAllowedError" ? C(E) && (j[C(E)] = "musicPressPlay") : rt());
 	}
-	function et() {
-		let e = X;
-		if (Ze(), e && !e.retried) {
-			let t = Y;
-			N[e.id] = "musicReconnecting";
+	function rt() {
+		let e = J;
+		if (!e && C(E) && C(G).currentTime > 0 && (Y = {
+			id: C(E),
+			seconds: C(G).currentTime
+		}), !e && C(E) && R(C(E)).catch(() => {}), et(), e && !e.retried) {
+			let t = q;
+			j[e.id] = "musicReconnecting";
 			let n = Math.max(500, 5500 - (performance.now() - e.startedAt));
-			We = setTimeout(() => {
-				Y === t && Qe(e.id, e.stream, t, {
-					retried: !0,
-					cached: e.cached
+			Je = setTimeout(() => {
+				q === t && tt(e.id, e.stream, t, {
+					...e,
+					retried: !0
 				});
 			}, n);
-		} else e?.cached && w(j) ? $(w(j), !0) : w(O) && (N[w(O)] = "musicPlaybackFailed");
+		} else if (e?.alternatives.length) {
+			let [t, ...n] = e.alternatives;
+			tt(e.id, t, q, {
+				alternatives: n,
+				retried: !0
+			});
+		} else e?.cached && C(k) ? $(C(k), !0) : C(E) && (j[C(E)] = "musicPlaybackFailed");
 	}
-	function tt() {
-		X && w(j)?.id === X.id && !X.cached && Ee(w(j), X.stream).catch(() => {}), X = null, Q();
+	function it() {
+		J && C(k)?.id === J.id && !J.cached && Oe(C(k), J.stream).catch(() => {}), J = null, C(E) && (j[C(E)] = "musicReady"), Z(), Y && Y.id === C(E) && (Q(Y.seconds), Y = null);
 	}
-	function nt(e, t) {
-		A(H, t, !0), e.dataTransfer.effectAllowed = "move", e.dataTransfer.setData("text/plain", t);
+	function at(e, t) {
+		O(B, t, !0), e.dataTransfer.effectAllowed = "move", e.dataTransfer.setData("text/plain", t);
 	}
-	function rt(e, t) {
-		if (!w(H) || w(H) === t) return;
+	function ot(e, t) {
+		if (!C(B) || C(B) === t) return;
 		e.preventDefault(), e.dataTransfer.dropEffect = "move";
 		let n = e.currentTarget.getBoundingClientRect();
-		A(U, {
+		O(V, {
 			id: t,
 			after: e.clientY >= n.top + n.height / 2
 		}, !0);
 	}
-	function it() {
-		A(H, null), A(U, null);
+	function st() {
+		O(B, null), O(V, null);
 	}
-	function at(e, t) {
-		w(H) && w(U)?.id === t && (e.preventDefault(), Z("move", {
-			id: w(H),
+	function ct(e, t) {
+		C(B) && C(V)?.id === t && (e.preventDefault(), X("move", {
+			id: C(B),
 			targetId: t,
-			after: w(U).after
-		}), it());
+			after: C(V).after
+		}), st());
 	}
-	function ot(e, t) {
-		if (!w(g).length) return;
-		if (t && w(C).repeat === "one" && w(j)) {
-			Ye(0), $(w(j));
+	function lt(e, t) {
+		if (!C(g).length) return;
+		if (t && C(S).repeat === "one" && C(k)) {
+			Q(0), $(C(k));
 			return;
 		}
-		let n = w(g).findIndex((e) => e.id === w(O)), r = w(C).shuffle ? w(g).filter((e) => e.id !== w(O)) : [];
+		let n = C(g).findIndex((e) => e.id === C(E));
+		if (C(S).shuffle) {
+			let t = e < 0 ? Ke : qe, n = C(g).find((e) => e.id === t.pop());
+			if (n) {
+				C(E) && (e < 0 ? qe : Ke).push(C(E)), $(n, !1, !0);
+				return;
+			}
+			if (e < 0 && C(k)) return;
+		}
+		let r = C(S).shuffle ? C(g).filter((e) => e.id !== C(E)) : [];
 		if (r.length) {
 			$(r[Math.floor(Math.random() * r.length)]);
 			return;
 		}
 		let i = n < 0 ? 0 : n + e;
-		i >= 0 && i < w(g).length ? $(w(g)[i]) : w(C).repeat === "all" && (w(g).length === 1 && Ye(0), $(w(g)[(i + w(g).length) % w(g).length]));
+		i >= 0 && i < C(g).length ? $(C(g)[i]) : C(S).repeat === "all" && (C(g).length === 1 && Q(0), $(C(g)[(i + C(g).length) % C(g).length]));
 	}
-	function st(e) {
-		A(z, Math.min(1, Math.max(0, e)), !0), w(q).volume = w(z);
-	}
-	function ct() {
-		Z("settings", { settings: { volume: w(z) } });
-	}
-	function lt(e) {
-		let t = N[e?.id];
-		return t && t !== "musicReady" ? M(t) : e?.artist || "";
-	}
-	function ut() {
-		A(L, w(L) === "menu" ? "" : "menu", !0), w(L) === "menu" && !Ge && (Ge = be("musicImportCapability").then((e) => {
-			A(Oe, e.available === !0);
-		}).catch(() => {
-			A(Oe, !1);
-		}).finally(() => {
-			Ge = null;
-		}));
+	function ut(e) {
+		O(L, Math.min(1, Math.max(0, e)), !0), C(G).volume = C(L);
 	}
 	function dt() {
-		A(L, ""), A(ke, ""), A(R, ""), W.showModal(), je.focus();
+		X("settings", { settings: { volume: C(L) } });
 	}
-	async function ft(e) {
+	function ft(e) {
+		let t = j[e?.id];
+		return t && t !== "musicReady" ? A(t) : e?.artist || "";
+	}
+	function pt() {
+		O(F, C(F) === "menu" ? "" : "menu", !0), C(F) === "menu" && !Ye && (Ye = Se("musicImportCapability").then((e) => {
+			O(Ae, e.available === !0);
+		}).catch(() => {
+			O(Ae, !1);
+		}).finally(() => {
+			Ye = null;
+		}));
+	}
+	function mt() {
+		O(F, ""), O(je, ""), O(I, ""), H.showModal(), Ne.focus();
+	}
+	async function ht(e) {
 		e.preventDefault();
-		let t = me({ url: w(ke) });
-		if (!t) A(R, "musicInvalidUrl");
+		let t = ge({ url: C(je) });
+		if (!t) O(I, "musicInvalidUrl");
 		else {
-			A(V, !0);
+			O(z, !0);
 			try {
-				await Z("append", { tracks: [t] }) && W.close();
+				await X("append", { tracks: [t] }) && H.close();
 			} finally {
-				A(V, !1);
+				O(z, !1);
 			}
 		}
 	}
-	async function pt(e) {
-		let t = e.map(me).filter(Boolean);
-		t.length ? w(g).length ? (A(Ae, t), G.showModal()) : await Z("append", { tracks: t }) : A(R, "musicInvalidPlaylist");
+	async function gt(e) {
+		let t = e.map(ge).filter(Boolean);
+		t.length ? C(g).length ? (O(Me, t), U.showModal()) : await X("append", { tracks: t }) : O(I, "musicInvalidPlaylist");
 	}
-	async function mt(e) {
-		A(V, !0);
+	async function _t(e) {
+		O(z, !0);
 		try {
-			await Z(e, { tracks: w(Ae) }) && G.close();
+			await X(e, { tracks: C(Me) }) && U.close();
 		} finally {
-			A(V, !1);
+			O(z, !1);
 		}
 	}
-	async function ht(e) {
+	async function vt(e) {
 		let t = e.currentTarget.files[0];
 		if (e.currentTarget.value = "", t) try {
-			await pt(Se(await t.text()));
+			await gt(we(await t.text()));
 		} catch {
-			Je();
+			Qe();
 		}
 	}
-	async function gt() {
-		A(L, "");
+	async function yt() {
+		O(F, "");
 		try {
-			await pt((await be("readGuiMusic")).tracks);
+			await gt((await Se("readGuiMusic")).tracks);
 		} catch {
-			Je();
+			Qe();
 		}
 	}
-	function _t() {
-		A(L, "");
-		let e = URL.createObjectURL(new Blob([Ce(w(g))], { type: "audio/x-mpegurl;charset=utf-8" })), t = document.createElement("a");
+	function bt() {
+		O(F, "");
+		let e = URL.createObjectURL(new Blob([Te(C(g))], { type: "audio/x-mpegurl;charset=utf-8" })), t = document.createElement("a");
 		t.href = e, t.download = "music.m3u8", t.click(), setTimeout(() => URL.revokeObjectURL(e), 1e3);
 	}
-	function vt() {
-		Ke(), Ze();
+	function xt() {
+		Xe(), et();
 	}
-	ee(vt);
-	var yt = He();
-	D("pagehide", T, (e) => {
-		e.persisted || vt();
-	}), D("keydown", T, (e) => {
-		e.key === "Escape" && A(L, "");
+	ee(xt);
+	var St = We();
+	T("pagehide", de, (e) => {
+		e.persisted || xt();
+	}), T("keydown", de, (e) => {
+		e.key === "Escape" && O(F, "");
 	});
-	var bt = se(yt);
-	ae(bt, {
+	var Ct = se(St);
+	ae(Ct, {
 		name: "yt-dlp-gui Music",
 		id: "me.kannagi.ytdlpgui.music",
 		theme: "md",
 		get touch() {
-			return ue;
+			return fe;
 		},
 		get dark() {
-			return w(de);
+			return C(pe);
 		},
 		children: (t, r) => {
-			fe(t, {
+			me(t, {
 				main: !0,
 				children: (t, r) => {
-					le(t, {
+					ue(t, {
 						name: "music",
 						noSwipeback: !0,
 						children: (t, r) => {
-							var a = Be(), s = S(a);
-							re(s, 21, () => w(g), (e) => e.id, (e, t) => {
-								var r = Fe();
+							var a = He(), s = x(a);
+							re(s, 21, () => C(g), (e) => e.id, (e, t) => {
+								var r = Le();
 								let a;
-								var o = S(r), s = (e) => {
-									var n = Ne();
+								var o = x(r), s = (e) => {
+									var n = Fe();
 									_((e, t) => {
 										i(n, "aria-label", e), i(n, "title", t);
-									}, [() => M("musicDrag"), () => M("musicDrag")]), D("dragstart", n, (e) => nt(e, w(t).id)), D("dragend", n, it), p(e, n);
+									}, [() => A("musicDrag"), () => A("musicDrag")]), T("dragstart", n, (e) => at(e, C(t).id)), T("dragend", n, st), p(e, n);
 								};
-								E(o, (e) => {
-									w(g).length > 1 && e(s);
+								w(o, (e) => {
+									C(g).length > 1 && e(s);
 								});
-								var l = h(o, 2), u = S(l), ee = S(u), d = (e) => {
-									var n = Pe();
-									_(() => i(n, "src", w(t).thumbnail)), p(e, n);
+								var l = h(o, 2), u = x(l), ee = x(u), d = (e) => {
+									var n = Ie();
+									_(() => i(n, "src", C(t).thumbnail)), p(e, n);
 								}, te = (e) => {
 									var t = v("♫");
 									p(e, t);
 								};
-								E(ee, (e) => {
-									w(t).thumbnail ? e(d) : e(te, -1);
+								w(ee, (e) => {
+									C(t).thumbnail ? e(d) : e(te, -1);
 								}), c(u);
-								var f = h(u, 2), re = S(f), ie = y(re, !0), ae = h(re, 2), oe = y(ae, !0);
+								var f = h(u, 2), re = x(f), ie = y(re, !0), ae = h(re, 2), oe = y(ae, !0);
 								c(f);
-								var se = h(f, 2), b = y(se, !0);
+								var se = h(f, 2), ce = y(se, !0);
 								c(l);
-								var C = h(l, 2), le = S(C), T = (e) => {
-									x(e, {
+								var S = h(l, 2), ue = x(S), de = (e) => {
+									b(e, {
 										type: "button",
 										small: !0,
 										outline: !0,
-										onClick: () => $(w(t), !0),
+										onClick: () => $(C(t), !0),
 										children: (e, t) => {
 											n();
 											var r = v();
-											_((e) => m(r, e), [() => M("musicRetry")]), p(e, r);
+											_((e) => m(r, e), [() => A("musicRetry")]), p(e, r);
 										},
 										$$slots: { default: !0 }
 									});
-								}, ue = k(() => N[w(t).id] && ![
+								}, fe = D(() => j[C(t).id] && ![
 									"musicAnalyzing",
 									"musicReconnecting",
-									"musicReady"
-								].includes(N[w(t).id]));
-								E(le, (e) => {
-									w(ue) && e(T);
+									"musicReady",
+									"musicPressPlay",
+									"musicPlaylistUnsupported"
+								].includes(j[C(t).id]));
+								w(ue, (e) => {
+									C(fe) && e(de);
 								});
-								var de = h(le, 2);
+								var pe = h(ue, 2);
 								{
-									let e = k(() => M("musicRemove"));
-									x(de, {
+									let e = D(() => A("musicRemove"));
+									b(pe, {
 										type: "button",
 										small: !0,
 										outline: !0,
 										get "aria-label"() {
-											return w(e);
+											return C(e);
 										},
-										onClick: () => Z("remove", { id: w(t).id }),
+										onClick: () => X("remove", { id: C(t).id }),
 										children: (e, t) => {
 											n();
 											var r = v("×");
@@ -535,261 +557,261 @@ function Ue(a, u) {
 										$$slots: { default: !0 }
 									});
 								}
-								c(C), c(r), _((e, n) => {
+								c(S), c(r), _((e, n) => {
 									a = ne(r, 1, "svelte-1u8lpbl", null, a, {
-										current: w(O) === w(t).id,
-										"drop-before": w(U)?.id === w(t).id && !w(U).after,
-										"drop-after": w(U)?.id === w(t).id && w(U).after
-									}), i(l, "title", w(t).title || w(t).url), i(l, "aria-current", w(O) === w(t).id ? "true" : void 0), m(ie, w(t).title || w(t).url), m(oe, e), m(b, n);
-								}, [() => lt(w(t)), () => Xe(w(t).duration)]), D("dragover", r, (e) => rt(e, w(t).id)), D("drop", r, (e) => at(e, w(t).id)), ce("click", l, () => $(w(t))), p(e, r);
+										current: C(E) === C(t).id,
+										"drop-before": C(V)?.id === C(t).id && !C(V).after,
+										"drop-after": C(V)?.id === C(t).id && C(V).after
+									}), i(l, "title", C(t).title || C(t).url), i(l, "aria-current", C(E) === C(t).id ? "true" : void 0), m(ie, C(t).title || C(t).url), m(oe, e), m(ce, n);
+								}, [() => ft(C(t)), () => $e(C(t).duration)]), T("dragover", r, (e) => ot(e, C(t).id)), T("drop", r, (e) => ct(e, C(t).id)), le("click", l, () => $(C(t))), p(e, r);
 							}), c(s);
-							var u = h(s, 2), ee = S(u), d = (e) => {
-								var t = Ie(), n = y(t, !0);
-								_((e) => m(n, e), [() => M(w(R))]), p(e, t);
+							var u = h(s, 2), ee = x(u), d = (e) => {
+								var t = Re(), n = y(t, !0);
+								_((e) => m(n, e), [() => A(C(I))]), p(e, t);
 							};
-							E(ee, (e) => {
-								w(R) && !w(V) && e(d);
+							w(ee, (e) => {
+								C(I) && !C(z) && e(d);
 							});
-							var te = h(ee, 2), f = S(te), ie = S(f), ae = (e) => {
-								var t = Pe();
-								_(() => i(t, "src", w(j).thumbnail)), p(e, t);
+							var te = h(ee, 2), f = x(te), ie = x(f), ae = (e) => {
+								var t = Ie();
+								_(() => i(t, "src", C(k).thumbnail)), p(e, t);
 							}, oe = (e) => {
 								var t = v("♫");
 								p(e, t);
 							};
-							E(ie, (e) => {
-								w(j)?.thumbnail ? e(ae) : e(oe, -1);
+							w(ie, (e) => {
+								C(k)?.thumbnail ? e(ae) : e(oe, -1);
 							}), c(f);
-							var le = h(f, 2), T = S(le), ue = y(T, !0), de = h(T, 2), fe = y(de, !0);
-							c(le);
-							var pe = h(le, 2), me = S(pe);
+							var ue = h(f, 2), de = x(ue), fe = y(de, !0), pe = h(de, 2), me = y(pe, !0);
+							c(ue);
+							var he = h(ue, 2), ge = x(he);
 							{
-								let e = k(() => M("musicVolume")), t = k(() => w(L) === "volume");
-								K(me, {
+								let e = D(() => A("musicVolume")), t = D(() => C(F) === "volume");
+								W(ge, {
 									icon: "volume",
 									get label() {
-										return w(e);
+										return C(e);
 									},
 									get pressed() {
-										return w(t);
+										return C(t);
 									},
 									onClick: () => {
-										A(L, w(L) === "volume" ? "" : "volume", !0);
+										O(F, C(F) === "volume" ? "" : "volume", !0);
 									}
 								});
 							}
-							var he = h(me, 2), ge = (t) => {
-								var n = Le(), r = S(n);
+							var _e = h(ge, 2), ve = (t) => {
+								var n = ze(), r = x(n);
 								l(r);
 								let a;
 								c(n), _((t) => {
-									o(r, w(z)), i(r, "aria-label", t), a = e(r, "", a, { "--filled": `${w(z) * 100}%` });
-								}, [() => M("musicVolume")]), ce("input", r, (e) => st(e.currentTarget.valueAsNumber)), ce("change", r, ct), p(t, n);
+									o(r, C(L)), i(r, "aria-label", t), a = e(r, "", a, { "--filled": `${C(L) * 100}%` });
+								}, [() => A("musicVolume")]), le("input", r, (e) => ut(e.currentTarget.valueAsNumber)), le("change", r, dt), p(t, n);
 							};
-							E(he, (e) => {
-								w(L) === "volume" && e(ge);
-							}), c(pe), b(pe, (e) => Ue = e, () => Ue);
-							var _e = h(pe, 2), ve = (e) => {
+							w(_e, (e) => {
+								C(F) === "volume" && e(ve);
+							}), c(he), ce(he, (e) => Ge = e, () => Ge);
+							var ye = h(he, 2), be = (e) => {
 								{
-									let t = k(() => M("musicRemote")), n = k(() => !w(we));
-									K(e, {
+									let t = D(() => A("musicRemote")), n = D(() => !C(Ee));
+									W(e, {
 										icon: "remote",
 										get label() {
-											return w(t);
+											return C(t);
 										},
 										get disabled() {
-											return w(n);
+											return C(n);
 										},
-										onClick: () => w(q).remote.prompt().catch(() => {})
+										onClick: () => C(G).remote.prompt().catch(() => {})
 									});
 								}
 							};
-							E(_e, (e) => {
-								w(q)?.remote && e(ve);
+							w(ye, (e) => {
+								C(G)?.remote && e(be);
 							});
-							var ye = h(_e, 2), be = S(ye);
+							var xe = h(ye, 2), Se = x(xe);
 							{
-								let e = k(() => M("musicMore")), t = k(() => w(L) === "menu");
-								K(be, {
+								let e = D(() => A("musicMore")), t = D(() => C(F) === "menu");
+								W(Se, {
 									icon: "menu",
 									get label() {
-										return w(e);
+										return C(e);
 									},
 									get pressed() {
-										return w(t);
+										return C(t);
 									},
-									onClick: ut
+									onClick: pt
 								});
 							}
-							var xe = h(be, 2), Se = (e) => {
-								var t = ze(), r = S(t);
-								x(r, {
+							var Ce = h(Se, 2), we = (e) => {
+								var t = Ve(), r = x(t);
+								b(r, {
 									type: "button",
-									onClick: dt,
+									onClick: mt,
 									children: (e, t) => {
 										n();
 										var r = v();
-										_((e) => m(r, e), [() => M("musicAdd")]), p(e, r);
+										_((e) => m(r, e), [() => A("musicAdd")]), p(e, r);
 									},
 									$$slots: { default: !0 }
 								});
 								var i = h(r, 4);
-								x(i, {
+								b(i, {
 									type: "button",
 									onClick: () => {
-										A(L, ""), Me.click();
+										O(F, ""), Pe.click();
 									},
 									children: (e, t) => {
 										n();
 										var r = v();
-										_((e) => m(r, e), [() => M("musicOpenPlaylist")]), p(e, r);
+										_((e) => m(r, e), [() => A("musicOpenPlaylist")]), p(e, r);
 									},
 									$$slots: { default: !0 }
 								});
 								var a = h(i, 2);
 								{
-									let e = k(() => !w(g).length);
-									x(a, {
+									let e = D(() => !C(g).length);
+									b(a, {
 										type: "button",
-										onClick: _t,
+										onClick: bt,
 										get disabled() {
-											return w(e);
+											return C(e);
 										},
 										children: (e, t) => {
 											n();
 											var r = v();
-											_((e) => m(r, e), [() => M("musicSavePlaylist")]), p(e, r);
+											_((e) => m(r, e), [() => A("musicSavePlaylist")]), p(e, r);
 										},
 										$$slots: { default: !0 }
 									});
 								}
 								var o = h(a, 2), s = (e) => {
-									var t = Re(), r = h(se(t));
-									x(r, {
+									var t = Be(), r = h(se(t));
+									b(r, {
 										type: "button",
-										onClick: gt,
+										onClick: yt,
 										children: (e, t) => {
 											n();
 											var r = v();
-											_((e) => m(r, e), [() => M("musicImportGui")]), p(e, r);
+											_((e) => m(r, e), [() => A("musicImportGui")]), p(e, r);
 										},
 										$$slots: { default: !0 }
 									}), p(e, t);
 								};
-								E(o, (e) => {
-									w(Oe) && e(s);
+								w(o, (e) => {
+									C(Ae) && e(s);
 								}), c(t), p(e, t);
 							};
-							E(xe, (e) => {
-								w(L) === "menu" && e(Se);
-							}), c(ye), c(te);
-							var Ce = h(te, 2), Te = S(Ce), Ee = y(Te, !0), B = h(Te, 2);
-							l(B);
-							let De;
-							var ke = h(B, 2), Ae = y(ke, !0);
-							c(Ce);
-							var H = h(Ce, 2), W = S(H);
+							w(Ce, (e) => {
+								C(F) === "menu" && e(we);
+							}), c(xe), c(te);
+							var Te = h(te, 2), De = x(Te), Oe = y(De, !0), R = h(De, 2);
+							l(R);
+							let ke;
+							var je = h(R, 2), Me = y(je, !0);
+							c(Te);
+							var B = h(Te, 2), H = x(B);
 							{
-								let e = k(() => M("musicShuffle"));
-								K(W, {
+								let e = D(() => A("musicShuffle"));
+								W(H, {
 									icon: "shuffle",
 									get label() {
-										return w(e);
+										return C(e);
 									},
 									get pressed() {
-										return w(C).shuffle;
+										return C(S).shuffle;
 									},
-									onClick: () => Z("settings", { settings: { shuffle: !w(C).shuffle } })
+									onClick: () => X("settings", { settings: { shuffle: !C(S).shuffle } })
 								});
 							}
-							var je = h(W, 2);
+							var Ne = h(H, 2);
 							{
-								let e = k(() => M("musicPrevious")), t = k(() => !w(g).length);
-								K(je, {
+								let e = D(() => A("musicPrevious")), t = D(() => !C(g).length);
+								W(Ne, {
 									icon: "previous",
 									get label() {
-										return w(e);
+										return C(e);
 									},
 									get disabled() {
-										return w(t);
+										return C(t);
 									},
-									onClick: () => ot(-1, !1)
+									onClick: () => lt(-1, !1)
 								});
 							}
-							var G = h(je, 2);
+							var U = h(Ne, 2);
 							{
-								let e = k(() => w(P) ? "play" : "pause"), t = k(() => M(w(P) ? "musicPlay" : "musicPause")), n = k(() => !w(g).length);
-								K(G, {
+								let e = D(() => C(M) ? "play" : "pause"), t = D(() => A(C(M) ? "musicPlay" : "musicPause")), n = D(() => !C(g).length);
+								W(U, {
 									get icon() {
-										return w(e);
+										return C(e);
 									},
 									get label() {
-										return w(t);
+										return C(t);
 									},
 									get disabled() {
-										return w(n);
+										return C(n);
 									},
-									onClick: () => w(P) ? $(w(j) || w(g)[0]) : w(q).pause()
+									onClick: () => C(M) ? $(C(k) || C(g)[0]) : C(G).pause()
 								});
 							}
-							var Ve = h(G, 2);
+							var Ue = h(U, 2);
 							{
-								let e = k(() => M("musicNext")), t = k(() => !w(g).length);
-								K(Ve, {
+								let e = D(() => A("musicNext")), t = D(() => !C(g).length);
+								W(Ue, {
 									icon: "next",
 									get label() {
-										return w(e);
+										return C(e);
 									},
 									get disabled() {
-										return w(t);
+										return C(t);
 									},
-									onClick: () => ot(1, !1)
+									onClick: () => lt(1, !1)
 								});
 							}
-							var He = h(Ve, 2);
+							var We = h(Ue, 2);
 							{
-								let e = k(() => w(C).repeat === "one" ? "one" : "repeat"), t = k(() => M({
+								let e = D(() => C(S).repeat === "one" ? "one" : "repeat"), t = D(() => A({
 									off: "musicRepeatOff",
 									all: "musicRepeatAll",
 									one: "musicRepeatOne"
-								}[w(C).repeat])), n = k(() => w(C).repeat !== "off");
-								K(He, {
+								}[C(S).repeat])), n = D(() => C(S).repeat !== "off");
+								W(We, {
 									get icon() {
-										return w(e);
+										return C(e);
 									},
 									get label() {
-										return w(t);
+										return C(t);
 									},
 									get pressed() {
-										return w(n);
+										return C(n);
 									},
-									onClick: () => Z("settings", { settings: { repeat: {
+									onClick: () => X("settings", { settings: { repeat: {
 										off: "all",
 										all: "one",
 										one: "off"
-									}[w(C).repeat] } })
+									}[C(S).repeat] } })
 								});
 							}
-							c(H), c(u);
-							var J = h(u, 2);
-							b(J, (e) => A(q, e), () => w(q));
-							var Y = h(J, 2);
-							b(Y, (e) => Me = e, () => Me), c(a), _((t, n, r, a, s, c, l, ee) => {
-								i(u, "aria-label", t), i(T, "title", w(j)?.title || w(j)?.url), m(ue, n), m(fe, r), m(Ee, a), i(B, "max", w(I) || 1), o(B, w(F)), B.disabled = !w(I), i(B, "aria-label", s), i(B, "aria-valuetext", c), De = e(B, "", De, { "--filled": l }), m(Ae, ee);
+							c(B), c(u);
+							var K = h(u, 2);
+							ce(K, (e) => O(G, e), () => C(G));
+							var q = h(K, 2);
+							ce(q, (e) => Pe = e, () => Pe), c(a), _((t, n, r, a, s, c, l, ee) => {
+								i(u, "aria-label", t), i(de, "title", C(k)?.title || C(k)?.url), m(fe, n), m(me, r), m(Oe, a), i(R, "max", C(P) || 1), o(R, C(N)), R.disabled = !C(P), i(R, "aria-label", s), i(R, "aria-valuetext", c), ke = e(R, "", ke, { "--filled": l }), m(Me, ee);
 							}, [
-								() => M("musicPlayer"),
-								() => w(j)?.title || w(j)?.url || M("musicTitle"),
-								() => lt(w(j)),
-								() => Xe(w(F)),
-								() => M("rangePlayhead"),
-								() => Xe(w(F)),
-								() => `${w(I) ? Math.min(100, 100 * w(F) / w(I)) : 0}%`,
-								() => Xe(w(I) || w(j)?.duration)
-							]), ce("input", B, (e) => Ye(e.currentTarget.valueAsNumber)), D("play", J, Q), D("pause", J, Q), D("playing", J, tt), D("ended", J, () => {
-								Q(), ot(1, !0);
-							}), D("timeupdate", J, Q), D("durationchange", J, Q), D("error", J, () => {
-								w(q).error && w(q).hasAttribute("src") && et();
-							}), ce("change", Y, ht), p(t, a);
+								() => A("musicPlayer"),
+								() => C(k)?.title || C(k)?.url || A("musicTitle"),
+								() => ft(C(k)),
+								() => $e(C(N)),
+								() => A("rangePlayhead"),
+								() => $e(C(N)),
+								() => `${C(P) ? Math.min(100, 100 * C(N) / C(P)) : 0}%`,
+								() => $e(C(P) || C(k)?.duration)
+							]), le("input", R, (e) => Q(e.currentTarget.valueAsNumber)), T("play", K, Z), T("pause", K, Z), T("playing", K, it), T("ended", K, () => {
+								Z(), lt(1, !0);
+							}), T("timeupdate", K, Z), T("durationchange", K, Z), T("error", K, () => {
+								C(G).error && C(G).hasAttribute("src") && rt();
+							}), le("change", q, vt), p(t, a);
 						},
 						$$slots: { default: !0 }
 					});
@@ -799,113 +821,113 @@ function Ue(a, u) {
 		},
 		$$slots: { default: !0 }
 	});
-	var xt = h(bt, 2), St = S(xt), Ct = S(St), wt = S(Ct, !0), Tt = h(wt);
-	l(Tt), b(Tt, (e) => je = e, () => je), c(Ct);
-	var Et = h(Ct, 2), Dt = (e) => {
-		var t = Ve(), n = y(t, !0);
-		_((e) => m(n, e), [() => M(w(R))]), p(e, t);
+	var wt = h(Ct, 2), Tt = x(wt), Et = x(Tt), Dt = x(Et, !0), Ot = h(Dt);
+	l(Ot), ce(Ot, (e) => Ne = e, () => Ne), c(Et);
+	var kt = h(Et, 2), At = (e) => {
+		var t = Ue(), n = y(t, !0);
+		_((e) => m(n, e), [() => A(C(I))]), p(e, t);
 	};
-	E(Et, (e) => {
-		w(R) && e(Dt);
+	w(kt, (e) => {
+		C(I) && e(At);
 	});
-	var Ot = h(Et, 2), kt = S(Ot);
-	x(kt, {
+	var jt = h(kt, 2), Mt = x(jt);
+	b(Mt, {
 		type: "button",
 		get disabled() {
-			return w(V);
+			return C(z);
 		},
-		onClick: () => W.close(),
+		onClick: () => H.close(),
 		children: (e, t) => {
 			n();
 			var r = v();
-			_((e) => m(r, e), [() => M("cancel")]), p(e, r);
+			_((e) => m(r, e), [() => A("cancel")]), p(e, r);
 		},
 		$$slots: { default: !0 }
 	});
-	var At = h(kt, 2);
-	x(At, {
+	var Nt = h(Mt, 2);
+	b(Nt, {
 		type: "submit",
 		fill: !0,
 		get disabled() {
-			return w(V);
+			return C(z);
 		},
 		children: (e, t) => {
 			n();
 			var r = v();
-			_((e) => m(r, e), [() => M("musicAdd")]), p(e, r);
+			_((e) => m(r, e), [() => A("musicAdd")]), p(e, r);
 		},
 		$$slots: { default: !0 }
-	}), c(Ot), c(St), c(xt), b(xt, (e) => W = e, () => W);
-	var jt = h(xt, 2), Mt = S(jt), Nt = y(Mt, !0), Pt = h(Mt, 2), Ft = (e) => {
-		var t = Ve(), n = y(t, !0);
-		_((e) => m(n, e), [() => M(w(R))]), p(e, t);
+	}), c(jt), c(Tt), c(wt), ce(wt, (e) => H = e, () => H);
+	var Pt = h(wt, 2), Ft = x(Pt), It = y(Ft, !0), Lt = h(Ft, 2), Rt = (e) => {
+		var t = Ue(), n = y(t, !0);
+		_((e) => m(n, e), [() => A(C(I))]), p(e, t);
 	};
-	E(Pt, (e) => {
-		w(R) && e(Ft);
+	w(Lt, (e) => {
+		C(I) && e(Rt);
 	});
-	var It = h(Pt, 2), Lt = S(It);
-	x(Lt, {
+	var zt = h(Lt, 2), Bt = x(zt);
+	b(Bt, {
 		type: "button",
 		get disabled() {
-			return w(V);
+			return C(z);
 		},
-		onClick: () => G.close(),
+		onClick: () => U.close(),
 		children: (e, t) => {
 			n();
 			var r = v();
-			_((e) => m(r, e), [() => M("cancel")]), p(e, r);
+			_((e) => m(r, e), [() => A("cancel")]), p(e, r);
 		},
 		$$slots: { default: !0 }
 	});
-	var Rt = h(Lt, 2);
-	x(Rt, {
+	var Vt = h(Bt, 2);
+	b(Vt, {
 		type: "button",
 		outline: !0,
 		get disabled() {
-			return w(V);
+			return C(z);
 		},
-		onClick: () => mt("replace"),
+		onClick: () => _t("replace"),
 		children: (e, t) => {
 			n();
 			var r = v();
-			_((e) => m(r, e), [() => M("musicReplace")]), p(e, r);
+			_((e) => m(r, e), [() => A("musicReplace")]), p(e, r);
 		},
 		$$slots: { default: !0 }
 	});
-	var zt = h(Rt, 2);
-	x(zt, {
+	var Ht = h(Vt, 2);
+	b(Ht, {
 		type: "button",
 		fill: !0,
 		get disabled() {
-			return w(V);
+			return C(z);
 		},
-		onClick: () => mt("append"),
+		onClick: () => _t("append"),
 		children: (e, t) => {
 			n();
 			var r = v();
-			_((e) => m(r, e), [() => M("musicAdd")]), p(e, r);
+			_((e) => m(r, e), [() => A("musicAdd")]), p(e, r);
 		},
 		$$slots: { default: !0 }
-	}), c(It), c(jt), b(jt, (e) => G = e, () => G), _((e, t, n, r) => {
-		i(xt, "aria-label", e), m(wt, t), i(jt, "aria-label", n), m(Nt, r);
+	}), c(zt), c(Pt), ce(Pt, (e) => U = e, () => U), _((e, t, n, r) => {
+		i(wt, "aria-label", e), m(Dt, t), i(Pt, "aria-label", n), m(It, r);
 	}, [
-		() => M("musicAdd"),
-		() => M("musicUrl"),
-		() => M("musicImportTitle"),
-		() => M("musicImportCounts", {
-			current: w(g).length,
-			incoming: w(Ae).length
+		() => A("musicAdd"),
+		() => A("musicUrl"),
+		() => A("musicImportTitle"),
+		() => A("musicImportCounts", {
+			current: C(g).length,
+			incoming: C(Me).length
 		})
-	]), D("cancel", xt, (e) => {
-		w(V) && e.preventDefault();
-	}), D("submit", St, ft), s(Tt, () => w(ke), (e) => A(ke, e)), D("close", jt, () => {
-		A(Ae, []);
-	}), D("cancel", jt, (e) => {
-		w(V) && e.preventDefault();
-	}), p(a, yt), te();
+	]), T("cancel", wt, (e) => {
+		C(z) && e.preventDefault();
+	}), T("submit", Tt, ht), s(Ot, () => C(je), (e) => O(je, e)), T("close", Pt, () => {
+		O(Me, []);
+	}), T("cancel", Pt, (e) => {
+		C(z) && e.preventDefault();
+	}), p(a, St), te();
 }
-de([
+pe([
 	"click",
 	"input",
 	"change"
-]), g.use(C), N(), a(Ue, { target: document.getElementById("app") });
+]), g.use(S), j(), a(Ge, { target: document.getElementById("app") });

@@ -1,6 +1,6 @@
 import { A as e, B as t, C as n, Ct as r, Dt as i, Et as a, F as o, H as s, I as c, J as l, K as u, Ot as d, P as f, Q as p, Tt as m, V as h, W as g, X as _, Y as v, Z as ee, _ as te, _t as y, at as b, b as x, c as ne, ct as S, dt as C, et as re, gt as w, h as ie, ht as ae, it as oe, j as se, l as ce, lt as le, m as ue, mt as T, n as E, nt as de, o as fe, ot as D, q as pe, rt as me, s as he, st as ge, t as _e, tt as O, ut as ve, v as ye, w as be, wt as xe, x as Se, xt as k, yt as A } from "./chunks/framework7-interaction-policy-BochnyzF.js";
-import { n as j, t as M } from "./chunks/i18n-CED-VmuF.js";
-import { c as Ce, f as we, i as Te, m as Ee, n as De, p as Oe, r as N, t as ke, u as Ae } from "./chunks/gallery-timeline-session-CFr6mqoG.js";
+import { n as j, t as M } from "./chunks/i18n-Q2BHiOAc.js";
+import { c as Ce, f as we, i as Te, m as Ee, n as De, p as Oe, r as N, t as ke, u as Ae } from "./chunks/gallery-timeline-session-CiBx6XsF.js";
 import { r as je } from "./chunks/album-preferences-B1HVBD53.js";
 // node_modules/.pnpm/spotlight.js@0.7.8/node_modules/spotlight.js/src/js/helper.js
 function P(e, t) {

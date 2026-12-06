@@ -438,6 +438,8 @@ var e = Object.fromEntries(Object.entries({
 	musicRepeatOne: { message: "Repeat one" },
 	musicDrag: { message: "Drag to reorder" },
 	musicReconnecting: { message: "Retrying playback…" },
+	musicPlaylistUnsupported: { message: "This link is a playlist. Add an individual track to play it." },
+	musicPressPlay: { message: "Press Play to start playback." },
 	musicTitle: { message: "Music" },
 	musicOpenFailed: { message: "Could not open the music page." },
 	musicUrl: { message: "Media URL" },
