@@ -57,6 +57,7 @@ naga = { optional = true, version = "30.0.2", features = ["glsl-in", "wgsl-in", 
 
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = { version = "0.6.2", optional = true }
+shared-yaml = "0.3.2"
 winreg = "0.56.0"
 win32_notif = { version = "0.15.3", optional = true, features = ["registration"] }
 windows = { version = "0.101.0", features = ["Foundation", "Media", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage", "Win32_Storage_EnhancedStorage", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_WinRT", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }

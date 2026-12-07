@@ -185,7 +185,9 @@ impl NgDlpApp {
                         pending.store(true, std::sync::atomic::Ordering::Release);
                         ctx.request_repaint();
                     }
-                    YamlChange::Invalidated(error) => eprintln!("[shared-yaml] {error}"),
+                    YamlChange::Invalidated(error) | YamlChange::Stopped(error) => {
+                        eprintln!("[shared-yaml] {error}");
+                    }
                 }
             }) {
                 Ok(watch) => Some(watch),

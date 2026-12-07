@@ -1,6 +1,5 @@
-//! Shared YAML snapshots: readers open the current complete file; writers
-//! serialize read/modify/commit by document identity. Raw bytes share the
-//! same atomic staging protocol, without YAML events. No Windows lock file.
+//! v2 data codecs use SharedYAML for Windows snapshots and writer admission.
+//! Binary snapshots and application-owned kernel coordination stay local.
 use std::cell::RefCell;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -8,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+#[cfg(not(windows))]
 use serde_yaml::Value;
 
 #[cfg(windows)]
@@ -21,7 +21,9 @@ pub(crate) use subscription::{YamlChange, YamlWatch, watch};
 #[cfg(windows)]
 pub(crate) use platform::{ResourcePresence, ResourceMarker, ResourceRelease, ResourceWait, current_process_creation};
 #[cfg(windows)]
-pub(super) use platform::{ResourceWake, StopEvent};
+pub(super) use platform::ResourceWake;
+#[cfg(windows)]
+pub(super) use shared_yaml::Cancellation as StopEvent;
 
 // Short, thread-bound OS-only coordination for non-document operations.
 // Keep the namespace separate from actual document writer keys; no YAML IO.
@@ -33,6 +35,7 @@ pub(super) fn lock_operation(key: &str) -> std::io::Result<OperationMutexGuard> 
     platform::MutexGuard::acquire(key, false)?.ok_or_else(|| std::io::Error::other("Operation mutex unavailable"))
 }
 
+#[cfg(not(windows))]
 const REVISION_PREFIX: &str = "# v2-shared-yaml-revision: ";
 
 /// Stable identity of the directory entry, not the replaced file's inode.
@@ -68,6 +71,7 @@ fn document_key(path: &Path) -> String {
     super::sha256::sha256_hex_bytes(&bytes)
 }
 
+#[cfg(not(windows))]
 fn read_snapshot_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
     verify_plain_file(path)?;
     match fs::read(path) {
@@ -77,13 +81,23 @@ fn read_snapshot_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
+#[cfg(not(windows))]
 fn decode_text(path: &Path, bytes: Option<Vec<u8>>) -> Result<Option<String>, String> {
     bytes.map(|bytes| String::from_utf8(bytes).map_err(|e| format!("Invalid UTF-8 YAML {}: {e}", path.display()))).transpose()
 }
+
+#[cfg(not(windows))]
 pub(crate) fn read_yaml_text(path: &Path) -> Result<Option<String>, String> {
     decode_text(path, read_snapshot_bytes(path)?)
 }
 
+#[cfg(windows)]
+pub(crate) fn read_yaml_text(path: &Path) -> Result<Option<String>, String> {
+    match shared_yaml::open(path).and_then(|reader| reader.read_text()) {
+        Err(shared_yaml::Error::Io(error)) if error.kind() == ErrorKind::NotFound => Ok(None),
+        result => result.map_err(|error| format!("Could not read {}: {error}", path.display())),
+    }
+}
 pub(crate) fn read_yaml_snapshot<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
     read_yaml_text(path)?.map(|text| serde_yaml::from_str(&text)
         .map_err(|e| format!("Could not parse {}: {e}", path.display()))).transpose()
@@ -93,52 +107,65 @@ pub(crate) fn read_yaml_file<T: DeserializeOwned>(path: &Path) -> Option<T> {
     read_yaml_snapshot(path).ok().flatten()
 }
 
-/// A thread-bound Windows mutex guard. Read/modify/write must stay within it.
-/// Non-Windows fallback preserves the existing OS file-lock implementation.
+/// A thread-bound writer held across a v2 read/modify/commit sequence.
 pub(crate) struct YamlWriteGuard {
     path: PathBuf,
-    key: String,
-    baseline: RefCell<Option<Option<Vec<u8>>>>,
     #[cfg(windows)]
-    _guard: platform::MutexGuard,
+    transaction: RefCell<shared_yaml::TextTransaction>,
+    #[cfg(not(windows))]
+    key: String,
+    #[cfg(not(windows))]
+    baseline: RefCell<Option<Option<Vec<u8>>>>,
     #[cfg(not(windows))]
     _guard: super::cache_lock::CacheLock,
 }
 
 impl YamlWriteGuard {
+    #[cfg(windows)]
+    fn acquire(path: &Path, nonblocking: bool) -> Result<Option<Self>, String> {
+        Self::open_transaction(path, |reader| {
+            if nonblocking { reader.try_lock_text() } else { reader.lock_text().map(Some) }
+        })
+    }
+
+    #[cfg(windows)]
+    fn open_transaction(
+        path: &Path,
+        admit: impl FnOnce(shared_yaml::Reader) -> shared_yaml::Result<Option<shared_yaml::TextTransaction>>,
+    ) -> Result<Option<Self>, String> {
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(parent).map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
+        shared_yaml::open(path).and_then(admit)
+            .map(|tx| tx.map(|transaction| Self { path: path.to_owned(), transaction: RefCell::new(transaction) }))
+            .map_err(|error| format!("Could not open YAML writer for {}: {error}", path.display()))
+    }
+
+    #[cfg(not(windows))]
     fn acquire(path: &Path, nonblocking: bool) -> Result<Option<Self>, String> {
         let path = document_path(path, true)?;
         let key = document_key(&path);
-        #[cfg(windows)]
-        let guard = match platform::MutexGuard::acquire(&key, nonblocking).map_err(|e| format!("Could not lock YAML: {e}"))? {
-            Some(guard) => guard,
-            None => return Ok(None),
-        };
-        #[cfg(not(windows))]
-        let guard = {
-            let guard = super::cache_lock::open_for_file("config", &path).map_err(|e| e.to_string())?;
-            if nonblocking {
-                match guard.try_lock() {
-                    Ok(()) => {},
-                    Err(std::fs::TryLockError::WouldBlock) => return Ok(None),
-                    Err(e) => return Err(e.to_string()),
-                }
-            } else { guard.lock().map_err(|e| e.to_string())?; }
-            guard
-        };
+        let Some(guard) = lock_local_file(&path, nonblocking)? else { return Ok(None); };
         Ok(Some(Self { path, key, baseline: RefCell::new(None), _guard: guard }))
     }
-    // Preserve the exact baseline even if decoding/parsing fails. A caller
-    // may explicitly recover a disposable machine-generated document, but
-    // never treat a filesystem read failure as missing or invalid content.
+
+    #[cfg(windows)]
     pub(super) fn read_bytes(&self) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.transaction.borrow().bytes().map(<[u8]>::to_vec))
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn read_text(&self) -> Result<Option<String>, String> {
+        self.transaction.borrow().text().map(|text| text.map(str::to_owned))
+            .map_err(|error| format!("Could not read {}: {error}", self.path.display()))
+    }
+
+    #[cfg(not(windows))]
+    pub(crate) fn read_text(&self) -> Result<Option<String>, String> {
         let bytes = read_snapshot_bytes(&self.path)?;
         *self.baseline.borrow_mut() = Some(bytes.clone());
-        Ok(bytes)
+        decode_text(&self.path, bytes)
     }
-    pub(crate) fn read_text(&self) -> Result<Option<String>, String> {
-        decode_text(&self.path, self.read_bytes()?)
-    }
+
     pub(crate) fn read<T: DeserializeOwned>(&self) -> Result<Option<T>, String> {
         self.read_text()?.map(|text| serde_yaml::from_str(&text)
             .map_err(|e| format!("Could not parse {}: {e}", self.path.display()))).transpose()
@@ -147,10 +174,14 @@ impl YamlWriteGuard {
         let text = serde_yaml::to_string(value).map_err(|e| format!("Could not serialize {}: {e}", self.path.display()))?;
         self.write_text(&text)
     }
+    #[cfg(windows)]
     pub(crate) fn write_text(&self, text: &str) -> Result<(), String> {
-        self.write_text_if_changed(text).map(|_| ())
+        self.transaction.borrow_mut().replace(text)
+            .map_err(|error| format!("Could not write {}: {error}", self.path.display()))
     }
-    fn write_text_if_changed(&self, text: &str) -> Result<bool, String> {
+
+    #[cfg(not(windows))]
+    pub(crate) fn write_text(&self, text: &str) -> Result<(), String> {
         // Validate the proposed YAML, but preserve existing snapshot-replacement
         // semantics (queue reset may intentionally replace an invalid file).
         let value: Value = serde_yaml::from_str(text).map_err(|e| format!("Invalid YAML: {e}"))?;
@@ -159,61 +190,65 @@ impl YamlWriteGuard {
         if current != previous {
             return Err("YAML changed outside the transaction; retry with the latest snapshot".into());
         }
-        let temp = self.prepare_pending_stage()?;
+        let temp = prepare_pending_stage(&self.path, &self.key)?;
         if previous.as_deref().and_then(|bytes| std::str::from_utf8(bytes).ok()).and_then(|s| serde_yaml::from_str::<Value>(s).ok()).as_ref() == Some(&value) {
-            return Ok(false);
+            return Ok(());
         }
         let mut random = [0u8; 16];
         getrandom::fill(&mut random).map_err(|e| e.to_string())?;
         let payload = format!("{REVISION_PREFIX}{:032x}\n{}", u128::from_le_bytes(random), strip_revision(text));
-        self.publish_stage(&temp, payload.as_bytes(), || {
+        publish_stage(&temp, &self.path, payload.as_bytes(), || {
             // Detect an editor's intervening change where possible. A normal
             // editor is not a transaction participant; this is best effort.
             if read_snapshot_bytes(&self.path)? != previous {
                 return Err("YAML changed outside the transaction; retry with the latest snapshot".into());
             }
-            #[cfg(windows)]
-            platform::signal_subscribers(&self.key).map_err(|e| format!("Could not signal YAML subscribers: {e}"))?;
+
             Ok(())
         })?;
         *self.baseline.borrow_mut() = Some(Some(payload.into_bytes()));
-        Ok(true)
-    }
-
-    // One known staging name per target, protected by the same writer gate.
-    // Binary snapshots use this protocol too, but never emit YAML events.
-    fn prepare_pending_stage(&self) -> Result<PathBuf, String> {
-        let parent = self.path.parent().ok_or("Missing snapshot parent")?;
-        let temp = parent.join(format!("yaml-{}.pending.tmp", self.key));
-        verify_plain_file(&temp)?;
-        match fs::remove_file(&temp) {
-            Ok(()) => {},
-            Err(e) if e.kind() == ErrorKind::NotFound => {},
-            Err(e) => return Err(format!("Could not retire snapshot stage: {e}")),
-        }
-        Ok(temp)
-    }
-
-    fn publish_stage(&self, temp: &Path, bytes: &[u8], before_commit: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-        let mut file = OpenOptions::new().write(true).create_new(true).open(temp)
-            .map_err(|e| format!("Could not stage snapshot: {e}"))?;
-        let result = file.write_all(bytes).and_then(|_| file.sync_all());
-        drop(file);
-        let result = (|| -> Result<(), String> {
-            result.map_err(|e| e.to_string())?;
-            verify_plain_file(&self.path)?;
-            before_commit()?;
-            replace_snapshot(temp, &self.path).map_err(|e| format!("Could not commit snapshot: {e}"))
-        })();
-        if result.is_err() { let _ = fs::remove_file(temp); }
-        result
+        Ok(())
     }
 }
 
+// v2-owned stages for binary files and the non-Windows fallback.
+fn prepare_pending_stage(path: &Path, key: &str) -> Result<PathBuf, String> {
+    let parent = path.parent().ok_or("Missing snapshot parent")?;
+    let temp = parent.join(format!("yaml-{key}.pending.tmp"));
+    verify_plain_file(&temp)?;
+    match fs::remove_file(&temp) {
+        Ok(()) => {}
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Could not retire snapshot stage: {e}")),
+    }
+    Ok(temp)
+}
+
+fn publish_stage(
+    temp: &Path, path: &Path, bytes: &[u8], before_commit: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(temp)
+        .map_err(|e| format!("Could not stage snapshot: {e}"))?;
+    let result = file.write_all(bytes).and_then(|_| file.sync_all());
+    drop(file);
+    let result = (|| -> Result<(), String> {
+        result.map_err(|e| e.to_string())?;
+        verify_plain_file(path)?;
+        before_commit()?;
+        replace_snapshot(temp, path).map_err(|e| format!("Could not commit snapshot: {e}"))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    result
+}
+
+#[cfg(not(windows))]
 fn revision(text: &str) -> Option<&str> {
     let id = text.lines().next()?.strip_prefix(REVISION_PREFIX)?;
     (id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())).then_some(id)
 }
+#[cfg(not(windows))]
 fn strip_revision(text: &str) -> &str {
     if revision(text).is_some() { text.split_once('\n').map_or("", |(_, rest)| rest) } else { text }
 }
@@ -225,45 +260,18 @@ pub(crate) fn try_lock_yaml(path: &Path) -> Result<Option<YamlWriteGuard>, Strin
     YamlWriteGuard::acquire(path, true)
 }
 
-/// Bounded admission for a waiting background operation. No periodic retry
-/// and no lock held if the deadline is exhausted.
+/// Bounded admission for a waiting background operation.
 #[cfg(windows)]
-pub(super) fn lock_yaml_until(path: &Path, deadline: std::time::Instant, stop: &StopEvent) -> Result<Option<YamlWriteGuard>, String> {
-    let path = document_path(path, true)?;
-    let key = document_key(&path);
-    let Some(guard) = platform::MutexGuard::acquire_until_deadline_or_stop(&key, stop, deadline).map_err(|e| format!("Could not lock YAML: {e}"))? else { return Ok(None); };
-    Ok(Some(YamlWriteGuard { path, key, baseline: RefCell::new(None), _guard: guard }))
+pub(super) fn lock_yaml_until(
+    path: &Path,
+    deadline: std::time::Instant,
+    stop: &StopEvent,
+) -> Result<Option<YamlWriteGuard>, String> {
+    YamlWriteGuard::open_transaction(path, |reader| reader.lock_text_until(deadline, stop))
 }
 
-/// A short-lived API-commit subscription for a worker already waiting on an
-/// OS resource. No callback thread, polling, or durable event history.
 #[cfg(windows)]
-pub(super) struct CommitWake {
-    path: PathBuf,
-    listener: platform::Listener,
-}
-#[cfg(windows)]
-impl CommitWake {
-    pub(super) fn register(path: &Path, deadline: std::time::Instant, stop: &StopEvent) -> Result<Option<Self>, String> {
-        let path = document_path(path, false)?;
-        let Some(guard) = lock_yaml_until(&path, deadline, stop)? else { return Ok(None); };
-        let listener = platform::Listener::register(&guard.key).map_err(|e| e.to_string())?;
-        Ok(Some(Self { path, listener }))
-    }
-
-    pub(super) fn wait_for_resource(&self, resource: &ResourceWait, stop: &StopEvent,
-        deadline: std::time::Instant) -> std::io::Result<ResourceWake> {
-        resource.wait_for_change_until(&self.listener, stop, deadline)
-    }
-
-    /// Notifications precede rename. Synchronize with the actual writer before
-    /// inspecting authorization, and clear only the events covered by it.
-    pub(super) fn synchronize(&self, deadline: std::time::Instant, stop: &StopEvent) -> Result<bool, String> {
-        let Some(_guard) = lock_yaml_until(&self.path, deadline, stop)? else { return Ok(false); };
-        self.listener.reset().map_err(|e| e.to_string())?;
-        Ok(true)
-    }
-}
+pub(super) use platform::CommitWake;
 
 /// Typed transactional CRUD. A missing document is passed as None. The
 /// callback may modify/insert/delete individual records; error = no commit.
@@ -317,14 +325,32 @@ pub(super) fn reap_abandoned_stages(directory: &Path) -> (u64, u64) {
     { let _ = directory; (0, 0) }
 }
 
-/// Publish raw bytes through the same atomic staging mechanism as YAML.
-/// No revision header, YAML parsing, or subscription event for binary data.
+/// Publish an application-owned binary snapshot.
 pub(crate) fn write_bytes_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let guard = lock_yaml(path)?;
-    let temporary = guard.prepare_pending_stage()?;
-    guard.publish_stage(&temporary, bytes, || Ok(()))
+    let path = document_path(path, true)?;
+    let key = document_key(&path);
+    #[cfg(windows)]
+    let _guard = lock_operation(&key).map_err(|error| error.to_string())?;
+    #[cfg(not(windows))]
+    let _guard = lock_local_file(&path, false)?.ok_or("Snapshot writer unavailable")?;
+    let temporary = prepare_pending_stage(&path, &key)?;
+    publish_stage(&temporary, &path, bytes, || Ok(()))
 }
 
+#[cfg(not(windows))]
+fn lock_local_file(path: &Path, nonblocking: bool) -> Result<Option<super::cache_lock::CacheLock>, String> {
+    let guard = super::cache_lock::open_for_file("config", path).map_err(|error| error.to_string())?;
+    if nonblocking {
+        match guard.try_lock() {
+            Ok(()) => {}
+            Err(std::fs::TryLockError::WouldBlock) => return Ok(None),
+            Err(std::fs::TryLockError::Error(error)) => return Err(error.to_string()),
+        }
+    } else {
+        guard.lock().map_err(|error| error.to_string())?;
+    }
+    Ok(Some(guard))
+}
 #[cfg(not(windows))]
 pub(super) fn replace_snapshot(source: &Path, destination: &Path) -> std::io::Result<()> {
     fs::rename(source, destination)

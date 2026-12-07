@@ -2,8 +2,12 @@
 //! The Windows gate is installation-local data, outside disposable cache.
 //! Handle-based retirement never deletes a gate while any opener is alive.
 use crate::infrastructure::cache_lock::CacheLock;
-use std::fs::{self, OpenOptions};
-use std::io::{self, ErrorKind, Write};
+use std::fs;
+#[cfg(not(windows))]
+use std::fs::OpenOptions;
+use std::io::{self, ErrorKind};
+#[cfg(not(windows))]
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -153,15 +157,30 @@ fn register_instance(settings_watch: bool) -> io::Result<AppInstanceGuard> {
     };
     let text = serde_yaml::to_string(&record).map_err(io::Error::other)?;
     let path = dir.join(format!("{}-{}.yaml", pid, now.as_nanos()));
-    let mut file = OpenOptions::new().write(true).create_new(true).open(&path)?;
-    if let Err(error) = file.write_all(text.as_bytes()) {
-        drop(file);
-        let _ = fs::remove_file(&path);
-        return Err(error);
-    }
-    drop(file);
+    write_instance_record(&path, &text)?;
     REGISTERED.store(true, Ordering::Release);
     Ok(AppInstanceGuard { path })
+}
+
+#[cfg(windows)]
+fn write_instance_record(path: &Path, text: &str) -> io::Result<()> {
+    let mut transaction = shared_yaml::open(path).and_then(|reader| reader.lock_text())
+        .map_err(io::Error::other)?;
+    if transaction.bytes().is_some() {
+        return Err(io::Error::new(ErrorKind::AlreadyExists, "Instance record already exists"));
+    }
+    transaction.replace(text).map_err(io::Error::other)
+}
+
+#[cfg(not(windows))]
+fn write_instance_record(path: &Path, text: &str) -> io::Result<()> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    if let Err(error) = file.write_all(text.as_bytes()) {
+        drop(file);
+        let _ = fs::remove_file(path);
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// The returned OS lock must live through the entire deletion operation.

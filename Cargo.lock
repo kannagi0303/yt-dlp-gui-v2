@@ -3075,6 +3075,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "shared-yaml"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e62685dfbba23b58278235008b973fd88a7ff514ca73889207893c7bb6e882a"
+dependencies = [
+ "serde",
+ "windows-sys 0.101.0",
+ "yaml_serde",
+]
+
+[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4920,6 +4931,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "shared-yaml",
  "sqids",
  "symphonia",
  "symphonia-adapter-libopus",

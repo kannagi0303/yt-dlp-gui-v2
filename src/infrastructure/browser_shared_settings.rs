@@ -124,19 +124,21 @@ pub(super) fn watch(mut send: impl FnMut(Value) -> Result<(), String>) -> Result
     use std::sync::mpsc;
 
     enum Event {
-        Committed,
+        SnapshotReady,
         Invalidated(String),
+        Stopped(String),
         Disconnected,
     }
 
     let (events, receiver) = mpsc::channel();
-    let commits = events.clone();
+    let watch_events = events.clone();
     let _watch = watch(&runtime_config_file_path(), &[], move |change| {
         let event = match change {
-            YamlChange::Snapshot(_) | YamlChange::Changed { .. } => Event::Committed,
+            YamlChange::Snapshot(_) | YamlChange::Changed { .. } => Event::SnapshotReady,
             YamlChange::Invalidated(error) => Event::Invalidated(error),
+            YamlChange::Stopped(error) => Event::Stopped(error),
         };
-        let _ = commits.send(event);
+        let _ = watch_events.send(event);
     })?;
     std::thread::spawn(move || {
         // After the initial request, this read-only stream ends when the
@@ -148,14 +150,15 @@ pub(super) fn watch(mut send: impl FnMut(Value) -> Result<(), String>) -> Result
     let mut previous = Value::Null;
     for event in receiver {
         match event {
-            Event::Committed => {
+            Event::SnapshotReady => {
                 let current = read()?;
                 if current != previous {
                     send(current.clone())?;
                     previous = current;
                 }
             }
-            Event::Invalidated(error) => return Err(error),
+            Event::Invalidated(error) => eprintln!("[shared-yaml] {error}"),
+            Event::Stopped(error) => return Err(error),
             Event::Disconnected => break,
         }
     }
