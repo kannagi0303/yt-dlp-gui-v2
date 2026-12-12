@@ -1,5 +1,5 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::{Grid, Ui};
-use egui_taffy::{Tui, TuiBuilderLogic as _};
 
 use crate::app::state::{AppState, SavedCookieFile};
 
@@ -7,19 +7,17 @@ use super::semantic_ui_metrics;
 use super::settings_detail_template::{
     SettingsDetailNode, render_settings_detail_header, render_settings_detail_page,
 };
-use super::xaml_taffy_styles::xaml_auto_height_block_style;
-use super::xaml_template_renderer::{
-    TemplateBlockSlot, show_template_tui_block, show_template_ui_block,
-};
+use super::xaml_rell_styles::xaml_auto_height_block_style;
+use super::xaml_template_renderer::{TemplateBlockSlot, show_template_branch_block};
 
 pub(super) fn render_cookie_manager_detail_page(ui: &mut Ui, state: &mut AppState) {
-    let mut show_block = |slot, node, tui: &mut Tui| {
-        show_cookie_manager_detail_block(slot, node, tui, state);
+    let mut show_block = |slot, node, layout_ui: &mut RellUi| {
+        show_cookie_manager_detail_block(slot, node, layout_ui, state);
     };
     render_settings_detail_page(
         ui,
         "advance-cookie-manager-page-scroll",
-        "advance-cookie-manager-detail-taffy",
+        "advance-cookie-manager-detail-rell",
         semantic_ui_metrics::download_conversion_detail_header_to_body_vertical_spacing(),
         &mut show_block,
     );
@@ -28,30 +26,30 @@ pub(super) fn render_cookie_manager_detail_page(ui: &mut Ui, state: &mut AppStat
 fn show_cookie_manager_detail_block(
     slot: TemplateBlockSlot,
     node: SettingsDetailNode,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
 ) {
     match node {
         SettingsDetailNode::Header => {
-            show_template_ui_block(slot, tui, |ui| render_header(ui, state));
+            show_template_branch_block(slot, layout_ui, |layout_ui| render_header(layout_ui, state))
         }
         SettingsDetailNode::Body => {
-            show_template_tui_block(slot, tui, |tui| render_body(tui, state));
+            show_template_branch_block(slot, layout_ui, |layout_ui| render_body(layout_ui, state));
         }
     }
 }
 
-fn render_header(ui: &mut Ui, state: &mut AppState) {
+fn render_header(layout_ui: &mut RellUi, state: &mut AppState) {
     render_settings_detail_header(
-        ui,
+        layout_ui,
         state,
         "advance.cookie_manager_title",
         AppState::close_advance_detail_page,
     );
 }
 
-fn render_body(tui: &mut Tui, state: &mut AppState) {
-    tui.style(xaml_auto_height_block_style()).ui(|ui| {
+fn render_body(layout_ui: &mut RellUi, state: &mut AppState) {
+    layout_ui.style(xaml_auto_height_block_style()).ui(|ui| {
         if ui
             .button(state.ui_i18n_text_for_key("advance.add_cookie"))
             .clicked()
@@ -59,10 +57,10 @@ fn render_body(tui: &mut Tui, state: &mut AppState) {
             state.open_youtube_login_rescue_prompt();
         }
     });
-    tui.style(xaml_auto_height_block_style()).ui(|ui| {
+    layout_ui.style(xaml_auto_height_block_style()).ui(|ui| {
         ui.separator();
     });
-    tui.style(xaml_auto_height_block_style()).ui(|ui| {
+    layout_ui.style(xaml_auto_height_block_style()).ui(|ui| {
         render_cookie_file_table(ui, state);
     });
 }
@@ -91,7 +89,9 @@ fn render_cookie_file_table(ui: &mut Ui, state: &mut AppState) {
 
 fn render_cookie_file_row(ui: &mut Ui, state: &mut AppState, entry: &SavedCookieFile) {
     ui.label(entry.display_name.as_str());
-    ui.label(super::file_display_time::format_unix_time_utc(entry.updated_unix));
+    ui.label(super::file_display_time::format_unix_time_utc(
+        entry.updated_unix,
+    ));
     ui.horizontal_wrapped(|ui| {
         if ui
             .button(state.ui_i18n_text_for_key("advance.cookie_manager_refresh"))

@@ -1,11 +1,12 @@
+use super::xaml_layout_contracts::RowMeasurements as _;
+use crate::app::ui::rell_host::{RellUi, region};
 use eframe::egui::{self, RichText, Ui};
-use egui_taffy::{Tui, TuiBuilderLogic as _, tui};
 
 use crate::app::state::{AppState, YoutubeLoginRescuePhase};
 use crate::app::widgets::url_input::{AppTextBox, AppTextBoxSyntax};
 
 use super::semantic_ui_metrics;
-use super::xaml_taffy_styles::XamlSingleLineRowLayout;
+use super::xaml_rell_styles::XamlSingleLineRowLayout;
 
 pub(super) fn render_youtube_login_rescue_dialog(ctx: &egui::Context, state: &mut AppState) {
     if !state.youtube_login_rescue_dialog_visible() {
@@ -216,39 +217,43 @@ fn dialog_shared_action_button_size_for_keys(
     semantic_ui_metrics::xaml_dialog_action_button_shared_size_group_for_translated_label_keys(
         ui, state, keys,
     )
-    .equal_width_button_size_for_row(row_contract)
+    .equal_width_fill_height_child_size(row_contract)
     .to_array()
 }
 fn render_dialog_action_row(
     ui: &mut Ui,
     id_salt: &'static str,
-    add_contents: impl FnOnce(&mut Tui, XamlSingleLineRowLayout),
+    add_contents: impl FnOnce(&mut RellUi, XamlSingleLineRowLayout),
 ) {
     let row_contract = dialog_action_row_contract(ui);
     let row_layout =
         XamlSingleLineRowLayout::new(row_contract).with_column_gap(ui.spacing().item_spacing.x);
     let available_width = ui.available_width();
-    tui(ui, ui.id().with(id_salt))
+    region(ui, ui.scope_id().with(id_salt))
+        .dialog()
         .reserve_width(available_width)
         .reserve_height(row_layout.height())
         .style(row_layout.style())
-        .show(|tui| add_contents(tui, row_layout));
+        .show(|layout_ui| add_contents(layout_ui, row_layout));
 }
 fn dialog_action_button_cell(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     row_layout: XamlSingleLineRowLayout,
     size: [f32; 2],
     label: &str,
 ) -> bool {
     let mut clicked = false;
-    tui.style(row_layout.fixed_width_cell_style(size[0]))
+    layout_ui
+        .style(row_layout.fixed_width_cell_style(size[0]))
         .ui(|ui| {
             clicked = ui.add_sized(size, egui::Button::new(label)).clicked();
         });
     clicked
 }
-fn dialog_action_spacer_cell(tui: &mut Tui, row_layout: XamlSingleLineRowLayout) {
-    tui.style(row_layout.flex_spacer_cell_style()).ui(|_| {});
+fn dialog_action_spacer_cell(layout_ui: &mut RellUi, row_layout: XamlSingleLineRowLayout) {
+    layout_ui
+        .style(row_layout.flex_spacer_cell_style())
+        .ui(|_| {});
 }
 fn render_youtube_login_rescue_confirm(ui: &mut Ui, state: &mut AppState, dialog_width: f32) {
     let dropped_paths = ui.ctx().input(|input| {
@@ -310,14 +315,14 @@ fn render_youtube_login_rescue_confirm(ui: &mut Ui, state: &mut AppState, dialog
     render_dialog_action_row(
         ui,
         "youtube-login-rescue-confirm-actions",
-        |tui, row_layout| {
+        |layout_ui, row_layout| {
             paste_clicked =
-                dialog_action_button_cell(tui, row_layout, paste_button_size, &paste_label);
-            dialog_action_spacer_cell(tui, row_layout);
+                dialog_action_button_cell(layout_ui, row_layout, paste_button_size, &paste_label);
+            dialog_action_spacer_cell(layout_ui, row_layout);
             cancel_clicked =
-                dialog_action_button_cell(tui, row_layout, shared_button_size, &cancel_label);
+                dialog_action_button_cell(layout_ui, row_layout, shared_button_size, &cancel_label);
             start_clicked =
-                dialog_action_button_cell(tui, row_layout, shared_button_size, &start_label);
+                dialog_action_button_cell(layout_ui, row_layout, shared_button_size, &start_label);
         },
     );
     if paste_clicked {
@@ -343,9 +348,9 @@ fn render_youtube_login_rescue_no_browser(ui: &mut Ui, state: &mut AppState) {
     render_dialog_action_row(
         ui,
         "youtube-login-rescue-no-browser-actions",
-        |tui, row_layout| {
-            dialog_action_spacer_cell(tui, row_layout);
-            clicked = dialog_action_button_cell(tui, row_layout, button_size, &label);
+        |layout_ui, row_layout| {
+            dialog_action_spacer_cell(layout_ui, row_layout);
+            clicked = dialog_action_button_cell(layout_ui, row_layout, button_size, &label);
         },
     );
     if clicked {
@@ -387,9 +392,9 @@ fn render_youtube_login_rescue_exported(ui: &mut Ui, state: &mut AppState) {
     render_dialog_action_row(
         ui,
         "youtube-login-rescue-exported-actions",
-        |tui, row_layout| {
-            dialog_action_spacer_cell(tui, row_layout);
-            clicked = dialog_action_button_cell(tui, row_layout, button_size, &label);
+        |layout_ui, row_layout| {
+            dialog_action_spacer_cell(layout_ui, row_layout);
+            clicked = dialog_action_button_cell(layout_ui, row_layout, button_size, &label);
         },
     );
     if clicked {
@@ -418,12 +423,12 @@ fn render_youtube_login_rescue_failed(ui: &mut Ui, state: &mut AppState) {
     render_dialog_action_row(
         ui,
         "youtube-login-rescue-failed-actions",
-        |tui, row_layout| {
-            dialog_action_spacer_cell(tui, row_layout);
+        |layout_ui, row_layout| {
+            dialog_action_spacer_cell(layout_ui, row_layout);
             cancel_clicked =
-                dialog_action_button_cell(tui, row_layout, shared_button_size, &cancel_label);
+                dialog_action_button_cell(layout_ui, row_layout, shared_button_size, &cancel_label);
             retry_clicked =
-                dialog_action_button_cell(tui, row_layout, shared_button_size, &retry_label);
+                dialog_action_button_cell(layout_ui, row_layout, shared_button_size, &retry_label);
         },
     );
     if cancel_clicked {

@@ -1,5 +1,5 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui;
-use egui_taffy::Tui;
 
 use crate::app::site_icon::{site_icon_for_url, site_icon_image};
 use crate::app::state::{AppMode, AppState};
@@ -10,23 +10,23 @@ use crate::app::widgets::url_input::{AppTextBox, AppTextBoxSyntax};
 use crate::infrastructure::extractor_index::YtSourceScope;
 
 use super::common::UiText;
-use super::xaml_taffy_styles;
+use super::xaml_rell_styles;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct UrlTextBox {
-    cell: xaml_taffy_styles::XamlSingleLineRowCell,
+    cell: xaml_rell_styles::XamlSingleLineRowCell,
     is_single_mode: bool,
     url_input_locked: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PathTextBox {
-    cell: xaml_taffy_styles::XamlSingleLineRowCell,
+    cell: xaml_rell_styles::XamlSingleLineRowCell,
 }
 
 impl UrlTextBox {
     pub(super) fn resolve(
-        row: xaml_taffy_styles::XamlSingleLineRowLayout,
+        row: xaml_rell_styles::XamlSingleLineRowLayout,
         state: &AppState,
     ) -> Self {
         Self {
@@ -36,8 +36,8 @@ impl UrlTextBox {
         }
     }
 
-    pub(super) fn show(self, tui: &mut Tui, state: &mut AppState) {
-        self.cell.show(tui, |ui| {
+    pub(super) fn show(self, layout_ui: &mut RellUi, state: &mut AppState) {
+        self.cell.show(layout_ui, |ui| {
             let url_hint = state.ui_i18n_text_for_key(UiText::URL_HINT).to_owned();
             let language = state.language();
             let url_input_size = self.cell.measured_size_for_ui(ui);
@@ -95,14 +95,14 @@ impl UrlTextBox {
 }
 
 impl PathTextBox {
-    pub(super) fn resolve(row: xaml_taffy_styles::XamlSingleLineRowLayout) -> Self {
+    pub(super) fn resolve(row: xaml_rell_styles::XamlSingleLineRowLayout) -> Self {
         Self {
             cell: row.star_width_text_box_cell(),
         }
     }
 
-    pub(super) fn show(self, tui: &mut Tui, state: &mut AppState) {
-        self.cell.show(tui, |ui| {
+    pub(super) fn show(self, layout_ui: &mut RellUi, state: &mut AppState) {
+        self.cell.show(layout_ui, |ui| {
             let mut output_dir_display = state.output_dir_display();
             let output_text_box_size = self.cell.measured_size_for_ui(ui);
             AppTextBox::new(&mut output_dir_display)

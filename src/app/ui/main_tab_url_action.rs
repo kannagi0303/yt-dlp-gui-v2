@@ -1,5 +1,5 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::{self, RichText, Spinner, TextStyle, Ui, WidgetText};
-use egui_taffy::Tui;
 
 use crate::app::state::{AppMode, AppState};
 use crate::app::widgets::icon::AppIcon;
@@ -10,13 +10,13 @@ use super::main_tab_dependency_notice::{
 };
 use super::xaml_rect_template::{show_rect_template, show_ui_at_rect};
 use super::xaml_ui_nodes::{TemplateAxis, block, cols, fill, fixed_px, gap};
-use super::{semantic_ui_metrics, xaml_taffy_styles};
+use super::{semantic_ui_metrics, xaml_rell_styles};
 
 type MainUrlActionButtonTemplate = StartButton;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct StartButton {
-    cell: xaml_taffy_styles::XamlSingleLineRowCell,
+    cell: xaml_rell_styles::XamlSingleLineRowCell,
     show_spinner: bool,
     analysis_running: bool,
     url_input_locked: bool,
@@ -27,7 +27,7 @@ pub(super) struct StartButton {
 
 impl StartButton {
     pub(super) fn resolve(
-        row: xaml_taffy_styles::XamlSingleLineRowLayout,
+        row: xaml_rell_styles::XamlSingleLineRowLayout,
         ui: &Ui,
         state: &AppState,
     ) -> Self {
@@ -76,8 +76,8 @@ impl StartButton {
         }
     }
 
-    pub(super) fn show(self, tui: &mut Tui, state: &mut AppState) {
-        self.cell.show(tui, |ui| {
+    pub(super) fn show(self, layout_ui: &mut RellUi, state: &mut AppState) {
+        self.cell.show(layout_ui, |ui| {
             if self.analysis_running || self.show_spinner {
                 render_spinner_action_button(ui, state, &self);
                 return;
@@ -161,7 +161,7 @@ fn render_spinner_action_button(
         2.0,
         button_bg_fill,
         button_bg_stroke,
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
 
     let label = state.ui_i18n_text_for_key(state.primary_url_action_label_key());

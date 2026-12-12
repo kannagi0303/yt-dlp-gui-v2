@@ -1,9 +1,10 @@
+use super::xaml_layout_contracts::RowMeasurements as _;
+use crate::app::ui::rell_host::{LayoutSpec, RellUi, region};
 use eframe::egui::{self, Align, RichText, Sense, TextStyle, TextWrapMode, Ui, WidgetText};
-use egui_taffy::{Tui, TuiBuilderLogic as _, taffy, tui};
 
 use crate::app::widgets::icon::{AppIcon, icon_image, standard_icon_color};
 
-use super::{semantic_ui_metrics, xaml_layout_contracts, xaml_taffy_styles};
+use super::{semantic_ui_metrics, xaml_layout_contracts, xaml_rell_styles};
 
 pub(super) struct UiText;
 impl UiText {
@@ -81,7 +82,7 @@ pub(super) fn text_trailing_icon_button(
             2.0,
             visuals.bg_fill,
             visuals.bg_stroke,
-            egui::StrokeKind::Outside,
+            egui::StrokeKind::Inside,
         );
 
         let content_left = rect.center().x - content_width / 2.0;
@@ -178,76 +179,66 @@ fn form_row_label_with_xaml_contract(
     });
 }
 
-pub(super) fn settings_scroll_content(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
-    scroll_content_with_right_gap(ui, add_contents);
-}
-
-pub(super) fn scroll_content_with_right_gap(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
-    let trailing_safe_gap = semantic_ui_metrics::settings_scroll_content_trailing_safe_gap(ui);
-    let content_width = (ui.available_width() - trailing_safe_gap).max(0.0);
-    ui.horizontal_top(|ui| {
-        ui.allocate_ui_with_layout(
-            egui::vec2(content_width, 0.0),
-            egui::Layout::top_down(Align::Min),
-            |ui| {
-                ui.set_width(content_width);
-                add_contents(ui);
-            },
-        );
-        ui.add_space(trailing_safe_gap);
-    });
-}
-
-pub(super) fn settings_taffy_scroll_content(
+pub(super) fn settings_rell_scroll_content(
     ui: &mut Ui,
-    id_salt: &'static str,
-    add_contents: impl FnOnce(&mut Tui),
+    id: egui::Id,
+    initial_offset: f32,
+    add_contents: impl FnOnce(&mut RellUi),
 ) {
-    scroll_content_with_right_gap(ui, |ui| {
-        let content_width = ui.available_width();
-        tui(ui, ui.id().with(id_salt))
-            .reserve_width(content_width)
-            .style(settings_taffy_root_style())
-            .show(|tui| add_contents(tui));
-    });
+    let height = ui.available_height();
+    let mut style = LayoutSpec::new(
+        egui_rell::LayoutLength::Auto,
+        egui_rell::LayoutLength::Pixel(height),
+    );
+    style.scroll = true;
+    style.initial_offset = initial_offset;
+    region(ui, id)
+        .reserve_height(height)
+        .style(style)
+        .show(|layout_ui| {
+            layout_ui.style(LayoutSpec::default()).add(add_contents);
+        });
 }
 
-pub(super) fn settings_taffy_section(
-    tui: &mut Tui,
+pub(super) fn settings_rell_section(
+    layout_ui: &mut RellUi,
     title: &str,
-    add_contents: impl FnOnce(&mut Tui),
+    add_contents: impl FnOnce(&mut RellUi),
 ) {
     let title = title.to_owned();
-    settings_taffy_spacer(
-        tui,
+    settings_rell_spacer(
+        layout_ui,
         semantic_ui_metrics::settings_form_section_before_title_vertical_spacing(),
     );
-    tui.style(settings_taffy_auto_row_style()).ui(move |ui| {
-        ui.label(RichText::new(title.as_str()).strong());
-    });
-    tui.style(settings_taffy_auto_row_style()).ui(|ui| {
+    layout_ui
+        .style(settings_rell_auto_row_style())
+        .ui(move |ui| {
+            ui.label(RichText::new(title.as_str()).strong());
+        });
+    layout_ui.style(settings_rell_auto_row_style()).ui(|ui| {
         ui.separator();
     });
-    settings_taffy_spacer(
-        tui,
+    settings_rell_spacer(
+        layout_ui,
         semantic_ui_metrics::settings_form_section_after_separator_vertical_spacing(),
     );
-    tui.style(settings_taffy_section_body_style())
+    layout_ui
+        .style(settings_rell_section_body_style())
         .add(add_contents);
-    settings_taffy_spacer(
-        tui,
+    settings_rell_spacer(
+        layout_ui,
         semantic_ui_metrics::settings_form_section_after_body_vertical_spacing(),
     );
 }
 
-pub(super) fn settings_taffy_form_row(
-    tui: &mut Tui,
+pub(super) fn settings_rell_form_row(
+    layout_ui: &mut RellUi,
     label_width: f32,
     label: &str,
     add_contents: impl FnOnce(&mut Ui),
 ) {
     let label = label.to_owned();
-    tui.style(settings_taffy_auto_row_style()).ui(move |ui| {
+    layout_ui.style(settings_rell_auto_row_style()).ui(move |ui| {
         let row = semantic_ui_metrics::xaml_settings_form_single_line_row_contract_from_current_control_metrics(ui);
         let vertical_gap = semantic_ui_metrics::settings_form_row_vertical_spacing_from_current_text_metrics(ui);
         ui.set_min_height(
@@ -264,23 +255,24 @@ pub(super) fn settings_taffy_form_row(
     });
 }
 
-fn settings_taffy_root_style() -> taffy::Style {
-    xaml_taffy_styles::xaml_vertical_auto_root_style()
+fn settings_rell_root_style() -> LayoutSpec {
+    xaml_rell_styles::xaml_vertical_auto_root_style()
 }
 
-fn settings_taffy_section_body_style() -> taffy::Style {
-    xaml_taffy_styles::xaml_vertical_auto_section_style()
+fn settings_rell_section_body_style() -> LayoutSpec {
+    xaml_rell_styles::xaml_vertical_auto_section_style()
 }
 
-fn settings_taffy_auto_row_style() -> taffy::Style {
-    xaml_taffy_styles::xaml_auto_height_block_style()
+fn settings_rell_auto_row_style() -> LayoutSpec {
+    xaml_rell_styles::xaml_auto_height_block_style()
 }
 
-fn settings_taffy_spacer(tui: &mut Tui, height: f32) {
+fn settings_rell_spacer(layout_ui: &mut RellUi, height: f32) {
     if height <= 0.0 {
         return;
     }
-    tui.style(xaml_taffy_styles::xaml_fixed_height_block_style(height))
+    layout_ui
+        .style(xaml_rell_styles::xaml_fixed_height_block_style(height))
         .ui(|_| {});
 }
 

@@ -1,19 +1,19 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::{self, Color32, Ui};
-use egui_taffy::Tui;
 
 use crate::app::state::AppState;
 use crate::app::widgets::icon::{AppIcon, icon_image, standard_icon_color};
 
-use super::{semantic_ui_metrics, xaml_layout_contracts, xaml_taffy_styles};
+use super::{semantic_ui_metrics, xaml_layout_contracts, xaml_rell_styles};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct MonitorToggleButton {
-    cell: xaml_taffy_styles::XamlSingleLineRowCell,
+    cell: xaml_rell_styles::XamlSingleLineRowCell,
     button_size: xaml_layout_contracts::LayoutSize,
 }
 
 impl MonitorToggleButton {
-    pub(super) fn resolve(row: xaml_taffy_styles::XamlSingleLineRowLayout) -> Self {
+    pub(super) fn resolve(row: xaml_rell_styles::XamlSingleLineRowLayout) -> Self {
         let element = semantic_ui_metrics::xaml_icon_button_ui_element_from_row_contract(row.row());
         let button_size = row.measure_auto_width_element(element).size;
         Self {
@@ -22,8 +22,8 @@ impl MonitorToggleButton {
         }
     }
 
-    pub(super) fn show(self, tui: &mut Tui, state: &mut AppState) {
-        self.cell.show(tui, |ui| {
+    pub(super) fn show(self, layout_ui: &mut RellUi, state: &mut AppState) {
+        self.cell.show(layout_ui, |ui| {
             let response = ui.add_sized(
                 self.button_size.to_array(),
                 clipboard_monitor_button(ui, state),

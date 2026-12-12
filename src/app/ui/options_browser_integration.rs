@@ -1,4 +1,4 @@
-use egui_taffy::Tui;
+use crate::app::ui::rell_host::RellUi;
 
 use crate::{
     app::state::AppState, infrastructure::browser_native_messaging::browser_integration_status,
@@ -9,14 +9,14 @@ use super::settings_components::{
 };
 
 pub(super) fn render_browser_integration_section(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     form: SettingsFormLayout,
 ) {
     settings_section(
-        tui,
+        layout_ui,
         state.ui_i18n_text_for_key("advance.browser_integration"),
-        |tui| match browser_integration_status() {
+        |layout_ui| match browser_integration_status() {
             Ok(status) => {
                 let registered = [
                     status.chrome_registered.then_some("Chrome"),
@@ -38,7 +38,7 @@ pub(super) fn render_browser_integration_section(
                         .to_owned()
                 };
                 if let Some(enabled) = settings_toggle_row(
-                    tui,
+                    layout_ui,
                     form,
                     state.ui_i18n_text_for_key("advance.browser_connection"),
                     status.enabled,
@@ -49,7 +49,7 @@ pub(super) fn render_browser_integration_section(
                 if status.owned_by_host {
                     let mut select_gui = false;
                     settings_flexible_form_row(
-                        tui,
+                        layout_ui,
                         form,
                         state.ui_i18n_text_for_key("advance.browser_owner_host"),
                         |ui| {
@@ -65,7 +65,7 @@ pub(super) fn render_browser_integration_section(
             }
             Err(error) => {
                 settings_flexible_form_row(
-                    tui,
+                    layout_ui,
                     form,
                     state.ui_i18n_text_for_key("advance.browser_connection"),
                     |ui| {

@@ -1,14 +1,15 @@
+use super::xaml_layout_contracts::RowMeasurements as _;
 use crate::app::state::{
     AppState, FormatPickerKind, FormatPickerViewMode, SectionPickerTab, SubtitlePickerTab,
 };
+use crate::app::ui::rell_host::{LayoutSpec, RellUi};
 use eframe::egui::{self, Ui};
-use egui_taffy::{Tui, TuiBuilderLogic as _, taffy};
 
 use super::common::UiText;
 use super::xaml_template_renderer::TemplateBlockSlot;
 use super::{
     format_picker_filters, format_picker_selection, semantic_ui_metrics, xaml_layout_contracts,
-    xaml_taffy_styles,
+    xaml_rell_styles,
 };
 
 pub(super) struct FormatPickerHeaderContext {
@@ -19,11 +20,11 @@ pub(super) struct FormatPickerHeaderContext {
     confirm_text: &'static str,
     pending_selection: Option<String>,
     selection_summary: Option<String>,
-    back_cell_style: taffy::Style,
-    center_cell_style: taffy::Style,
-    summary_cell_style: Option<taffy::Style>,
-    clear_cell_style: Option<taffy::Style>,
-    confirm_cell_style: taffy::Style,
+    back_cell_style: LayoutSpec,
+    center_cell_style: LayoutSpec,
+    summary_cell_style: Option<LayoutSpec>,
+    clear_cell_style: Option<LayoutSpec>,
+    confirm_cell_style: LayoutSpec,
 }
 
 impl FormatPickerHeaderContext {
@@ -55,16 +56,16 @@ impl FormatPickerHeaderContext {
             ))
         });
         let (_, back_cell_style) =
-            xaml_taffy_styles::xaml_auto_width_cell_style(row_contract, back_element);
+            xaml_rell_styles::xaml_auto_width_cell_style(row_contract, back_element);
         let (_, center_cell_style) =
-            xaml_taffy_styles::xaml_auto_width_cell_style(row_contract, center_element);
+            xaml_rell_styles::xaml_auto_width_cell_style(row_contract, center_element);
         let summary_cell_style = summary_element.map(|element| {
-            xaml_taffy_styles::xaml_shrinkable_auto_width_cell_style(row_contract, element).1
+            xaml_rell_styles::xaml_shrinkable_auto_width_cell_style(row_contract, element).1
         });
         let clear_cell_style = clear_element
-            .map(|element| xaml_taffy_styles::xaml_auto_width_cell_style(row_contract, element).1);
+            .map(|element| xaml_rell_styles::xaml_auto_width_cell_style(row_contract, element).1);
         let (_, confirm_cell_style) =
-            xaml_taffy_styles::xaml_auto_width_cell_style(row_contract, confirm_element);
+            xaml_rell_styles::xaml_auto_width_cell_style(row_contract, confirm_element);
 
         Self {
             row_contract,
@@ -89,36 +90,42 @@ impl FormatPickerHeaderContext {
 
 pub(super) fn show_header_block(
     _slot: TemplateBlockSlot,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     header: &FormatPickerHeaderContext,
 ) {
-    tui.style(xaml_taffy_styles::xaml_fixed_height_row_style(
-        header.row_contract,
-        header.gap,
-    ))
-    .add(|tui| show_header_row(tui, state, header));
+    layout_ui
+        .style(xaml_rell_styles::xaml_fixed_height_row_style(
+            header.row_contract,
+            header.gap,
+        ))
+        .add(|layout_ui| show_header_row(layout_ui, state, header));
 }
 
-fn show_header_row(tui: &mut Tui, state: &mut AppState, header: &FormatPickerHeaderContext) {
-    tui.style(header.back_cell_style.clone()).ui(|ui| {
+fn show_header_row(
+    layout_ui: &mut RellUi,
+    state: &mut AppState,
+    header: &FormatPickerHeaderContext,
+) {
+    layout_ui.style(header.back_cell_style.clone()).ui(|ui| {
         ui.centered_and_justified(|ui| {
             if ui.button(header.back_text).clicked() {
                 state.cancel_format_picker();
             }
         });
     });
-    tui.style(header.center_cell_style.clone()).ui(|ui| {
+    layout_ui.style(header.center_cell_style.clone()).ui(|ui| {
         ui.centered_and_justified(|ui| {
             render_header_center(ui, state);
         });
     });
-    tui.style(xaml_taffy_styles::xaml_flex_spacer_cell_style(
-        header.row_contract,
-    ))
-    .ui(|_| {});
+    layout_ui
+        .style(xaml_rell_styles::xaml_flex_spacer_cell_style(
+            header.row_contract,
+        ))
+        .ui(|_| {});
     if let Some(summary_cell_style) = header.summary_cell_style.clone() {
-        tui.style(summary_cell_style).ui(|ui| {
+        layout_ui.style(summary_cell_style).ui(|ui| {
             if let Some(summary) = header.selection_summary.as_deref() {
                 ui.centered_and_justified(|ui| {
                     ui.label(egui::RichText::new(summary).color(ui.visuals().weak_text_color()));
@@ -127,7 +134,7 @@ fn show_header_row(tui: &mut Tui, state: &mut AppState, header: &FormatPickerHea
         });
     }
     if let Some(clear_cell_style) = header.clear_cell_style.clone() {
-        tui.style(clear_cell_style).ui(|ui| {
+        layout_ui.style(clear_cell_style).ui(|ui| {
             ui.centered_and_justified(|ui| {
                 if ui
                     .add_enabled(
@@ -141,7 +148,7 @@ fn show_header_row(tui: &mut Tui, state: &mut AppState, header: &FormatPickerHea
             });
         });
     }
-    tui.style(header.confirm_cell_style.clone()).ui(|ui| {
+    layout_ui.style(header.confirm_cell_style.clone()).ui(|ui| {
         ui.centered_and_justified(|ui| {
             if ui
                 .add_enabled(

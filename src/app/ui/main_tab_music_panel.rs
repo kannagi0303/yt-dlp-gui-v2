@@ -1,5 +1,5 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::{self, Color32, Ui};
-use egui_taffy::Tui;
 
 use super::main_tab_music_aura::{
     MusicAuraPresentation, MusicPlayerAuraRenderer, render_music_player_aura_at,
@@ -8,7 +8,7 @@ use super::main_tab_music_controls::row_music_player;
 use super::main_tab_music_lyrics::render_music_lyrics_at;
 use super::xaml_rect_template::{show_rect_template, show_ui_at_rect};
 use super::xaml_ui_nodes::{TemplateAxis, TemplateNode, auto, block, gap, rows};
-use super::{semantic_ui_metrics, xaml_taffy_styles};
+use super::{semantic_ui_metrics, xaml_rell_styles};
 use crate::app::state::{AppState, MusicLyricsDisplayLine, MusicPlayerAuraDisplay};
 
 const MUSIC_PLAYER_BACKGROUND_GLASS_ALPHA: u8 = 216;
@@ -16,7 +16,7 @@ const LIGHT_MUSIC_PLAYER_GLASS_COLOR: Color32 = Color32::from_rgb(250, 252, 255)
 const LIGHT_MUSIC_PLAYER_GLASS_ALPHA: u8 = 226;
 
 pub(super) struct MusicPlayerPanel {
-    panel: xaml_taffy_styles::XamlTaffyElement,
+    panel: xaml_rell_styles::XamlRellElement,
     height: f32,
     lyrics_line: Option<MusicLyricsDisplayLine>,
     lyrics_row_height: f32,
@@ -60,7 +60,7 @@ impl MusicPlayerPanel {
         );
 
         Some(Self {
-            panel: xaml_taffy_styles::XamlTaffyElement::fixed_height_block(music_panel_height),
+            panel: xaml_rell_styles::XamlRellElement::fixed_height_block(music_panel_height),
             height: music_panel_height,
             lyrics_line,
             lyrics_row_height,
@@ -75,7 +75,7 @@ impl MusicPlayerPanel {
         self.height
     }
 
-    pub(super) fn show(self, tui: &mut Tui, state: &mut AppState) {
+    pub(super) fn show(self, layout_ui: &mut RellUi, state: &mut AppState) {
         let Self {
             panel,
             height: _,
@@ -87,7 +87,7 @@ impl MusicPlayerPanel {
             window_material_progress,
         } = self;
 
-        panel.show_ui(tui, |ui| {
+        panel.show_ui(layout_ui, |ui| {
             row_music_player_panel(
                 ui,
                 state,

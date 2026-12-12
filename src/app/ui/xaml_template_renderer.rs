@@ -1,18 +1,8 @@
-//! Shared taffy-backed renderer for the lightweight TemplateTree DSL.
-//!
-//! Performance notes:
-//! - This renderer should stay a lowering layer, not a second UI framework.
-//! - Keep page-specific measurement and drawing inside block painters.
-//! - Avoid adding per-page callback hooks that force lifetime-heavy generic
-//!   closures or repeated full-tree style recomputation.
-//! - Prefer adding small shared helpers only when they remove repeated work or
-//!   repeated mounting boilerplate across multiple pages.
-//!
-
+//! Resolve application page roles into a single RELL viewport tree.
+use crate::app::ui::rell_host::{LayoutSpec, RellUi, region};
 use eframe::egui::Ui;
-use egui_taffy::{Tui, TuiBuilderLogic as _, taffy, tui};
 
-use super::xaml_taffy_styles;
+use super::xaml_rell_styles;
 use super::xaml_ui_nodes::{TemplateAxis, TemplateChild, TemplateNode, TemplateSizing};
 
 #[derive(Clone)]
@@ -21,7 +11,7 @@ pub(super) enum TemplateBlockSlot {
     Child {
         axis: TemplateAxis,
         sizing: TemplateSizing,
-        style: taffy::Style,
+        style: LayoutSpec,
     },
 }
 
@@ -43,14 +33,12 @@ impl TemplatePageFrame {
         self,
         ui: &mut Ui,
         id_salt: &'static str,
-        add_contents: impl FnOnce(&mut Tui),
+        add_contents: impl FnOnce(&mut RellUi),
     ) {
-        tui(ui, ui.id().with(id_salt))
+        region(ui, ui.scope_id().with(id_salt))
             .reserve_width(self.available_width)
             .reserve_height(self.available_height)
-            .style(
-                xaml_taffy_styles::XamlTaffyElement::vertical_root(self.available_height).style(),
-            )
+            .style(xaml_rell_styles::XamlRellElement::vertical_root(self.available_height).style())
             .show(add_contents);
     }
 }
@@ -59,95 +47,93 @@ pub(super) fn show_full_height_page_template<Content>(
     ui: &mut Ui,
     id_salt: &'static str,
     template: TemplateNode<Content>,
-    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut Tui),
+    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut RellUi),
 ) {
-    TemplatePageFrame::resolve(ui).show_vertical(ui, id_salt, |tui| {
-        show_template(template, tui, show_block);
+    TemplatePageFrame::resolve(ui).show_vertical(ui, id_salt, |layout_ui| {
+        show_template(template, layout_ui, show_block);
     });
 }
 
 pub(super) fn show_template<Content>(
     template: TemplateNode<Content>,
-    tui: &mut Tui,
-    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut Tui),
+    layout_ui: &mut RellUi,
+    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut RellUi),
 ) {
     show_template_with_root_style(
         template,
-        tui,
+        layout_ui,
         show_block,
-        xaml_taffy_styles::xaml_template_root_style,
+        xaml_rell_styles::xaml_template_root_style,
     );
 }
 
 pub(super) fn show_auto_height_template<Content>(
     template: TemplateNode<Content>,
-    tui: &mut Tui,
-    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut Tui),
+    layout_ui: &mut RellUi,
+    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut RellUi),
 ) {
     show_template_with_root_style(
         template,
-        tui,
+        layout_ui,
         show_block,
-        xaml_taffy_styles::xaml_template_auto_root_style,
+        xaml_rell_styles::xaml_template_auto_root_style,
     );
 }
 
-pub(super) fn show_auto_height_tui_template<Content>(
+pub(super) fn show_auto_height_branch_template<Content>(
     template: TemplateNode<Content>,
-    tui: &mut Tui,
-    show_content: &mut impl FnMut(Content, &mut Tui),
+    layout_ui: &mut RellUi,
+    show_content: &mut impl FnMut(Content, &mut RellUi),
 ) {
-    let mut show_block = |slot, content, tui: &mut Tui| {
-        show_template_tui_block(slot, tui, |tui| show_content(content, tui));
+    let mut show_block = |slot, content, layout_ui: &mut RellUi| {
+        show_template_branch_block(slot, layout_ui, |layout_ui| {
+            show_content(content, layout_ui)
+        });
     };
-    show_auto_height_template(template, tui, &mut show_block);
+    show_auto_height_template(template, layout_ui, &mut show_block);
 }
 
 pub(super) fn show_template_ui_block(
     slot: TemplateBlockSlot,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     add_contents: impl FnOnce(&mut Ui),
 ) {
     match slot {
-        TemplateBlockSlot::Root => tui
-            .style(xaml_taffy_styles::xaml_template_auto_root_style(
+        TemplateBlockSlot::Root => layout_ui
+            .style(xaml_rell_styles::xaml_template_auto_root_style(
                 TemplateAxis::Rows,
             ))
             .ui(add_contents),
-        TemplateBlockSlot::Child { style, .. } => tui.style(style).ui(add_contents),
+        TemplateBlockSlot::Child { style, .. } => layout_ui.style(style).ui(add_contents),
     }
 }
 
-pub(super) fn show_template_tui_block(
+pub(super) fn show_template_branch_block(
     slot: TemplateBlockSlot,
-    tui: &mut Tui,
-    add_contents: impl FnOnce(&mut Tui),
+    layout_ui: &mut RellUi,
+    add_contents: impl FnOnce(&mut RellUi),
 ) {
     match slot {
-        TemplateBlockSlot::Root => add_contents(tui),
-        TemplateBlockSlot::Child { style, .. } => tui.style(style).add(add_contents),
+        TemplateBlockSlot::Root => add_contents(layout_ui),
+        TemplateBlockSlot::Child { style, .. } => layout_ui.style(style).add(add_contents),
     }
 }
 
-/// A scroll viewport in the existing tree; never mounts a separate Tui root.
+/// A scroll viewport in the existing tree; never mounts a separate RELL root.
 pub(super) fn show_vertical_scroll_template<Content>(
     slot: TemplateBlockSlot,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     template: TemplateNode<Content>,
-    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut Tui),
+    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut RellUi),
 ) {
     let mut style = match slot {
         TemplateBlockSlot::Child { style, .. } => style,
-        TemplateBlockSlot::Root => xaml_taffy_styles::xaml_vertical_grow_root_style(),
+        TemplateBlockSlot::Root => xaml_rell_styles::xaml_vertical_grow_root_style(),
     };
-    style.display = taffy::Display::Flex;
-    style.flex_direction = taffy::FlexDirection::Column;
-    style.overflow.y = taffy::Overflow::Scroll;
-    style.overflow.x = taffy::Overflow::Hidden;
-    tui.style(style).add(|tui| {
-        show_template_with_root_style(template, tui, show_block, |axis| {
-            let mut content = xaml_taffy_styles::xaml_template_auto_root_style(axis);
-            content.flex_shrink = 0.0;
+    style.scroll = true;
+    layout_ui.style(style).add(|layout_ui| {
+        show_template_with_root_style(template, layout_ui, show_block, |axis| {
+            let content = xaml_rell_styles::xaml_template_auto_root_style(axis);
             content
         });
     });
@@ -155,39 +141,57 @@ pub(super) fn show_vertical_scroll_template<Content>(
 
 fn show_template_with_root_style<Content>(
     template: TemplateNode<Content>,
-    tui: &mut Tui,
-    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut Tui),
-    root_style: impl Fn(TemplateAxis) -> taffy::Style,
+    layout_ui: &mut RellUi,
+    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut RellUi),
+    root_style: impl Fn(TemplateAxis) -> LayoutSpec,
 ) {
     match template {
         TemplateNode::Rows(children) => {
-            tui.style(root_style(TemplateAxis::Rows))
-                .add(|tui| show_template_children(TemplateAxis::Rows, children, tui, show_block));
+            layout_ui
+                .style(root_style(TemplateAxis::Rows))
+                .add(|layout_ui| {
+                    show_template_children(TemplateAxis::Rows, children, layout_ui, show_block)
+                });
         }
         TemplateNode::Cols(children) => {
-            tui.style(root_style(TemplateAxis::Cols))
-                .add(|tui| show_template_children(TemplateAxis::Cols, children, tui, show_block));
+            layout_ui
+                .style(root_style(TemplateAxis::Cols))
+                .add(|layout_ui| {
+                    show_template_children(TemplateAxis::Cols, children, layout_ui, show_block)
+                });
         }
-        TemplateNode::Block(content) => show_block(TemplateBlockSlot::Root, content, tui),
+        TemplateNode::Block(content) => show_block(TemplateBlockSlot::Root, content, layout_ui),
     }
 }
 
 fn show_template_children<Content>(
     axis: TemplateAxis,
     children: Vec<TemplateChild<Content>>,
-    tui: &mut Tui,
-    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut Tui),
+    layout_ui: &mut RellUi,
+    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut RellUi),
 ) {
     for child in children {
         match child {
             TemplateChild::Auto(node) => {
-                show_template_child(axis, TemplateSizing::Auto, node, tui, show_block);
+                show_template_child(axis, TemplateSizing::Auto, node, layout_ui, show_block);
             }
             TemplateChild::Star { weight, child } => {
-                show_template_child(axis, TemplateSizing::Star(weight), child, tui, show_block);
+                show_template_child(
+                    axis,
+                    TemplateSizing::Star(weight),
+                    child,
+                    layout_ui,
+                    show_block,
+                );
             }
             TemplateChild::FixedPx { px, child } => {
-                show_template_child(axis, TemplateSizing::FixedPx(px), child, tui, show_block);
+                show_template_child(
+                    axis,
+                    TemplateSizing::FixedPx(px),
+                    child,
+                    layout_ui,
+                    show_block,
+                );
             }
             TemplateChild::ClampPx {
                 min,
@@ -199,12 +203,13 @@ fn show_template_children<Content>(
                     axis,
                     TemplateSizing::ClampPx { min, ideal, max },
                     child,
-                    tui,
+                    layout_ui,
                     show_block,
                 );
             }
             TemplateChild::Gap(size) => {
-                tui.style(xaml_taffy_styles::xaml_template_gap_style(axis, size))
+                layout_ui
+                    .style(xaml_rell_styles::xaml_template_gap_style(axis, size))
                     .ui(|_| {});
             }
         }
@@ -215,18 +220,20 @@ fn show_template_child<Content>(
     axis: TemplateAxis,
     sizing: TemplateSizing,
     child: TemplateNode<Content>,
-    tui: &mut Tui,
-    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut Tui),
+    layout_ui: &mut RellUi,
+    show_block: &mut impl FnMut(TemplateBlockSlot, Content, &mut RellUi),
 ) {
-    let style = xaml_taffy_styles::xaml_template_child_style(axis, sizing, child.axis());
+    let style = xaml_rell_styles::xaml_template_child_style(axis, sizing, child.axis());
     match child {
         TemplateNode::Rows(children) => {
-            tui.style(style)
-                .add(|tui| show_template_children(TemplateAxis::Rows, children, tui, show_block));
+            layout_ui.style(style).add(|layout_ui| {
+                show_template_children(TemplateAxis::Rows, children, layout_ui, show_block)
+            });
         }
         TemplateNode::Cols(children) => {
-            tui.style(style)
-                .add(|tui| show_template_children(TemplateAxis::Cols, children, tui, show_block));
+            layout_ui.style(style).add(|layout_ui| {
+                show_template_children(TemplateAxis::Cols, children, layout_ui, show_block)
+            });
         }
         TemplateNode::Block(content) => show_block(
             TemplateBlockSlot::Child {
@@ -235,7 +242,7 @@ fn show_template_child<Content>(
                 style,
             },
             content,
-            tui,
+            layout_ui,
         ),
     }
 }

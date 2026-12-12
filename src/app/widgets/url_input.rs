@@ -425,6 +425,11 @@ impl Widget for AppTextBox<'_> {
         let tag_link_visual = ctrl_link_visual && tag_link_base_url.is_some();
         let output = frame
             .show(ui, |ui| {
+                // The outer frame owns the vertical padding. Give the inner
+                // single-line editor the same height used for measurement.
+                if single_line && let Some(height) = desired_inner_height {
+                    ui.spacing_mut().interact_size.y = height;
+                }
                 ui.set_min_width(inner_width);
                 ui.set_max_width(inner_width);
                 if let Some(height) = desired_inner_height {

@@ -1,179 +1,28 @@
-/// XAML-like layout contracts used by the egui UI layer.
-///
-/// This module intentionally stays independent from egui, taffy, AppState, and
-/// product logic. It only describes sizing and alignment contracts so the same
-/// model can be moved to another egui project later.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum HorizontalAlignment {
-    Left,
-    Center,
-    Right,
-    Stretch,
+//! Intrinsic widget metrics used by the application before composing RELL elements.
+pub(super) use egui_rell::{
+    ElementLayoutContract, HorizontalAlignment, LayoutLength, LayoutSize, VerticalAlignment,
+};
+pub(super) use egui_rell::{
+    LayoutSize as ParentLayoutSlot, SharedSizeGroupContract, SingleLineControlRowContract,
+};
+trait ControlSizing: Sized {
+    fn fill_parent_slot() -> Self;
+    fn auto_width_fill_height(w: f32, h: f32) -> Self;
+    fn star_width_fill_height(w: f32, h: f32) -> Self;
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum VerticalAlignment {
-    Top,
-    Center,
-    Bottom,
-    Stretch,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum LayoutLength {
-    Auto,
-    Pixel(f32),
-    Star(f32),
-}
-
-impl LayoutLength {
-    pub(super) fn pixel_non_negative(value: f32) -> Self {
-        Self::Pixel(value.max(0.0))
-    }
-
-    pub(super) fn star_or_one(value: f32) -> Self {
-        Self::Star(value.max(1.0))
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct LayoutSize {
-    pub(super) width: f32,
-    pub(super) height: f32,
-}
-
-impl LayoutSize {
-    pub(super) const ZERO: Self = Self {
-        width: 0.0,
-        height: 0.0,
-    };
-
-    pub(super) fn new(width: f32, height: f32) -> Self {
-        Self {
-            width: width.max(0.0),
-            height: height.max(0.0),
-        }
-    }
-
-    pub(super) fn max(self, other: Self) -> Self {
-        Self::new(self.width.max(other.width), self.height.max(other.height))
-    }
-
-    pub(super) fn to_array(self) -> [f32; 2] {
-        [self.width, self.height]
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct ParentLayoutSlot {
-    pub(super) width: f32,
-    pub(super) height: f32,
-}
-
-impl ParentLayoutSlot {
-    pub(super) fn new(width: f32, height: f32) -> Self {
-        Self {
-            width: width.max(0.0),
-            height: height.max(0.0),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct ElementLayoutContract {
-    pub(super) width: LayoutLength,
-    pub(super) height: LayoutLength,
-    pub(super) min_width: f32,
-    pub(super) min_height: f32,
-    pub(super) max_width: f32,
-    pub(super) max_height: f32,
-    pub(super) horizontal_alignment: HorizontalAlignment,
-    pub(super) vertical_alignment: VerticalAlignment,
-}
-
-impl Default for ElementLayoutContract {
-    fn default() -> Self {
-        Self {
-            width: LayoutLength::Auto,
-            height: LayoutLength::Auto,
-            min_width: 0.0,
-            min_height: 0.0,
-            max_width: f32::INFINITY,
-            max_height: f32::INFINITY,
-            horizontal_alignment: HorizontalAlignment::Stretch,
-            vertical_alignment: VerticalAlignment::Stretch,
-        }
-    }
-}
-
-impl ElementLayoutContract {
-    pub(super) fn new(width: LayoutLength, height: LayoutLength) -> Self {
-        Self {
-            width,
-            height,
-            ..Self::default()
-        }
-    }
-
-    pub(super) fn with_min_size(mut self, min_width: f32, min_height: f32) -> Self {
-        self.min_width = min_width.max(0.0);
-        self.min_height = min_height.max(0.0);
-        self
-    }
-
-    pub(super) fn with_max_size(mut self, max_width: f32, max_height: f32) -> Self {
-        self.max_width = max_width.max(self.min_width);
-        self.max_height = max_height.max(self.min_height);
-        self
-    }
-
-    pub(super) fn with_alignment(
-        mut self,
-        horizontal_alignment: HorizontalAlignment,
-        vertical_alignment: VerticalAlignment,
-    ) -> Self {
-        self.horizontal_alignment = horizontal_alignment;
-        self.vertical_alignment = vertical_alignment;
-        self
-    }
-
-    pub(super) fn resolve_size_for_parent_slot(
-        self,
-        parent_slot: ParentLayoutSlot,
-        intrinsic_size: LayoutSize,
-    ) -> LayoutSize {
-        LayoutSize::new(
-            resolve_axis_size(
-                self.width,
-                self.horizontal_alignment == HorizontalAlignment::Stretch,
-                parent_slot.width,
-                intrinsic_size.width,
-                self.min_width,
-                self.max_width,
-            ),
-            resolve_axis_size(
-                self.height,
-                self.vertical_alignment == VerticalAlignment::Stretch,
-                parent_slot.height,
-                intrinsic_size.height,
-                self.min_height,
-                self.max_height,
-            ),
-        )
-    }
-
-    pub(super) fn fill_parent_slot() -> Self {
+impl ControlSizing for ElementLayoutContract {
+    fn fill_parent_slot() -> Self {
         Self::new(LayoutLength::Star(1.0), LayoutLength::Star(1.0))
             .with_alignment(HorizontalAlignment::Stretch, VerticalAlignment::Stretch)
     }
 
-    pub(super) fn auto_width_fill_height(minimum_width: f32, minimum_height: f32) -> Self {
+    fn auto_width_fill_height(minimum_width: f32, minimum_height: f32) -> Self {
         Self::new(LayoutLength::Auto, LayoutLength::Star(1.0))
             .with_min_size(minimum_width, minimum_height)
             .with_alignment(HorizontalAlignment::Left, VerticalAlignment::Stretch)
     }
 
-    pub(super) fn star_width_fill_height(minimum_width: f32, minimum_height: f32) -> Self {
+    fn star_width_fill_height(minimum_width: f32, minimum_height: f32) -> Self {
         Self::new(LayoutLength::Star(1.0), LayoutLength::Star(1.0))
             .with_min_size(minimum_width, minimum_height)
             .with_alignment(HorizontalAlignment::Stretch, VerticalAlignment::Stretch)
@@ -395,6 +244,7 @@ impl UiElement {
 
     pub(super) fn text_box(row: SingleLineControlRowContract) -> Self {
         Self::stretch_width_stretch_height(LayoutSize::new(0.0, row.height))
+            .content_alignment(HorizontalAlignment::Stretch, VerticalAlignment::Stretch)
             .kind(UiElementKind::TextBox)
     }
 
@@ -513,51 +363,66 @@ impl UiElement {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct SingleLineControlRowContract {
-    pub(super) height: f32,
+pub(super) trait RowMeasurements {
+    fn parent_slot_for_width(self, width: f32) -> ParentLayoutSlot;
+    fn measure_ui_element(self, element: UiElement, parent_width: f32) -> LayoutSize;
+    fn measure_element(self, element: UiElement, parent_width: f32) -> MeasuredUiElement;
+    fn measure_child(self, child: UiElement, parent_width: f32) -> LayoutSize;
+    fn measure_auto_width_ui_element(self, element: UiElement) -> LayoutSize;
+    fn measure_auto_width_element(self, element: UiElement) -> MeasuredUiElement;
+    fn measure_auto_width_child(self, child: UiElement) -> LayoutSize;
+    fn measure_auto_width_ui_element_sequence(
+        self,
+        elements: impl IntoIterator<Item = UiElement>,
+        gap: f32,
+    ) -> LayoutSize;
+    fn measure_stretch_width_ui_element(
+        self,
+        element: UiElement,
+        available_width: f32,
+    ) -> LayoutSize;
+    fn measure_stretch_width_element(
+        self,
+        element: UiElement,
+        available_width: f32,
+    ) -> MeasuredUiElement;
+    fn measure_fixed_width_element(self, element: UiElement, width: f32) -> MeasuredUiElement;
+    fn measure_spacer(self, width: f32) -> LayoutSize;
+    fn measure_stretch_width_child(self, child: UiElement, available_width: f32) -> LayoutSize;
+    fn fill_width_child_size(self, width: f32) -> LayoutSize;
+    fn intrinsic_width_fill_height_child_size(self, intrinsic_width: f32) -> LayoutSize;
+    fn square_fill_height_child_size(self) -> LayoutSize;
 }
-
-impl SingleLineControlRowContract {
-    pub(super) fn new(height: f32) -> Self {
-        Self {
-            height: height.max(1.0),
-        }
-    }
-
-    pub(super) fn parent_slot_for_width(self, width: f32) -> ParentLayoutSlot {
+impl RowMeasurements for SingleLineControlRowContract {
+    fn parent_slot_for_width(self, width: f32) -> ParentLayoutSlot {
         ParentLayoutSlot::new(width, self.height)
     }
 
-    pub(super) fn measure_ui_element(self, element: UiElement, parent_width: f32) -> LayoutSize {
+    fn measure_ui_element(self, element: UiElement, parent_width: f32) -> LayoutSize {
         self.measure_element(element, parent_width).size
     }
 
-    pub(super) fn measure_element(
-        self,
-        element: UiElement,
-        parent_width: f32,
-    ) -> MeasuredUiElement {
+    fn measure_element(self, element: UiElement, parent_width: f32) -> MeasuredUiElement {
         element.measure_element(self.parent_slot_for_width(parent_width))
     }
 
-    pub(super) fn measure_child(self, child: UiElement, parent_width: f32) -> LayoutSize {
+    fn measure_child(self, child: UiElement, parent_width: f32) -> LayoutSize {
         self.measure_ui_element(child, parent_width)
     }
 
-    pub(super) fn measure_auto_width_ui_element(self, element: UiElement) -> LayoutSize {
+    fn measure_auto_width_ui_element(self, element: UiElement) -> LayoutSize {
         self.measure_auto_width_element(element).size
     }
 
-    pub(super) fn measure_auto_width_element(self, element: UiElement) -> MeasuredUiElement {
+    fn measure_auto_width_element(self, element: UiElement) -> MeasuredUiElement {
         self.measure_element(element, element.intrinsic_size.width)
     }
 
-    pub(super) fn measure_auto_width_child(self, child: UiElement) -> LayoutSize {
+    fn measure_auto_width_child(self, child: UiElement) -> LayoutSize {
         self.measure_auto_width_ui_element(child)
     }
 
-    pub(super) fn measure_auto_width_ui_element_sequence(
+    fn measure_auto_width_ui_element_sequence(
         self,
         elements: impl IntoIterator<Item = UiElement>,
         gap: f32,
@@ -580,7 +445,7 @@ impl SingleLineControlRowContract {
         LayoutSize::new(total_width, max_height)
     }
 
-    pub(super) fn measure_stretch_width_ui_element(
+    fn measure_stretch_width_ui_element(
         self,
         element: UiElement,
         available_width: f32,
@@ -589,7 +454,7 @@ impl SingleLineControlRowContract {
             .size
     }
 
-    pub(super) fn measure_stretch_width_element(
+    fn measure_stretch_width_element(
         self,
         element: UiElement,
         available_width: f32,
@@ -597,98 +462,33 @@ impl SingleLineControlRowContract {
         self.measure_element(element, available_width)
     }
 
-    pub(super) fn measure_fixed_width_element(
-        self,
-        element: UiElement,
-        width: f32,
-    ) -> MeasuredUiElement {
+    fn measure_fixed_width_element(self, element: UiElement, width: f32) -> MeasuredUiElement {
         self.measure_element(element.width(LayoutLength::Pixel(width.max(0.0))), width)
     }
 
-    pub(super) fn measure_spacer(self, width: f32) -> LayoutSize {
+    fn measure_spacer(self, width: f32) -> LayoutSize {
         self.measure_auto_width_ui_element(UiElement::spacer(width, self))
     }
 
-    pub(super) fn measure_stretch_width_child(
-        self,
-        child: UiElement,
-        available_width: f32,
-    ) -> LayoutSize {
+    fn measure_stretch_width_child(self, child: UiElement, available_width: f32) -> LayoutSize {
         self.measure_stretch_width_ui_element(child, available_width)
     }
 
-    pub(super) fn fill_width_child_size(self, width: f32) -> LayoutSize {
+    fn fill_width_child_size(self, width: f32) -> LayoutSize {
         self.measure_stretch_width_ui_element(
             UiElement::stretch_width_stretch_height(LayoutSize::new(width, self.height)),
             width,
         )
     }
 
-    pub(super) fn intrinsic_width_fill_height_child_size(self, intrinsic_width: f32) -> LayoutSize {
+    fn intrinsic_width_fill_height_child_size(self, intrinsic_width: f32) -> LayoutSize {
         self.measure_auto_width_ui_element(UiElement::auto_width_stretch_height(LayoutSize::new(
             intrinsic_width,
             self.height,
         )))
     }
 
-    pub(super) fn square_fill_height_child_size(self) -> LayoutSize {
+    fn square_fill_height_child_size(self) -> LayoutSize {
         self.measure_auto_width_ui_element(UiElement::icon_button_square(self))
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct SharedSizeGroupContract {
-    pub(super) width: f32,
-    pub(super) height: f32,
-}
-
-impl SharedSizeGroupContract {
-    pub(super) fn from_intrinsic_sizes(sizes: &[LayoutSize]) -> Self {
-        let size = sizes
-            .iter()
-            .copied()
-            .fold(LayoutSize::ZERO, |current, next| current.max(next));
-        Self {
-            width: size.width,
-            height: size.height,
-        }
-    }
-
-    pub(super) fn equal_width_fill_height_child_size(
-        self,
-        row: SingleLineControlRowContract,
-    ) -> LayoutSize {
-        row.measure_auto_width_ui_element(UiElement::auto_width_stretch_height(LayoutSize::new(
-            self.width,
-            self.height.max(row.height),
-        )))
-    }
-
-    pub(super) fn equal_width_button_size_for_row(
-        self,
-        row: SingleLineControlRowContract,
-    ) -> LayoutSize {
-        row.measure_auto_width_ui_element(UiElement::button(LayoutSize::new(
-            self.width,
-            self.height.max(row.height),
-        )))
-    }
-}
-
-fn resolve_axis_size(
-    length: LayoutLength,
-    stretch_when_auto: bool,
-    parent_size: f32,
-    intrinsic_size: f32,
-    min_size: f32,
-    max_size: f32,
-) -> f32 {
-    let raw = match length {
-        LayoutLength::Auto if stretch_when_auto => parent_size,
-        LayoutLength::Auto => intrinsic_size,
-        LayoutLength::Pixel(value) => value,
-        LayoutLength::Star(_) => parent_size,
-    };
-
-    raw.clamp(min_size.max(0.0), max_size.max(min_size).max(0.0))
 }

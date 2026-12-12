@@ -1,36 +1,40 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui;
-use egui_taffy::Tui;
 
 use crate::app::state::{AdvanceDetailPage, AppState, CookieFileSourceMode, CookieUsageMode};
 use crate::app::widgets::icon::AppIcon;
 use crate::app::widgets::url_input::{AppTextBox, AppTextBoxSyntax};
 
-use super::common::{settings_taffy_form_row, settings_taffy_section, text_trailing_icon_button};
+use super::common::{settings_rell_form_row, settings_rell_section, text_trailing_icon_button};
 use super::semantic_ui_metrics;
 
-pub(super) fn render_network_section(tui: &mut Tui, state: &mut AppState, label_width: f32) {
-    settings_taffy_section(
-        tui,
+pub(super) fn render_network_section(
+    layout_ui: &mut RellUi,
+    state: &mut AppState,
+    label_width: f32,
+) {
+    settings_rell_section(
+        layout_ui,
         state.ui_i18n_text_for_key("advance.network_access"),
-        |tui| {
-            render_proxy_row(tui, state, label_width);
-            render_certificate_row(tui, state, label_width);
-            render_impersonate_row(tui, state, label_width);
-            render_cookie_usage_row(tui, state, label_width);
+        |layout_ui| {
+            render_proxy_row(layout_ui, state, label_width);
+            render_certificate_row(layout_ui, state, label_width);
+            render_impersonate_row(layout_ui, state, label_width);
+            render_cookie_usage_row(layout_ui, state, label_width);
 
             match state.cookie_usage_mode() {
                 CookieUsageMode::Off => {}
                 CookieUsageMode::Browser => {
-                    render_browser_cookie_profile_row(tui, state, label_width);
+                    render_browser_cookie_profile_row(layout_ui, state, label_width);
                 }
                 CookieUsageMode::File => {
-                    render_cookie_file_source_row(tui, state, label_width);
+                    render_cookie_file_source_row(layout_ui, state, label_width);
                     match state.cookie_file_source_mode() {
                         CookieFileSourceMode::Custom => {
-                            render_cookie_file_row(tui, state, label_width);
+                            render_cookie_file_row(layout_ui, state, label_width);
                         }
                         CookieFileSourceMode::AutoSelect => {
-                            render_cookie_manager_row(tui, state, label_width);
+                            render_cookie_manager_row(layout_ui, state, label_width);
                         }
                     }
                 }
@@ -39,9 +43,9 @@ pub(super) fn render_network_section(tui: &mut Tui, state: &mut AppState, label_
     );
 }
 
-fn render_proxy_row(tui: &mut Tui, state: &mut AppState, label_width: f32) {
-    settings_taffy_form_row(
-        tui,
+fn render_proxy_row(layout_ui: &mut RellUi, state: &mut AppState, label_width: f32) {
+    settings_rell_form_row(
+        layout_ui,
         label_width,
         state.ui_i18n_text_for_key("advance.proxy"),
         |ui| {
@@ -69,9 +73,9 @@ fn render_proxy_row(tui: &mut Tui, state: &mut AppState, label_width: f32) {
     );
 }
 
-fn render_certificate_row(tui: &mut Tui, state: &mut AppState, label_width: f32) {
-    settings_taffy_form_row(
-        tui,
+fn render_certificate_row(layout_ui: &mut RellUi, state: &mut AppState, label_width: f32) {
+    settings_rell_form_row(
+        layout_ui,
         label_width,
         state.ui_i18n_text_for_key("advance.certificate"),
         |ui| {
@@ -89,8 +93,8 @@ fn render_certificate_row(tui: &mut Tui, state: &mut AppState, label_width: f32)
     );
 }
 
-fn render_impersonate_row(tui: &mut Tui, state: &mut AppState, label_width: f32) {
-    settings_taffy_form_row(tui, label_width, "--impersonate", |ui| {
+fn render_impersonate_row(layout_ui: &mut RellUi, state: &mut AppState, label_width: f32) {
+    settings_rell_form_row(layout_ui, label_width, "--impersonate", |ui| {
         let mut target = state.tool_paths.impersonate.clone();
         let response = AppTextBox::new(&mut target)
             .hint_text("chrome")
@@ -103,9 +107,9 @@ fn render_impersonate_row(tui: &mut Tui, state: &mut AppState, label_width: f32)
     });
 }
 
-fn render_cookie_usage_row(tui: &mut Tui, state: &mut AppState, label_width: f32) {
-    settings_taffy_form_row(
-        tui,
+fn render_cookie_usage_row(layout_ui: &mut RellUi, state: &mut AppState, label_width: f32) {
+    settings_rell_form_row(
+        layout_ui,
         label_width,
         state.ui_i18n_text_for_key("advance.cookie"),
         |ui| {
@@ -140,9 +144,9 @@ fn cookie_usage_button(
     }
 }
 
-fn render_cookie_file_source_row(tui: &mut Tui, state: &mut AppState, label_width: f32) {
-    settings_taffy_form_row(
-        tui,
+fn render_cookie_file_source_row(layout_ui: &mut RellUi, state: &mut AppState, label_width: f32) {
+    settings_rell_form_row(
+        layout_ui,
         label_width,
         state.ui_i18n_text_for_key("advance.cookie_file_source"),
         |ui| {
@@ -181,9 +185,9 @@ fn cookie_file_source_button(
     }
 }
 
-fn render_cookie_manager_row(tui: &mut Tui, state: &mut AppState, label_width: f32) {
-    settings_taffy_form_row(
-        tui,
+fn render_cookie_manager_row(layout_ui: &mut RellUi, state: &mut AppState, label_width: f32) {
+    settings_rell_form_row(
+        layout_ui,
         label_width,
         state.ui_i18n_text_for_key("advance.cookie_manager_row"),
         |ui| {
@@ -201,9 +205,9 @@ fn render_cookie_manager_row(tui: &mut Tui, state: &mut AppState, label_width: f
     );
 }
 
-fn render_cookie_file_row(tui: &mut Tui, state: &mut AppState, label_width: f32) {
-    settings_taffy_form_row(
-        tui,
+fn render_cookie_file_row(layout_ui: &mut RellUi, state: &mut AppState, label_width: f32) {
+    settings_rell_form_row(
+        layout_ui,
         label_width,
         state.ui_i18n_text_for_key("advance.file"),
         |ui| {
@@ -262,9 +266,13 @@ fn render_cookie_file_row(tui: &mut Tui, state: &mut AppState, label_width: f32)
     );
 }
 
-fn render_browser_cookie_profile_row(tui: &mut Tui, state: &mut AppState, label_width: f32) {
-    settings_taffy_form_row(
-        tui,
+fn render_browser_cookie_profile_row(
+    layout_ui: &mut RellUi,
+    state: &mut AppState,
+    label_width: f32,
+) {
+    settings_rell_form_row(
+        layout_ui,
         label_width,
         state.ui_i18n_text_for_key("advance.browser"),
         |ui| {

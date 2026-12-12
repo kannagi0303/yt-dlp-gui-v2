@@ -1,5 +1,5 @@
+use crate::app::ui::rell_host::{LayoutSpec, RellUi};
 use eframe::egui::Ui;
-use egui_taffy::{Tui, TuiBuilderLogic as _, taffy};
 
 use crate::app::state::AppState;
 
@@ -10,7 +10,7 @@ use super::single_mode_format_rows::render_format_rows;
 use super::single_mode_preview::{
     render_download_thumbnail_checkbox_at, render_right_info_at, render_thumbnail_at,
 };
-use super::xaml_taffy_styles;
+use super::xaml_rell_styles;
 use super::xaml_template_renderer::{TemplateBlockSlot, show_template};
 use super::xaml_ui_nodes::{
     self, TemplateAxis, TemplateSizing, block, cols, fill, fixed_px, gap, rows, star,
@@ -85,51 +85,53 @@ pub(super) fn build_single_mode_template(metrics: &SingleModeLayoutMetrics) -> S
 
 pub(super) fn show_single_mode_template(
     template: SingleModeTemplate,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     view: &SingleModeView,
 ) {
-    let mut show_block = |slot, node, tui: &mut Tui| {
-        show_single_mode_block(slot, node, tui, state, view);
+    let mut show_block = |slot, node, layout_ui: &mut RellUi| {
+        show_single_mode_block(slot, node, layout_ui, state, view);
     };
-    show_template(template, tui, &mut show_block);
+    show_template(template, layout_ui, &mut show_block);
 }
 
 fn show_single_mode_block(
     slot: TemplateBlockSlot,
     node: SingleModeNode,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     view: &SingleModeView,
 ) {
     match node {
         SingleModeNode::FormatRows => match single_mode_block_style(slot, node) {
-            None => render_source_controls(tui, state),
+            None => render_source_controls(layout_ui, state),
             Some(style) => {
                 // FormatRows is a coarse block. Its internal video/audio/subtitle rows
-                // remain inside single_mode_format_rows.rs and need the same Tui tree.
-                tui.style(style)
-                    .add(|tui| render_source_controls(tui, state));
+                // remain inside single_mode_format_rows.rs and need the same RellUi tree.
+                layout_ui
+                    .style(style)
+                    .add(|layout_ui| render_source_controls(layout_ui, state));
             }
         },
         node => {
             let style = single_mode_block_style(slot, node)
-                .unwrap_or_else(xaml_taffy_styles::xaml_grow_block_style);
-            tui.style(style)
+                .unwrap_or_else(xaml_rell_styles::xaml_grow_block_style);
+            layout_ui
+                .style(style)
                 .ui(|ui| show_single_mode_leaf(node, ui, state, view));
         }
     }
 }
 
-fn render_source_controls(tui: &mut Tui, state: &mut AppState) {
+fn render_source_controls(layout_ui: &mut RellUi, state: &mut AppState) {
     if state
         .queue_items
         .first()
         .is_some_and(|item| matches!(&item.backend, crate::domain::QueueBackend::GalleryDl(_)))
     {
-        super::single_mode_gallery::render(tui, state);
+        super::single_mode_gallery::render(layout_ui, state);
     } else {
-        render_format_rows(tui, state);
+        render_format_rows(layout_ui, state);
     }
 }
 
@@ -152,7 +154,7 @@ fn show_single_mode_leaf(
     }
 }
 
-fn single_mode_block_style(slot: TemplateBlockSlot, node: SingleModeNode) -> Option<taffy::Style> {
+fn single_mode_block_style(slot: TemplateBlockSlot, node: SingleModeNode) -> Option<LayoutSpec> {
     match slot {
         TemplateBlockSlot::Root => None,
         TemplateBlockSlot::Child {
@@ -160,7 +162,7 @@ fn single_mode_block_style(slot: TemplateBlockSlot, node: SingleModeNode) -> Opt
             sizing: TemplateSizing::FixedPx(px),
             style: _,
         } if matches!(node, SingleModeNode::FormatRows) => {
-            Some(xaml_taffy_styles::xaml_fixed_height_vertical_stack_style(
+            Some(xaml_rell_styles::xaml_fixed_height_vertical_stack_style(
                 px,
                 super::item_card::item_detail_row_gap(),
             ))
@@ -170,7 +172,7 @@ fn single_mode_block_style(slot: TemplateBlockSlot, node: SingleModeNode) -> Opt
             sizing: TemplateSizing::FixedPx(px),
             style: _,
         } if matches!(node, SingleModeNode::RightInfo) => Some(
-            xaml_taffy_styles::xaml_shrinkable_fixed_height_block_style(px),
+            xaml_rell_styles::xaml_shrinkable_fixed_height_block_style(px),
         ),
         TemplateBlockSlot::Child { style, .. } => Some(style),
     }

@@ -1,4 +1,4 @@
-use egui_taffy::Tui;
+use crate::app::ui::rell_host::RellUi;
 
 use crate::app::state::{AppState, FormatPickerKind};
 use crate::infrastructure::DownloadTargetKind;
@@ -24,9 +24,9 @@ pub(super) fn single_mode_format_row_count(state: &AppState) -> usize {
     rows
 }
 
-pub(super) fn render_format_rows(tui: &mut Tui, state: &mut AppState) {
+pub(super) fn render_format_rows(layout_ui: &mut RellUi, state: &mut AppState) {
     if state.queue_items.is_empty() {
-        render_empty_format_rows(tui, state);
+        render_empty_format_rows(layout_ui, state);
         return;
     }
 
@@ -38,7 +38,7 @@ pub(super) fn render_format_rows(tui: &mut Tui, state: &mut AppState) {
     let show_subtitle_row = state.item_shows_subtitle_row(index);
     let show_section_row = state.item_shows_download_section_row(index);
     let label_width = {
-        let ui = tui.egui_ui();
+        let ui = layout_ui.egui_ui();
         item_card::visible_item_label_width(
             ui,
             state,
@@ -76,7 +76,7 @@ pub(super) fn render_format_rows(tui: &mut Tui, state: &mut AppState) {
     let mut pending_export = None;
 
     item_card::item_format_summary_row(
-        tui,
+        layout_ui,
         label_width,
         &video_label,
         &video_summary,
@@ -89,7 +89,7 @@ pub(super) fn render_format_rows(tui: &mut Tui, state: &mut AppState) {
     );
     if show_audio_row {
         item_card::item_format_summary_row(
-            tui,
+            layout_ui,
             label_width,
             &audio_label,
             &audio_summary,
@@ -103,7 +103,7 @@ pub(super) fn render_format_rows(tui: &mut Tui, state: &mut AppState) {
     }
     if show_subtitle_row {
         item_card::item_format_summary_row(
-            tui,
+            layout_ui,
             label_width,
             &subtitle_label,
             &subtitle_summary,
@@ -117,7 +117,7 @@ pub(super) fn render_format_rows(tui: &mut Tui, state: &mut AppState) {
     }
     if show_section_row {
         item_card::item_download_section_summary_row(
-            tui,
+            layout_ui,
             label_width,
             &section_label,
             &section_summary,
@@ -131,9 +131,9 @@ pub(super) fn render_format_rows(tui: &mut Tui, state: &mut AppState) {
     }
 }
 
-fn render_empty_format_rows(tui: &mut Tui, state: &mut AppState) {
+fn render_empty_format_rows(layout_ui: &mut RellUi, state: &mut AppState) {
     let label_width = {
-        let ui = tui.egui_ui();
+        let ui = layout_ui.egui_ui();
         item_card::visible_item_label_width(ui, state, false, true, false, false)
     };
     let video_waiting = state
@@ -146,7 +146,7 @@ fn render_empty_format_rows(tui: &mut Tui, state: &mut AppState) {
     let audio_label = state.ui_i18n_text_for_key(UiText::AUDIO).to_owned();
 
     item_card::item_format_summary_row(
-        tui,
+        layout_ui,
         label_width,
         &video_label,
         &video_waiting,
@@ -158,7 +158,7 @@ fn render_empty_format_rows(tui: &mut Tui, state: &mut AppState) {
         || {},
     );
     item_card::item_format_summary_row(
-        tui,
+        layout_ui,
         label_width,
         &audio_label,
         &audio_waiting,

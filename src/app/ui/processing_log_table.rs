@@ -2,13 +2,29 @@ use crate::app::state::{AppState, ToolLogAction, ToolLogStatus, ToolLogStep};
 use eframe::egui::{self, Color32, ScrollArea, Ui};
 
 use super::semantic_ui_metrics;
-
-#[derive(Clone, Copy, Debug)]
-pub(super) struct LogTableWidths {
-    time: f32,
-    status: f32,
-    action: f32,
-    mode: f32,
+use egui_rell::{LayoutLength::*, split_strip, template::TemplateAxis};
+struct Cells {
+    time: egui::Rect,
+    status: egui::Rect,
+    mode: egui::Rect,
+    action: egui::Rect,
+}
+impl LogTableLayout {
+    fn cells(self, rect: egui::Rect) -> Cells {
+        let parts = [
+            (Pixel(self.time), 0.),
+            (Pixel(self.status), 0.),
+            (Pixel(self.mode), 0.),
+            (Star(1.), 0.),
+        ];
+        let mut slots = split_strip(rect, TemplateAxis::Cols, &parts);
+        Cells {
+            time: slots.next().unwrap(),
+            status: slots.next().unwrap(),
+            mode: slots.next().unwrap(),
+            action: slots.next().unwrap(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -16,7 +32,6 @@ pub(super) struct LogTableLayout {
     time: f32,
     status: f32,
     mode: f32,
-    action: f32,
 }
 
 pub(super) fn render_log_table(ui: &mut Ui, state: &mut AppState, layout: &LogTableLayout) {
@@ -55,49 +70,34 @@ pub(super) fn render_log_table_header(ui: &mut Ui, layout: &LogTableLayout) {
     );
     paint_row_bottom_line(ui, rect, subtle_line_color(ui));
 
-    let mut x = rect.left();
+    let cells = layout.cells(rect);
     paint_cell_text_center(
         ui,
-        egui::Rect::from_min_size(
-            egui::pos2(x, rect.top()),
-            egui::vec2(layout.time, row_height),
-        ),
+        cells.time,
         "Time",
         visuals.weak_text_color(),
         true,
         false,
     );
-    x += layout.time;
     paint_cell_text_center(
         ui,
-        egui::Rect::from_min_size(
-            egui::pos2(x, rect.top()),
-            egui::vec2(layout.status, row_height),
-        ),
+        cells.status,
         "Status",
         visuals.weak_text_color(),
         false,
         false,
     );
-    x += layout.status;
     paint_cell_text_center(
         ui,
-        egui::Rect::from_min_size(
-            egui::pos2(x, rect.top()),
-            egui::vec2(layout.mode, row_height),
-        ),
+        cells.mode,
         "Mode",
         visuals.weak_text_color(),
         false,
         false,
     );
-    x += layout.mode;
     paint_cell_text(
         ui,
-        egui::Rect::from_min_size(
-            egui::pos2(x, rect.top()),
-            egui::vec2(layout.action, row_height),
-        ),
+        cells.action,
         "Action",
         visuals.weak_text_color(),
         false,
@@ -131,47 +131,28 @@ fn render_tool_action_row(
     paint_row_bottom_line(ui, rect, subtle_line_color(ui));
 
     let visuals = ui.visuals();
-    let mut x = rect.left();
+    let cells = layout.cells(rect);
     paint_cell_text_center(
         ui,
-        egui::Rect::from_min_size(
-            egui::pos2(x, rect.top()),
-            egui::vec2(layout.time, row_height),
-        ),
+        cells.time,
         action.timestamp.as_str(),
         visuals.weak_text_color(),
         true,
         false,
     );
-    x += layout.time;
-    paint_status_cell(
-        ui,
-        egui::Rect::from_min_size(
-            egui::pos2(x, rect.top()),
-            egui::vec2(layout.status, row_height),
-        ),
-        status,
-    );
-    x += layout.status;
+    paint_status_cell(ui, cells.status, status);
     paint_cell_text_center(
         ui,
-        egui::Rect::from_min_size(
-            egui::pos2(x, rect.top()),
-            egui::vec2(layout.mode, row_height),
-        ),
+        cells.mode,
         action.mode.as_str(),
         log_parent_mode_color(ui),
         false,
         true,
     );
-    x += layout.mode;
     let action_title = format!("{} {}", if expanded { "▾" } else { "▸" }, action.action);
     paint_cell_text(
         ui,
-        egui::Rect::from_min_size(
-            egui::pos2(x, rect.top()),
-            egui::vec2(layout.action, row_height),
-        ),
+        cells.action,
         &action_title,
         visuals.text_color(),
         false,
@@ -196,12 +177,12 @@ fn render_tool_action_steps(
     let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
     paint_row_bottom_line(ui, rect, subtle_line_color(ui));
 
-    for (index, step) in action.steps.iter().enumerate() {
-        let top = rect.top() + row_height * index as f32;
-        let row_rect = egui::Rect::from_min_max(
-            egui::pos2(rect.left(), top),
-            egui::pos2(rect.right(), top + row_height),
-        );
+    let parts = vec![(Pixel(row_height), 0.); action.steps.len()];
+    for (step, row_rect) in action
+        .steps
+        .iter()
+        .zip(split_strip(rect, TemplateAxis::Rows, &parts))
+    {
         render_chain_text_step(ui, state, action, step, row_rect, layout);
     }
 }
@@ -227,39 +208,23 @@ fn render_chain_text_step(
 
     paint_table_row_background(ui, rect, selected, response.hovered());
 
-    let mut x = rect.left();
-    x += layout.time;
+    let cells = layout.cells(rect);
 
-    paint_status_cell(
-        ui,
-        egui::Rect::from_min_size(
-            egui::pos2(x, rect.top()),
-            egui::vec2(layout.status, rect.height()),
-        ),
-        step.status,
-    );
-    x += layout.status;
+    paint_status_cell(ui, cells.status, step.status);
 
     paint_cell_text_center(
         ui,
-        egui::Rect::from_min_size(
-            egui::pos2(x, rect.top()),
-            egui::vec2(layout.mode, rect.height()),
-        ),
+        cells.mode,
         step.tool.as_str(),
         ui.visuals().weak_text_color(),
         true,
         false,
     );
-    x += layout.mode;
 
     let step_label = format!("› {}", step.action);
     paint_cell_text(
         ui,
-        egui::Rect::from_min_size(
-            egui::pos2(x, rect.top()),
-            egui::vec2(layout.action, rect.height()),
-        ),
+        cells.action,
         &step_label,
         ui.visuals().text_color(),
         false,
@@ -453,8 +418,8 @@ fn status_color(ui: &Ui, status: ToolLogStatus) -> egui::Color32 {
     }
 }
 
-pub(super) fn measure_log_table_widths(ui: &Ui, state: &AppState) -> LogTableWidths {
-    LogTableWidths {
+pub(super) fn measure_log_table_widths(ui: &Ui, state: &AppState) -> LogTableLayout {
+    LogTableLayout {
         time: semantic_ui_metrics::processing_log_table_time_column_width_for_visible_timestamps(
             ui,
             state
@@ -463,25 +428,6 @@ pub(super) fn measure_log_table_widths(ui: &Ui, state: &AppState) -> LogTableWid
                 .map(|action| action.timestamp.as_str()),
         ),
         status: semantic_ui_metrics::processing_log_table_status_column_width(ui),
-        action: semantic_ui_metrics::processing_log_table_action_column_width_for_visible_actions(
-            ui,
-            state.tool_log_actions().iter().flat_map(|action| {
-                std::iter::once(action.action.as_str())
-                    .chain(action.steps.iter().map(|step| step.action.as_str()))
-            }),
-        ),
         mode: semantic_ui_metrics::processing_log_table_mode_column_width(ui),
-    }
-}
-
-pub(super) fn log_table_layout(widths: &LogTableWidths, available_width: f32) -> LogTableLayout {
-    let fixed = widths.time + widths.status + widths.mode;
-    let action = (available_width - fixed).max(widths.action);
-
-    LogTableLayout {
-        time: widths.time,
-        status: widths.status,
-        mode: widths.mode,
-        action,
     }
 }

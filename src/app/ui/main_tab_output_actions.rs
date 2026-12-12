@@ -1,5 +1,5 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::{self, Ui};
-use egui_taffy::Tui;
 
 use crate::app::state::{AppMode, AppState};
 use crate::app::widgets::icon::AppIcon;
@@ -8,11 +8,11 @@ use crate::domain::{DownloadContainerPreference, QueueBackend, QueueItemId};
 use super::common::{UiText, icon_text_button};
 use super::item_card::draw_item_output_container_picker;
 use super::main_tab_dependency_notice::missing_tool_icon_text_button;
-use super::{semantic_ui_metrics, xaml_layout_contracts, xaml_taffy_styles};
+use super::{semantic_ui_metrics, xaml_layout_contracts, xaml_rell_styles};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct TargetSelectButton {
-    cell: xaml_taffy_styles::XamlSingleLineRowCell,
+    cell: xaml_rell_styles::XamlSingleLineRowCell,
     button_size: xaml_layout_contracts::LayoutSize,
     mode: TargetSelectMode,
     enabled: bool,
@@ -26,13 +26,13 @@ enum TargetSelectMode {
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct DownloadButton {
-    cell: xaml_taffy_styles::XamlSingleLineRowCell,
+    cell: xaml_rell_styles::XamlSingleLineRowCell,
     button_size: xaml_layout_contracts::LayoutSize,
 }
 
 #[derive(Debug, Clone)]
 pub(super) struct DownloadContainerPicker {
-    cell: xaml_taffy_styles::XamlSingleLineRowCell,
+    cell: xaml_rell_styles::XamlSingleLineRowCell,
     item_id: QueueItemId,
     preference: DownloadContainerPreference,
     resolved_extension: Option<String>,
@@ -43,7 +43,7 @@ pub(super) struct DownloadContainerPicker {
 
 impl DownloadContainerPicker {
     pub(super) fn resolve(
-        row: xaml_taffy_styles::XamlSingleLineRowLayout,
+        row: xaml_rell_styles::XamlSingleLineRowLayout,
         state: &AppState,
     ) -> Option<Self> {
         if state.app_mode() != AppMode::Origin
@@ -65,8 +65,8 @@ impl DownloadContainerPicker {
         })
     }
 
-    pub(super) fn show(self, tui: &mut Tui, state: &mut AppState) {
-        self.cell.show(tui, |ui| {
+    pub(super) fn show(self, layout_ui: &mut RellUi, state: &mut AppState) {
+        self.cell.show(layout_ui, |ui| {
             if let Some(container) = draw_item_output_container_picker(
                 ui,
                 self.item_id,
@@ -84,7 +84,7 @@ impl DownloadContainerPicker {
 
 impl TargetSelectButton {
     pub(super) fn resolve(
-        row: xaml_taffy_styles::XamlSingleLineRowLayout,
+        row: xaml_rell_styles::XamlSingleLineRowLayout,
         ui: &Ui,
         state: &AppState,
     ) -> Self {
@@ -121,8 +121,8 @@ impl TargetSelectButton {
         }
     }
 
-    pub(super) fn show(self, tui: &mut Tui, state: &mut AppState) {
-        self.cell.show(tui, |ui| {
+    pub(super) fn show(self, layout_ui: &mut RellUi, state: &mut AppState) {
+        self.cell.show(layout_ui, |ui| {
             let target_text = state.ui_i18n_text_for_key(UiText::TARGET_DIR);
             let response = ui.add_enabled(
                 self.enabled,
@@ -208,7 +208,7 @@ fn origin_save_extensions(default_extension: &str) -> Vec<&str> {
 
 impl DownloadButton {
     pub(super) fn resolve(
-        row: xaml_taffy_styles::XamlSingleLineRowLayout,
+        row: xaml_rell_styles::XamlSingleLineRowLayout,
         ui: &Ui,
         state: &AppState,
     ) -> Self {
@@ -224,8 +224,8 @@ impl DownloadButton {
         }
     }
 
-    pub(super) fn show(self, tui: &mut Tui, state: &mut AppState) {
-        self.cell.show(tui, |ui| {
+    pub(super) fn show(self, layout_ui: &mut RellUi, state: &mut AppState) {
+        self.cell.show(layout_ui, |ui| {
             if state.app_mode() == AppMode::Origin {
                 let stop = state.origin_download_cancellable();
                 let enabled = if stop {
@@ -234,11 +234,10 @@ impl DownloadButton {
                     state.origin_download_can_start()
                 };
                 let missing_yt_dlp = !stop
-                    && state
-                        .queue_items
-                        .first()
-                        .is_some_and(|item| matches!(&item.backend, QueueBackend::YtDlp)
-                            && item.pending_delivery.is_none())
+                    && state.queue_items.first().is_some_and(|item| {
+                        matches!(&item.backend, QueueBackend::YtDlp)
+                            && item.pending_delivery.is_none()
+                    })
                     && state.required_dependency_notice().is_some();
                 let label = state.ui_i18n_text_for_key(main_download_label_key(state));
                 let button = if missing_yt_dlp {
@@ -276,7 +275,8 @@ impl DownloadButton {
                         && item.pending_delivery.is_some()
                         && crate::app::queue_status::item_can_enter_download_queue(item)
                 });
-            let missing_yt_dlp = has_pending_downloads && !has_retained_candidate
+            let missing_yt_dlp = has_pending_downloads
+                && !has_retained_candidate
                 && state.queue_items.iter().any(|item| {
                     matches!(&item.backend, crate::domain::QueueBackend::YtDlp)
                         && crate::app::queue_status::item_can_enter_download_queue(item)

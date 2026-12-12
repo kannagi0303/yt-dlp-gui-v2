@@ -1,13 +1,12 @@
-use eframe::egui::{ScrollArea, Ui};
-use egui_taffy::Tui;
+use crate::app::ui::rell_host::RellUi;
+use eframe::egui::Ui;
 
 use crate::app::state::AppState;
 use crate::infrastructure::DependencyTool;
 
-use super::common::settings_taffy_scroll_content;
 use super::semantic_ui_metrics;
 use super::xaml_template_renderer::{
-    TemplateBlockSlot, show_auto_height_template, show_full_height_page_template,
+    TemplateBlockSlot, show_full_height_page_template, show_template_branch_block,
     show_template_ui_block,
 };
 use super::xaml_ui_nodes::{self, TemplateChild, auto, block, cols, fill, fixed_px, gap, rows};
@@ -59,8 +58,8 @@ impl PrepareTabTemplate {
 
     fn show(self, ui: &mut Ui, state: &mut AppState) {
         let context = self.context;
-        let mut show_block = |slot, node, tui: &mut Tui| {
-            show_prepare_tab_block(slot, node, tui, state, &context);
+        let mut show_block = |slot, node, layout_ui: &mut RellUi| {
+            show_prepare_tab_block(slot, node, layout_ui, state, &context);
         };
         show_full_height_page_template(ui, "prepare-tab-template", self.root, &mut show_block);
     }
@@ -92,37 +91,26 @@ fn prepare_tab_root_template(context: &PrepareTabTemplateContext) -> PrepareTabT
 fn show_prepare_tab_block(
     slot: TemplateBlockSlot,
     node: PrepareTabNode,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     context: &PrepareTabTemplateContext,
 ) {
     match node {
-        PrepareTabNode::ScrollContent => show_template_ui_block(slot, tui, |ui| {
-            render_prepare_scroll_content(ui, state, context);
-        }),
-        PrepareTabNode::BottomActions => show_template_ui_block(slot, tui, |ui| {
+        PrepareTabNode::ScrollContent => {
+            let template = prepare_content_template(state, context);
+            super::xaml_template_renderer::show_vertical_scroll_template(
+                slot,
+                layout_ui,
+                template,
+                &mut |slot, node, layout_ui| {
+                    show_prepare_content_block(slot, node, layout_ui, state, context)
+                },
+            );
+        }
+        PrepareTabNode::BottomActions => show_template_ui_block(slot, layout_ui, |ui| {
             super::prepare_tab::render_bottom_actions(ui, state);
         }),
     }
-}
-
-fn render_prepare_scroll_content(
-    ui: &mut Ui,
-    state: &mut AppState,
-    context: &PrepareTabTemplateContext,
-) {
-    ScrollArea::vertical()
-        .id_salt("prepare-mode-scroll")
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            settings_taffy_scroll_content(ui, "prepare-root-content-taffy", |tui| {
-                let template = prepare_content_template(state, context);
-                let mut show_block = |slot, node, tui: &mut Tui| {
-                    show_prepare_content_block(slot, node, tui, state, context);
-                };
-                show_auto_height_template(template, tui, &mut show_block);
-            });
-        });
 }
 
 fn prepare_content_template(
@@ -189,26 +177,26 @@ fn prepare_tool_row_template(
 fn show_prepare_content_block(
     slot: TemplateBlockSlot,
     node: PrepareContentNode,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     context: &PrepareTabTemplateContext,
 ) {
     match node {
-        PrepareContentNode::LanguageSelector => show_template_ui_block(slot, tui, |ui| {
+        PrepareContentNode::LanguageSelector => show_template_branch_block(slot, layout_ui, |ui| {
             super::prepare_tab::render_language_selector(ui, state);
         }),
-        PrepareContentNode::Header => show_template_ui_block(slot, tui, |ui| {
+        PrepareContentNode::Header => show_template_ui_block(slot, layout_ui, |ui| {
             super::prepare_tab::render_header(ui, state);
         }),
-        PrepareContentNode::ToolRow(tool) => show_template_ui_block(slot, tui, |ui| {
+        PrepareContentNode::ToolRow(tool) => show_template_branch_block(slot, layout_ui, |ui| {
             super::prepare_tab::render_tool_row_slot(ui, state, tool, &context.tool_row_metrics);
         }),
-        PrepareContentNode::EnvironmentIssues => show_template_ui_block(slot, tui, |ui| {
+        PrepareContentNode::EnvironmentIssues => show_template_ui_block(slot, layout_ui, |ui| {
             super::prepare_tab::render_environment_issues(ui, state);
         }),
-        PrepareContentNode::Status => show_template_ui_block(slot, tui, |ui| {
+        PrepareContentNode::Status => show_template_ui_block(slot, layout_ui, |ui| {
             super::prepare_tab::render_prepare_status(ui, state);
         }),
-        PrepareContentNode::Empty => show_template_ui_block(slot, tui, |_| {}),
+        PrepareContentNode::Empty => show_template_ui_block(slot, layout_ui, |_| {}),
     }
 }

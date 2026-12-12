@@ -1,5 +1,5 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui;
-use egui_taffy::Tui;
 
 use crate::app::state::AppState;
 use crate::infrastructure::render_backend::RenderBackend;
@@ -32,13 +32,17 @@ fn theme_accent_color_label_key(color: ThemeAccentColor) -> &'static str {
     }
 }
 
-pub(super) fn render_window_group(tui: &mut Tui, state: &mut AppState, form: SettingsFormLayout) {
+pub(super) fn render_window_group(
+    layout_ui: &mut RellUi,
+    state: &mut AppState,
+    form: SettingsFormLayout,
+) {
     settings_section(
-        tui,
+        layout_ui,
         state.ui_i18n_text_for_key("options.appearance_window"),
-        |tui| {
+        |layout_ui| {
             if let Some(enabled) = settings_toggle_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.notifications"),
                 state.config.windows_toast_enabled,
@@ -52,7 +56,7 @@ pub(super) fn render_window_group(tui: &mut Tui, state: &mut AppState, form: Set
             let backend_options = [RenderBackend::Glow, RenderBackend::Wgpu]
                 .map(|backend| SettingsSelectOption::new(backend, backend.label()));
             if let Some(backend) = settings_select_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.render_backend"),
                 "render-backend",
@@ -86,7 +90,7 @@ pub(super) fn render_window_group(tui: &mut Tui, state: &mut AppState, form: Set
                     state.runtime_renderer.as_ref(),
                 );
                 if let Some(api) = settings_select_row(
-                    tui,
+                    layout_ui,
                     form,
                     state.ui_i18n_text_for_key("options.wgpu_api"),
                     "wgpu-api",
@@ -99,7 +103,7 @@ pub(super) fn render_window_group(tui: &mut Tui, state: &mut AppState, form: Set
             }
             if let Some(active) = &state.runtime_renderer {
                 settings_flexible_form_row(
-                    tui,
+                    layout_ui,
                     form,
                     state.ui_i18n_text_for_key("options.current"),
                     |ui| {
@@ -120,7 +124,7 @@ pub(super) fn render_window_group(tui: &mut Tui, state: &mut AppState, form: Set
                 )
             });
             if let Some(mode) = settings_select_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.theme"),
                 "theme-mode",
@@ -139,7 +143,7 @@ pub(super) fn render_window_group(tui: &mut Tui, state: &mut AppState, form: Set
                 )
             });
             if let Some(color) = settings_select_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.theme_color"),
                 "theme-accent-color",
@@ -151,7 +155,7 @@ pub(super) fn render_window_group(tui: &mut Tui, state: &mut AppState, form: Set
             }
 
             settings_flexible_form_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.ui_scale"),
                 |ui| {
@@ -185,7 +189,7 @@ pub(super) fn render_window_group(tui: &mut Tui, state: &mut AppState, form: Set
                 },
             );
             if let Some(enabled) = settings_toggle_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.always_on_top"),
                 state.config.keep_window_on_top,
@@ -194,7 +198,7 @@ pub(super) fn render_window_group(tui: &mut Tui, state: &mut AppState, form: Set
                 state.set_keep_window_on_top(enabled);
             }
             if let Some(enabled) = settings_toggle_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.window_position"),
                 state.config.remember_window_position,
@@ -203,7 +207,7 @@ pub(super) fn render_window_group(tui: &mut Tui, state: &mut AppState, form: Set
                 state.set_remember_window_position(enabled);
             }
             if let Some(enabled) = settings_toggle_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.window_size"),
                 state.config.remember_window_size,

@@ -16,7 +16,7 @@ pub(super) fn render_thumbnail_at(
         return;
     }
 
-    // The taffy row already owns the 16:9 aspect ratio. Do not shrink only
+    // The rell row already owns the 16:9 aspect ratio. Do not shrink only
     // vertically before fitting; that creates a narrower aspect-fit rect and
     // leaves a visible empty strip on the right side. Keep the thumbnail frame
     // on the full row rect so its left edge still lines up with the checkbox
@@ -243,7 +243,7 @@ fn paint_thumbnail_box(
         semantic_ui_metrics::single_mode_thumbnail_frame_corner_radius(),
         ui.visuals().faint_bg_color,
         stroke,
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
 
     let inner = semantic_ui_metrics::single_mode_thumbnail_inner_rect(rect);
@@ -307,7 +307,7 @@ fn paint_thumbnail_box(
 }
 
 /// Preserve the image aspect ratio within the already allocated thumbnail frame.
-/// Only the image content is fitted; the Taffy slot and surrounding UI do not move.
+/// Only the image content is fitted; the Rell slot and surrounding UI do not move.
 fn single_thumbnail_contain_rect(slot: Rect, source_size: egui::Vec2) -> Rect {
     if slot.width() <= 0.0
         || slot.height() <= 0.0

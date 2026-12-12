@@ -1,12 +1,12 @@
-use eframe::egui::{ScrollArea, Ui};
-use egui_taffy::Tui;
+use crate::app::ui::rell_host::RellUi;
+use eframe::egui::Ui;
 
 use crate::app::state::AppState;
 
-use super::common::settings_taffy_scroll_content;
+use super::common::settings_rell_scroll_content;
 use super::semantic_ui_metrics;
 use super::settings_components::SettingsFormLayout;
-use super::xaml_template_renderer::show_auto_height_tui_template;
+use super::xaml_template_renderer::show_auto_height_branch_template;
 use super::xaml_ui_nodes::{TemplateNode, auto_block_rows};
 
 #[derive(Clone, Copy)]
@@ -27,18 +27,15 @@ struct AdvanceLayoutMetrics {
 }
 
 pub(super) fn render_advance_root_page(ui: &mut Ui, state: &mut AppState) {
-    let restored_offset = state.advance_root_scroll_offset();
-    let output = ScrollArea::vertical()
-        .id_salt("advance-tab-scroll")
-        .vertical_scroll_offset(restored_offset)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            let metrics = advance_layout_metrics(ui, state);
-            settings_taffy_scroll_content(ui, "advance-root-settings-taffy", |tui| {
-                show_advance_root_template(advance_root_template(), tui, state, metrics);
-            });
-        });
-    state.remember_advance_root_scroll_offset(output.state.clamped_offset().y);
+    let id = ui.scope_id().with("advance-tab-scroll");
+    let restored = state.advance_root_scroll_offset();
+    if let Some(offset) = egui_rell::scroll_offset(ui.ctx(), id) {
+        state.remember_advance_root_scroll_offset(offset);
+    }
+    let metrics = advance_layout_metrics(ui, state);
+    settings_rell_scroll_content(ui, id, restored, |layout_ui| {
+        show_advance_root_template(advance_root_template(), layout_ui, state, metrics)
+    });
 }
 
 fn advance_root_template() -> AdvanceRootTemplate {
@@ -53,19 +50,19 @@ fn advance_root_template() -> AdvanceRootTemplate {
 
 fn show_advance_root_template(
     template: AdvanceRootTemplate,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     metrics: AdvanceLayoutMetrics,
 ) {
-    let mut show_block = |node, tui: &mut Tui| {
-        show_advance_root_block(node, tui, state, metrics);
+    let mut show_block = |node, layout_ui: &mut RellUi| {
+        show_advance_root_block(node, layout_ui, state, metrics);
     };
-    show_auto_height_tui_template(template, tui, &mut show_block);
+    show_auto_height_branch_template(template, layout_ui, &mut show_block);
 }
 
 fn show_advance_root_block(
     node: AdvanceRootNode,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     metrics: AdvanceLayoutMetrics,
 ) {
@@ -73,19 +70,25 @@ fn show_advance_root_block(
     let form = metrics.form;
     match node {
         AdvanceRootNode::ConfigSource => {
-            super::advance_source::render_config_source_section(tui, state, form)
+            super::advance_source::render_config_source_section(layout_ui, state, form)
         }
         AdvanceRootNode::Network => {
-            super::advance_network::render_network_section(tui, state, label_width)
+            super::advance_network::render_network_section(layout_ui, state, label_width)
         }
         AdvanceRootNode::PostProcessing => {
-            super::advance_post_processing::render_post_processing_section(tui, state, label_width)
+            super::advance_post_processing::render_post_processing_section(
+                layout_ui,
+                state,
+                label_width,
+            )
         }
         AdvanceRootNode::DownloadProcessing => {
-            super::advance_download_controls::render_download_processing_section(tui, state, form)
+            super::advance_download_controls::render_download_processing_section(
+                layout_ui, state, form,
+            )
         }
         AdvanceRootNode::Aria2 => {
-            super::advance_download_controls::render_aria2_section(tui, state, form)
+            super::advance_download_controls::render_aria2_section(layout_ui, state, form)
         }
     }
 }

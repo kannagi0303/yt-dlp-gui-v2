@@ -107,20 +107,40 @@ pub(super) fn render_music_compact_row(ui: &mut Ui, spec: CompactRowSpec<'_>) ->
         );
     }
 
-    let center_y = row_rect.center().y;
-    let cover_rect = egui::Rect::from_min_size(
-        egui::pos2(
-            row_rect.left() + semantic_ui_metrics::music_compact_row_horizontal_padding(),
-            center_y - semantic_ui_metrics::music_compact_cover_size() * 0.5,
+    use egui_rell::{LayoutLength::*, split_strip, template::TemplateAxis};
+    let gap = semantic_ui_metrics::music_compact_title_to_neighbor_horizontal_gap();
+    let cover = semantic_ui_metrics::music_compact_cover_size();
+    let action = normal_item_delete_button_width(ui);
+    let parts = [
+        (
+            Pixel(semantic_ui_metrics::music_compact_row_horizontal_padding()),
+            0.,
         ),
-        egui::vec2(
-            semantic_ui_metrics::music_compact_cover_size(),
-            semantic_ui_metrics::music_compact_cover_size(),
+        (Pixel(cover), 0.),
+        (Pixel(gap), 0.),
+        (Star(1.), 0.),
+        (Pixel(gap), 0.),
+        (
+            Pixel(semantic_ui_metrics::music_compact_status_column_width()),
+            0.,
         ),
-    );
+        (Pixel(action), 0.),
+        (Pixel(normal_item_delete_right_inset(ui)), 0.),
+    ];
+    let mut cells = split_strip(row_rect, TemplateAxis::Cols, &parts);
+    let square = |cell: egui::Rect, side: f32| {
+        egui::Align2::CENTER_CENTER.align_size_within_rect(
+            egui::Vec2::splat(side.min(cell.width()).min(cell.height())),
+            cell,
+        )
+    };
+    let cover_rect = square(cells.nth(1).unwrap(), cover);
+    let title_rect = cells.nth(1).unwrap();
+    let status_rect = cells.nth(1).unwrap();
+    let action_rect = square(cells.next().unwrap(), action);
     let play_response = ui.interact(
         cover_rect,
-        ui.id().with(("compact-row-play", spec.id_salt)),
+        ui.scope_id().with(("compact-row-play", spec.id_salt)),
         if spec.play_enabled {
             Sense::click()
         } else {
@@ -157,18 +177,9 @@ pub(super) fn render_music_compact_row(ui: &mut Ui, spec: CompactRowSpec<'_>) ->
         );
     }
 
-    let action_width = normal_item_delete_button_width(ui);
-    let action_right_inset = normal_item_delete_right_inset(ui);
-    let action_rect = egui::Rect::from_min_size(
-        egui::pos2(
-            row_rect.right() - action_right_inset - action_width,
-            center_y - action_width * 0.5,
-        ),
-        egui::vec2(action_width, action_width),
-    );
     let action_response = ui.interact(
         action_rect,
-        ui.id().with(("compact-row-remove", spec.id_salt)),
+        ui.scope_id().with(("compact-row-remove", spec.id_salt)),
         if spec.remove_enabled {
             Sense::click()
         } else {
@@ -184,33 +195,8 @@ pub(super) fn render_music_compact_row(ui: &mut Ui, spec: CompactRowSpec<'_>) ->
         );
     }
 
-    let status_rect = egui::Rect::from_min_size(
-        egui::pos2(
-            action_rect.left() - semantic_ui_metrics::music_compact_status_column_width(),
-            row_rect.top(),
-        ),
-        egui::vec2(
-            semantic_ui_metrics::music_compact_status_column_width(),
-            row_rect.height(),
-        ),
-    );
     render_right_status(ui, status_rect, spec.status_text, spec.visual_state);
-
-    let title_left =
-        cover_rect.right() + semantic_ui_metrics::music_compact_title_to_neighbor_horizontal_gap();
-    let title_right =
-        status_rect.left() - semantic_ui_metrics::music_compact_title_to_neighbor_horizontal_gap();
-    let title_width = (title_right - title_left).max(0.0);
-    render_title(
-        ui,
-        title_left,
-        center_y,
-        title_width,
-        spec.title,
-        spec.visual_state,
-    );
-
-    let response = response;
+    render_title(ui, title_rect, spec.title, spec.visual_state);
 
     CompactRowOutput {
         response,
@@ -351,7 +337,7 @@ fn render_compact_cover(
                     semantic_ui_metrics::music_compact_cover_border_stroke_width(),
                     ui.visuals().widgets.noninteractive.bg_stroke.color,
                 ),
-                egui::StrokeKind::Outside,
+                egui::StrokeKind::Inside,
             );
             return;
         }
@@ -367,7 +353,7 @@ fn render_compact_cover(
                     semantic_ui_metrics::music_compact_cover_border_stroke_width(),
                     ui.visuals().widgets.noninteractive.bg_stroke.color,
                 ),
-                egui::StrokeKind::Outside,
+                egui::StrokeKind::Inside,
             );
             return;
         }
@@ -394,7 +380,7 @@ fn render_compact_cover(
             semantic_ui_metrics::music_compact_cover_border_stroke_width(),
             ui.visuals().widgets.noninteractive.bg_stroke.color,
         ),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
     let icon_size = semantic_ui_metrics::music_compact_placeholder_icon_size_for_cover_rect(rect);
     let icon_rect = egui::Rect::from_center_size(rect.center(), egui::vec2(icon_size, icon_size));
@@ -432,14 +418,7 @@ fn render_cover_play_overlay(
     icon_image(icon, icon_size, standard_icon_color(ui)).paint_at(ui, icon_rect);
 }
 
-fn render_title(
-    ui: &Ui,
-    left: f32,
-    center_y: f32,
-    max_width: f32,
-    title: &str,
-    state: CompactRowVisualState,
-) {
+fn render_title(ui: &Ui, rect: egui::Rect, title: &str, state: CompactRowVisualState) {
     let color = match state {
         CompactRowVisualState::Failed => Color32::from_rgb(210, 74, 74),
         CompactRowVisualState::Finished => accent_blue_for_ui(ui),
@@ -449,8 +428,15 @@ fn render_title(
     let galley = WidgetText::from(
         RichText::new(title).size(semantic_ui_metrics::music_compact_title_font_size_from_body(ui)),
     )
-    .into_galley(ui, Some(TextWrapMode::Truncate), max_width, TextStyle::Body);
-    let pos = egui::pos2(left, center_y - galley.size().y * 0.5);
+    .into_galley(
+        ui,
+        Some(TextWrapMode::Truncate),
+        rect.width(),
+        TextStyle::Body,
+    );
+    let pos = Align2::LEFT_CENTER
+        .align_size_within_rect(galley.size(), rect)
+        .min;
     ui.painter().galley(pos, galley, color);
 }
 
@@ -495,7 +481,7 @@ fn render_remove_action(ui: &Ui, rect: egui::Rect, response: &Response, item_hov
         semantic_ui_metrics::music_compact_remove_button_corner_radius(),
         visuals.bg_fill,
         visuals.bg_stroke,
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
 
     let icon_size = semantic_ui_metrics::music_compact_remove_icon_size();

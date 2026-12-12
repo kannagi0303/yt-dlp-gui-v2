@@ -1,5 +1,5 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::Ui;
-use egui_taffy::{Tui, TuiBuilderLogic as _};
 
 use crate::app::state::{AppMode, AppState};
 use crate::app::widgets::url_input::app_textbox_single_line_height;
@@ -11,7 +11,7 @@ use super::main_tab_output_actions::DownloadContainerPicker;
 use super::single_mode::build_single_mode_item;
 use super::xaml_template_renderer::{TemplateBlockSlot, show_full_height_page_template};
 use super::xaml_ui_nodes::{auto, block, fill, gap, rows};
-use super::{UiRenderResources, semantic_ui_metrics, xaml_taffy_styles, xaml_ui_nodes};
+use super::{UiRenderResources, semantic_ui_metrics, xaml_rell_styles, xaml_ui_nodes};
 
 type MainTabTemplateTree = xaml_ui_nodes::TemplateNode<MainTabNode>;
 
@@ -49,7 +49,7 @@ enum MainTabNode {
 
 #[derive(Debug, Clone, Copy)]
 struct MainTabTemplateContext {
-    row: xaml_taffy_styles::XamlSingleLineRowLayout,
+    row: xaml_rell_styles::XamlSingleLineRowLayout,
     row_height: f32,
     section_spacing: f32,
     content_output_gap: f32,
@@ -80,8 +80,8 @@ impl MainTabTemplate {
 
     fn show(self, ui: &mut Ui, state: &mut AppState) {
         let context = self.context;
-        let mut show_block = |slot, node, tui: &mut Tui| {
-            show_main_tab_block(slot, node, tui, state, context);
+        let mut show_block = |slot, node, layout_ui: &mut RellUi| {
+            show_main_tab_block(slot, node, layout_ui, state, context);
         };
         show_full_height_page_template(ui, "main-tab-template", self.root, &mut show_block);
     }
@@ -152,7 +152,7 @@ fn main_tab_root_template(
 fn show_main_tab_block(
     slot: TemplateBlockSlot,
     node: MainTabNode,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     context: MainTabTemplateContext,
 ) {
@@ -161,24 +161,24 @@ fn show_main_tab_block(
             url,
             monitor_toggle,
             start,
-        } => show_main_tab_single_line_row_block(slot, tui, context, |tui| {
-            show_main_tab_url_input_row(url, monitor_toggle, start, tui, state);
+        } => show_main_tab_single_line_row_block(slot, layout_ui, context, |layout_ui| {
+            show_main_tab_url_input_row(url, monitor_toggle, start, layout_ui, state);
         }),
         MainTabNode::MainContent { music_player_panel } => {
-            show_main_tab_content(slot, tui, state, context, music_player_panel)
+            show_main_tab_content(slot, layout_ui, state, context, music_player_panel)
         }
         MainTabNode::OutputRow {
             target_select,
             path,
             download_container,
             download,
-        } => show_main_tab_single_line_row_block(slot, tui, context, |tui| {
+        } => show_main_tab_single_line_row_block(slot, layout_ui, context, |layout_ui| {
             show_main_tab_output_row(
                 target_select,
                 path,
                 download_container,
                 download,
-                tui,
+                layout_ui,
                 state,
             );
         }),
@@ -187,13 +187,13 @@ fn show_main_tab_block(
 
 fn show_main_tab_single_line_row_block(
     slot: TemplateBlockSlot,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     context: MainTabTemplateContext,
-    add_contents: impl FnOnce(&mut Tui),
+    add_contents: impl FnOnce(&mut RellUi),
 ) {
     match slot {
-        TemplateBlockSlot::Root => add_contents(tui),
-        TemplateBlockSlot::Child { .. } => tui.style(context.row.style()).add(add_contents),
+        TemplateBlockSlot::Root => add_contents(layout_ui),
+        TemplateBlockSlot::Child { .. } => layout_ui.style(context.row.style()).add(add_contents),
     }
 }
 
@@ -201,12 +201,12 @@ fn show_main_tab_url_input_row(
     url: MainTabTextBoxRole,
     monitor_toggle: MainTabButtonRole,
     start: MainTabButtonRole,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
 ) {
-    url.show(tui, state);
-    monitor_toggle.show(tui, state);
-    start.show(tui, state);
+    url.show(layout_ui, state);
+    monitor_toggle.show(layout_ui, state);
+    start.show(layout_ui, state);
 }
 
 fn show_main_tab_output_row(
@@ -214,38 +214,38 @@ fn show_main_tab_output_row(
     path: MainTabTextBoxRole,
     download_container: Option<DownloadContainerPicker>,
     download: MainTabButtonRole,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
 ) {
-    target_select.show(tui, state);
-    path.show(tui, state);
+    target_select.show(layout_ui, state);
+    path.show(layout_ui, state);
     if let Some(download_container) = download_container {
-        download_container.show(tui, state);
+        download_container.show(layout_ui, state);
     }
-    download.show(tui, state);
+    download.show(layout_ui, state);
 }
 
 fn show_main_tab_content(
     slot: TemplateBlockSlot,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     context: MainTabTemplateContext,
     music_player_panel: Option<MusicPlayerPanel>,
 ) {
     match slot {
         TemplateBlockSlot::Root => {
-            show_main_tab_content_layers(tui, state, context, music_player_panel);
+            show_main_tab_content_layers(layout_ui, state, context, music_player_panel);
         }
         TemplateBlockSlot::Child { style, .. } => {
-            tui.style(style).add(|tui| {
-                show_main_tab_content_layers(tui, state, context, music_player_panel);
+            layout_ui.style(style).add(|layout_ui| {
+                show_main_tab_content_layers(layout_ui, state, context, music_player_panel);
             });
         }
     }
 }
 
 fn show_main_tab_content_layers(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     context: MainTabTemplateContext,
     music_player_panel: Option<MusicPlayerPanel>,
@@ -257,29 +257,32 @@ fn show_main_tab_content_layers(
     let bottom_safe_area =
         overlay_height + f32::from(overlay_height > 0.0) * context.section_spacing;
 
-    tui.style(xaml_taffy_styles::xaml_overlay_host_style())
-        .add(|tui| {
-            tui.style(xaml_taffy_styles::xaml_overlay_content_style())
-                .add(|tui| {
-                    show_main_tab_content_body(tui, state, context, bottom_safe_area);
+    layout_ui
+        .style(xaml_rell_styles::xaml_overlay_host_style())
+        .add(|layout_ui| {
+            layout_ui
+                .style(xaml_rell_styles::xaml_overlay_content_style())
+                .add(|layout_ui| {
+                    show_main_tab_content_body(layout_ui, state, context, bottom_safe_area);
                 });
             if let Some(music_player_panel) = music_player_panel {
-                tui.style(xaml_taffy_styles::xaml_bottom_overlay_style(overlay_height))
-                    .add(|tui| music_player_panel.show(tui, state));
+                layout_ui
+                    .style(xaml_rell_styles::xaml_bottom_overlay_style(overlay_height))
+                    .add(|layout_ui| music_player_panel.show(layout_ui, state));
             }
         });
 }
 
 fn show_main_tab_content_body(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     context: MainTabTemplateContext,
     bottom_safe_area: f32,
 ) {
     match state.app_mode() {
-        AppMode::Origin => build_single_mode_item(tui, state, context.row_height),
+        AppMode::Origin => build_single_mode_item(layout_ui, state, context.row_height),
         _ => show_batch_list(
-            tui,
+            layout_ui,
             state,
             bottom_safe_area,
             context.music_window_material_progress,
@@ -290,11 +293,11 @@ fn show_main_tab_content_body(
 pub(super) fn main_single_line_row_layout(
     ui: &Ui,
     row_height: f32,
-) -> xaml_taffy_styles::XamlSingleLineRowLayout {
+) -> xaml_rell_styles::XamlSingleLineRowLayout {
     let control_height = app_textbox_single_line_height(ui).max(row_height);
     let row_contract =
         semantic_ui_metrics::xaml_single_line_control_row_contract_from_height(control_height);
-    xaml_taffy_styles::XamlSingleLineRowLayout::new(row_contract)
+    xaml_rell_styles::XamlSingleLineRowLayout::new(row_contract)
         .with_column_gap(main_inline_control_gap(ui))
 }
 

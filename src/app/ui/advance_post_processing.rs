@@ -1,23 +1,23 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui;
-use egui_taffy::Tui;
 
 use crate::app::state::{AdvanceDetailPage, AppState};
 use crate::app::widgets::icon::AppIcon;
 use crate::infrastructure::PostProcessMode;
 
-use super::common::{settings_taffy_form_row, settings_taffy_section, text_trailing_icon_button};
+use super::common::{settings_rell_form_row, settings_rell_section, text_trailing_icon_button};
 
 pub(super) fn render_post_processing_section(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     label_width: f32,
 ) {
-    settings_taffy_section(
-        tui,
+    settings_rell_section(
+        layout_ui,
         state.ui_i18n_text_for_key("advance.post_processing"),
-        |tui| {
-            settings_taffy_form_row(
-                tui,
+        |layout_ui| {
+            settings_rell_form_row(
+                layout_ui,
                 label_width,
                 state.ui_i18n_text_for_key("advance.thumbnail"),
                 |ui| {
@@ -29,8 +29,8 @@ pub(super) fn render_post_processing_section(
                     );
                 },
             );
-            settings_taffy_form_row(
-                tui,
+            settings_rell_form_row(
+                layout_ui,
                 label_width,
                 state.ui_i18n_text_for_key("advance.subtitles"),
                 |ui| {
@@ -42,8 +42,8 @@ pub(super) fn render_post_processing_section(
                     );
                 },
             );
-            settings_taffy_form_row(
-                tui,
+            settings_rell_form_row(
+                layout_ui,
                 label_width,
                 state.ui_i18n_text_for_key("advance.chapters"),
                 |ui| {
@@ -55,8 +55,8 @@ pub(super) fn render_post_processing_section(
                     );
                 },
             );
-            settings_taffy_form_row(
-                tui,
+            settings_rell_form_row(
+                layout_ui,
                 label_width,
                 state.ui_i18n_text_for_key("advance.download_conversion"),
                 |ui| {

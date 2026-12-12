@@ -2,11 +2,11 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::{self, TextStyle};
-use egui_taffy::Tui;
 
 use crate::app::state::AppState;
-use crate::app::ui::{common, measure, semantic_ui_metrics, xaml_taffy_styles};
+use crate::app::ui::{common, measure, semantic_ui_metrics, xaml_rell_styles};
 use crate::app::widgets::icon::{AppIcon, icon_image, standard_icon_color};
 use crate::domain::GalleryQueueItem;
 use crate::infrastructure::{open_output_folder, resolve_output_dir};
@@ -74,7 +74,7 @@ pub(super) enum GalleryRangeAction {
 }
 
 pub(super) fn range_row(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     label: &str,
     text: &str,
     counter: &str,
@@ -86,7 +86,7 @@ pub(super) fn range_row(
     let mut select = false;
     let mut action = GalleryRangeAction::None;
     field_row(
-        tui,
+        layout_ui,
         label,
         language,
         |ui| {
@@ -111,7 +111,7 @@ pub(super) fn range_row(
 
 /// Latest-only filename pulse. This is disposable UI state, not queue history.
 pub(in crate::app::ui) fn folder_row(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     item_id: u64,
     folder: Option<&Path>,
@@ -120,7 +120,7 @@ pub(in crate::app::ui) fn folder_row(
     completed: usize,
     filename: Option<&str>,
 ) {
-    let ctx = tui.egui_ui().ctx().clone();
+    let ctx = layout_ui.egui_ui().ctx().clone();
     let key = egui::Id::new(("gallery-completed-filename", item_id));
     let now = Instant::now();
     let (seen, changed) = ctx.data_mut(|data| {
@@ -145,7 +145,7 @@ pub(in crate::app::ui) fn folder_row(
     let exists = folder.is_some_and(Path::is_dir);
     let mut open = false;
     field_row(
-        tui,
+        layout_ui,
         crate::i18n::text(state.language(), "main.target_folder"),
         state.language(),
         |ui| {
@@ -230,20 +230,20 @@ fn summary_field(ui: &mut egui::Ui, left: &str, right: &str, clickable: bool) ->
     }
 }
 
-/// All sibling positioning belongs to the existing UiElement/Taffy row contract.
+/// All sibling positioning belongs to the existing UiElement/Rell row contract.
 fn field_row(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     label_text: &str,
     language: crate::i18n::Language,
     field: impl FnOnce(&mut egui::Ui),
     action: impl FnOnce(&mut egui::Ui),
 ) {
-    field_row_with_action(tui, label_text, language, field, Some(action));
+    field_row_with_action(layout_ui, label_text, language, field, Some(action));
 }
 
 /// Classic owns Download/Stop at the bottom, so this row has no empty action slot.
 pub(in crate::app::ui) fn classic_range_row(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     label: &str,
     text: &str,
     counter: &str,
@@ -252,7 +252,7 @@ pub(in crate::app::ui) fn classic_range_row(
 ) -> bool {
     let mut clicked = false;
     field_row_with_action(
-        tui,
+        layout_ui,
         label,
         language,
         |ui| clicked = summary_field(ui, text, counter, selectable).clicked(),
@@ -262,13 +262,13 @@ pub(in crate::app::ui) fn classic_range_row(
 }
 
 fn field_row_with_action(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     label_text: &str,
     language: crate::i18n::Language,
     field: impl FnOnce(&mut egui::Ui),
     action: Option<impl FnOnce(&mut egui::Ui)>,
 ) {
-    let ui = tui.egui_ui();
+    let ui = layout_ui.egui_ui();
     let row = semantic_ui_metrics::xaml_single_line_control_row_contract_from_height(
         semantic_ui_metrics::item_card_field_row_height(),
     );
@@ -281,19 +281,19 @@ fn field_row_with_action(
         semantic_ui_metrics::item_card_action_column_width_for_row_height(row.height);
     let label =
         semantic_ui_metrics::xaml_label_ui_element_from_row_contract_and_width(row, label_width);
-    let layout = xaml_taffy_styles::XamlSingleLineRowLayout::new(row)
+    let layout = xaml_rell_styles::XamlSingleLineRowLayout::new(row)
         .with_column_gap(semantic_ui_metrics::item_card_detail_column_gap());
-    layout.show(tui, |tui| {
+    layout.show(layout_ui, |layout_ui| {
         layout
             .fixed_width_element_cell(label, label_width)
-            .show(tui, |ui| {
+            .show(layout_ui, |ui| {
                 common::cell_label_right(ui, label_text);
             });
-        layout.star_width_text_box_cell().show(tui, field);
+        layout.star_width_text_box_cell().show(layout_ui, field);
         if let Some(action) = action {
             layout
                 .fixed_width_stretch_cell(action_width)
-                .show(tui, action);
+                .show(layout_ui, action);
         }
     });
 }

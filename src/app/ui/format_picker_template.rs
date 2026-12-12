@@ -1,6 +1,6 @@
 use crate::app::state::AppState;
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::Ui;
-use egui_taffy::Tui;
 
 use super::xaml_template_renderer::{TemplateBlockSlot, show_full_height_page_template};
 use super::xaml_ui_nodes::{self, block, fill, fixed_px, rows};
@@ -38,8 +38,8 @@ impl FormatPickerTemplate {
 
     fn show(self, ui: &mut Ui, state: &mut AppState) {
         let context = self.context;
-        let mut show_block = |slot, node, tui: &mut Tui| {
-            show_format_picker_block(slot, node, tui, state, &context);
+        let mut show_block = |slot, node, layout_ui: &mut RellUi| {
+            show_format_picker_block(slot, node, layout_ui, state, &context);
         };
         show_full_height_page_template(ui, "format-picker-template", self.root, &mut show_block);
     }
@@ -65,14 +65,16 @@ fn format_picker_root_template(context: &FormatPickerTemplateContext) -> FormatP
 fn show_format_picker_block(
     slot: TemplateBlockSlot,
     node: FormatPickerNode,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     context: &FormatPickerTemplateContext,
 ) {
     match node {
         FormatPickerNode::Header => {
-            format_picker_header::show_header_block(slot, tui, state, &context.header)
+            format_picker_header::show_header_block(slot, layout_ui, state, &context.header)
         }
-        FormatPickerNode::Content => format_picker_content::show_content_block(slot, tui, state),
+        FormatPickerNode::Content => {
+            format_picker_content::show_content_block(slot, layout_ui, state)
+        }
     }
 }

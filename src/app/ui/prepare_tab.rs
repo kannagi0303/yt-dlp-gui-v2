@@ -1,5 +1,6 @@
-use eframe::egui::{self, Align, Color32, RichText, ScrollArea, Ui};
-use egui_extras::{Size, StripBuilder};
+use super::rell_host::{LayoutSpec, RellUi};
+use eframe::egui::{self, Align, Color32, RichText, Ui};
+use egui_rell::LayoutLength::{Auto, Pixel, Star};
 
 use crate::app::state::{AppState, PrepareDetailPage};
 use crate::app::widgets::icon::{AppIcon, icon_image};
@@ -8,7 +9,7 @@ use crate::infrastructure::{
     ComponentUpdateStatus, DependencyTool, PrepareRequirement, PrepareStatus,
 };
 
-use super::common::{icon_text_button, scroll_content_with_right_gap, text_trailing_icon_button};
+use super::common::{icon_text_button, settings_rell_scroll_content, text_trailing_icon_button};
 use super::semantic_ui_metrics;
 
 #[derive(Clone, Copy)]
@@ -28,64 +29,65 @@ pub(super) fn render_prepare_tab(ui: &mut Ui, state: &mut AppState) {
     super::prepare_tab_template::render_prepare_tab_template(ui, state);
 }
 
-pub(super) fn render_language_selector(ui: &mut Ui, state: &mut AppState) {
-    let language_text = state.ui_i18n_text_for_key("prepare.language");
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(language_text)
-                .size(semantic_ui_metrics::prepare_small_text_size())
-                .color(detail_color(ui)),
-        );
-        let label = language_choice_label(state, state.language_selection());
-        if ui
-            .add(text_trailing_icon_button(ui, &label, AppIcon::MenuRight))
-            .clicked()
-        {
-            state.open_prepare_detail_page(PrepareDetailPage::Language);
-        }
+pub(super) fn render_language_selector(tree: &mut RellUi, state: &mut AppState) {
+    let row = LayoutSpec::columns(tree.egui_ui().spacing().item_spacing.x);
+    tree.style(row).add(|row| {
+        row.style(Default::default()).ui(|ui| {
+            ui.label(
+                RichText::new(state.ui_i18n_text_for_key("prepare.language"))
+                    .size(semantic_ui_metrics::prepare_small_text_size())
+                    .color(detail_color(ui)),
+            );
+        });
+        row.style(Default::default()).ui(|ui| {
+            let label = language_choice_label(state, state.language_selection());
+            if ui
+                .add(text_trailing_icon_button(ui, &label, AppIcon::MenuRight))
+                .clicked()
+            {
+                state.open_prepare_detail_page(PrepareDetailPage::Language);
+            }
+        });
     });
 }
 
 fn render_language_detail_page(ui: &mut Ui, state: &mut AppState) {
-    ScrollArea::vertical()
-        .id_salt("prepare-language-page-scroll")
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            scroll_content_with_right_gap(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let back_text = state.ui_i18n_text_for_key("prepare.back");
-                    let language_text = state.ui_i18n_text_for_key("prepare.language");
-                    if ui.button(format!("← {back_text}")).clicked() {
+    let gap = ui.spacing().item_spacing;
+    settings_rell_scroll_content(
+        ui,
+        ui.make_persistent_id("prepare-language-page-scroll"),
+        0.,
+        |tree| {
+            tree.style(LayoutSpec::columns(gap.x)).add(|header| {
+                header.style(Default::default()).ui(|ui| {
+                    let back = state.ui_i18n_text_for_key("prepare.back");
+                    if ui.button(format!("← {back}")).clicked() {
                         state.close_prepare_detail_page();
                     }
-                    ui.label(RichText::new(language_text).strong());
                 });
-                ui.add_space(
-                    semantic_ui_metrics::prepare_language_detail_header_to_choices_vertical_spacing(
-                    ),
-                );
+                header.style(Default::default()).ui(|ui| {
+                    ui.strong(state.ui_i18n_text_for_key("prepare.language"));
+                });
+            });
+            let mut body = LayoutSpec {
+                gap: gap.y,
+                ..Default::default()
+            };
+            body.padding.top =
+                semantic_ui_metrics::prepare_language_detail_header_to_choices_vertical_spacing();
+            tree.style(body).add(|list| {
                 for language in LanguageSelection::PICKER_ORDER {
-                    render_language_choice_row(ui, state, language);
+                    super::options_language::render_language_choice_row(
+                        list,
+                        state,
+                        language,
+                        semantic_ui_metrics::prepare_language_choice_checkmark_column_width(),
+                        language_choice_label(state, language),
+                    );
                 }
             });
-        });
-}
-
-fn render_language_choice_row(ui: &mut Ui, state: &mut AppState, language: LanguageSelection) {
-    let selected = state.language_selection() == language;
-    let label = language_choice_label(state, language);
-    ui.horizontal(|ui| {
-        ui.add_sized(
-            [
-                semantic_ui_metrics::prepare_language_choice_checkmark_column_width(),
-                ui.spacing().interact_size.y,
-            ],
-            egui::Label::new(if selected { "✓" } else { "" }),
-        );
-        if ui.selectable_label(selected, label).clicked() {
-            state.set_language_selection(language);
-        }
-    });
+        },
+    );
 }
 
 fn language_choice_label(state: &AppState, language: LanguageSelection) -> String {
@@ -168,18 +170,18 @@ fn tool_requirement<'a>(
 }
 
 pub(super) fn render_tool_row_slot(
-    ui: &mut Ui,
+    tree: &mut RellUi,
     state: &mut AppState,
     tool: DependencyTool,
     metrics: &ToolRowMetrics,
 ) {
     if let Some(item) = tool_requirement(state, tool).cloned() {
-        render_tool_row(ui, state, &item, tool, metrics);
+        render_tool_row(tree, state, &item, tool, metrics);
     }
 }
 
 fn render_tool_row(
-    ui: &mut Ui,
+    tree: &mut RellUi,
     state: &mut AppState,
     item: &PrepareRequirement,
     tool: DependencyTool,
@@ -189,34 +191,37 @@ fn render_tool_row(
     let update_status = state.dependency_tool_update_status(tool);
     let update_running = state.component_update_running();
     let indicator = tool_status_indicator(item, update_status, is_installing, update_running);
-    let indicator_color = tool_status_color(ui, item, update_status, is_installing, update_running);
+    let indicator_color = tool_status_color(
+        tree.egui_ui(),
+        item,
+        update_status,
+        is_installing,
+        update_running,
+    );
 
-    ui.allocate_ui(egui::vec2(metrics.row_width, metrics.row_height), |ui| {
-        StripBuilder::new(ui)
-            .size(Size::exact(metrics.icon_width))
-            .size(Size::exact(metrics.name_width))
-            .size(Size::remainder())
-            .horizontal(|mut strip| {
-                strip.cell(|ui| {
-                    centered_status_indicator(ui, indicator, indicator_color);
-                });
-                strip.cell(|ui| {
-                    left_label(
-                        ui,
-                        RichText::new(tool.label())
-                            .size(semantic_ui_metrics::prepare_body_text_size())
-                            .strong(),
-                    );
-                });
-                strip.cell(|ui| {
-                    left_label(
-                        ui,
-                        RichText::new(state.localize_message(&tool_status_text(state, item, tool)))
-                            .size(semantic_ui_metrics::prepare_body_text_size())
-                            .color(detail_color(ui)),
-                    );
-                });
+    let mut row = LayoutSpec::columns(tree.egui_ui().spacing().item_spacing.x);
+    row.layout.width = Pixel(metrics.row_width);
+    row.layout.height = Pixel(metrics.row_height);
+    tree.style(row).add(|row| {
+        row.style(LayoutSpec::new(Pixel(metrics.icon_width), Auto))
+            .ui(|ui| centered_status_indicator(ui, indicator, indicator_color));
+        row.style(LayoutSpec::new(Pixel(metrics.name_width), Auto))
+            .ui(|ui| {
+                left_label(
+                    ui,
+                    RichText::new(tool.label())
+                        .size(semantic_ui_metrics::prepare_body_text_size())
+                        .strong(),
+                )
             });
+        row.style(LayoutSpec::new(Star(1.), Auto)).ui(|ui| {
+            left_label(
+                ui,
+                RichText::new(state.localize_message(&tool_status_text(state, item, tool)))
+                    .size(semantic_ui_metrics::prepare_body_text_size())
+                    .color(detail_color(ui)),
+            )
+        });
     });
 }
 

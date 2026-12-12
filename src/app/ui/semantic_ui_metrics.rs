@@ -8,7 +8,6 @@ use super::measure::{
 };
 
 const STANDARD_BUTTON_WIDTH_GUARD_FROM_TEXT_METRICS: f32 = 4.0;
-const SETTINGS_SCROLL_CONTENT_TRAILING_SAFE_GAP: f32 = 10.0;
 const SETTINGS_FORM_SECTION_BEFORE_TITLE_VERTICAL_SPACING: f32 = 2.0;
 const SETTINGS_FORM_SECTION_AFTER_SEPARATOR_VERTICAL_SPACING: f32 = 2.0;
 const SETTINGS_FORM_SECTION_AFTER_BODY_VERTICAL_SPACING: f32 = 8.0;
@@ -301,7 +300,8 @@ const ITEM_CARD_FIELD_TEXT_HORIZONTAL_INSET: f32 = 4.0;
 const ITEM_CARD_FIELD_TEXT_WIDTH_REDUCTION_FROM_INSET: f32 = 8.0;
 
 const ITEM_CARD_FIELD_TEXT_EDIT_MARGIN_X: i8 = 4;
-const ITEM_CARD_FIELD_TEXT_EDIT_MARGIN_Y: i8 = 2;
+// The compact field row already owns vertical spacing between controls.
+const ITEM_CARD_FIELD_TEXT_EDIT_MARGIN_Y: i8 = 0;
 
 const FORMAT_PICKER_EMPTY_MESSAGE_TOP_VERTICAL_SPACING: f32 = 12.0;
 const FORMAT_PICKER_SECTION_ROW_HEIGHT: f32 = 24.0;
@@ -324,7 +324,6 @@ const FORMAT_PICKER_FILTER_BUTTON_VERTICAL_PADDING: f32 = 1.0;
 const FORMAT_PICKER_FILTER_NODE_HEIGHT_REDUCTION_FROM_CONTROL_METRICS: f32 = 10.0;
 const FORMAT_PICKER_FILTER_NODE_HEIGHT_MINIMUM: f32 = 20.0;
 const FORMAT_PICKER_FILTER_NODE_HEIGHT_MAXIMUM: f32 = 24.0;
-const FORMAT_PICKER_FILTER_VIEWPORT_HORIZONTAL_SAFE_MARGIN: f32 = 18.0;
 const FORMAT_PICKER_FILTER_STAGE_SLOT_SAFE_MARGIN: f32 = 8.0;
 const FORMAT_PICKER_FILTER_STAGE_WIDTH_MINIMUM_WITHIN_SLOT: f32 = 48.0;
 const FORMAT_PICKER_FILTER_STAGE_TITLE_TO_NODES_VERTICAL_SPACING: f32 = 5.0;
@@ -1088,24 +1087,6 @@ pub(super) fn modal_prompt_center_anchor_vector() -> egui::Vec2 {
     egui::Vec2::ZERO
 }
 
-pub(super) fn remaining_width_before_right_aligned_prompt_actions(
-    prompt_width: f32,
-    actions_width: f32,
-) -> f32 {
-    (prompt_width - actions_width).max(0.0)
-}
-
-pub(super) fn remaining_width_before_centered_prompt_content(
-    prompt_width: f32,
-    content_width: f32,
-) -> f32 {
-    ((prompt_width - content_width) * 0.5).max(0.0)
-}
-
-pub(super) fn settings_scroll_content_trailing_safe_gap(ui: &Ui) -> f32 {
-    SETTINGS_SCROLL_CONTENT_TRAILING_SAFE_GAP.min(ui.available_width().max(0.0))
-}
-
 pub(super) fn settings_form_label_column_width_for_visible_texts(ui: &Ui, labels: &[&str]) -> f32 {
     max_text_width(ui, labels.iter().copied(), TextStyle::Body)
         + ui.spacing().item_spacing.x * SETTINGS_FORM_LABEL_COLUMN_HORIZONTAL_PADDING_MULTIPLIER
@@ -1564,19 +1545,6 @@ pub(super) fn format_picker_filter_node_height_from_current_control_metrics(ui: 
             FORMAT_PICKER_FILTER_NODE_HEIGHT_MINIMUM,
             FORMAT_PICKER_FILTER_NODE_HEIGHT_MAXIMUM,
         )
-}
-
-pub(super) fn format_picker_filter_viewport_width_from_available_width(
-    available_width: f32,
-) -> f32 {
-    (available_width - FORMAT_PICKER_FILTER_VIEWPORT_HORIZONTAL_SAFE_MARGIN).max(1.0)
-}
-
-pub(super) fn format_picker_filter_slot_width_for_viewport_width_and_stage_count(
-    viewport_width: f32,
-    stage_count: usize,
-) -> f32 {
-    (viewport_width / stage_count.max(1) as f32).max(1.0)
 }
 
 pub(super) fn format_picker_filter_stage_width_for_slot_width(
@@ -2193,7 +2161,7 @@ pub(super) fn xaml_icon_text_button_intrinsic_size_for_visible_text(
         label_size.y.max(icon_size),
     );
     let size = (content_size + spacing.button_padding * 2.0).max(spacing.interact_size);
-    // Taffy rounds the cell bounds to whole points. Round intrinsic sizes up to preserve fit.
+    // Round intrinsic text bounds up to avoid clipping fractional glyph advances.
     super::xaml_layout_contracts::LayoutSize::new(size.x.ceil(), size.y.ceil())
 }
 

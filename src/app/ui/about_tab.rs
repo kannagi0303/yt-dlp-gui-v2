@@ -25,7 +25,7 @@ use crate::app::widgets::icon::AppIcon;
 // Forbidden here:
 // - rebuilding component rows with `ui.horizontal` or manual spacer math;
 // - owning left/right/center alignment for component columns;
-// - creating another taffy/template root;
+// - creating another rell/template root;
 // - adding local i18n fallback dictionaries;
 // - hand-calculated offset/padding fixes such as fixed rect shrink, baseline
 //   nudges, or width subtraction.  About cells can be squeezed to zero by the
@@ -274,7 +274,7 @@ pub(super) fn render_component_project_link(ui: &mut Ui, id: ManagedComponentId)
     let label = ui.add(egui::Label::new(link).truncate());
     let response = ui.interact(
         label.rect.intersect(ui.clip_rect()),
-        ui.id().with(("about-project-homepage", id)),
+        ui.scope_id().with(("about-project-homepage", id)),
         Sense::click(),
     );
     if ctrl_down && response.hovered() {

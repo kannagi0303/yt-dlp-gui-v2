@@ -1,5 +1,5 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::{self, Rect, Ui};
-use egui_taffy::Tui;
 
 use crate::app::gallery_metadata_mapping::map_gallery_ui_metadata;
 use crate::app::state::AppState;
@@ -12,13 +12,17 @@ use super::single_mode_template::{
     build_single_mode_template, right_column_width_for_layout_width, show_single_mode_template,
 };
 
-pub(super) fn build_single_mode_item(tui: &mut Tui, state: &mut AppState, row_height: f32) {
+pub(super) fn build_single_mode_item(
+    layout_ui: &mut RellUi,
+    state: &mut AppState,
+    row_height: f32,
+) {
     let view = SingleModeView::from_state(state);
-    let layout_width = tui.egui_ui().available_rect_before_wrap().width();
+    let layout_width = layout_ui.egui_ui().available_rect_before_wrap().width();
     let metrics = SingleModeLayoutMetrics::new(row_height, state, layout_width);
 
     let template = build_single_mode_template(&metrics);
-    show_single_mode_template(template, tui, state, &view);
+    show_single_mode_template(template, layout_ui, state, &view);
 }
 
 pub(super) struct SingleModeLayoutMetrics {

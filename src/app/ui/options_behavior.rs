@@ -1,5 +1,5 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui;
-use egui_taffy::Tui;
 
 use crate::app::state::AppState;
 use crate::infrastructure::{OutputFileActionMode, YoutubeVideoPlaylistMode};
@@ -9,57 +9,77 @@ use super::settings_components::{
     settings_select_row, settings_toggle_row,
 };
 
-pub(super) fn render_behavior_group(tui: &mut Tui, state: &mut AppState, form: SettingsFormLayout) {
-    settings_section(tui, state.ui_i18n_text_for_key("options.behavior"), |tui| {
-        if let Some(enabled) = settings_toggle_row(
-            tui,
-            form,
-            state.ui_i18n_text_for_key("options.add_action"),
-            state.config.direct_download_on_add,
-            state.ui_i18n_text_for_key("options.download_directly"),
-        ) {
-            state.set_direct_download_on_add(enabled);
-        }
-        if let Some(enabled) = settings_toggle_row(
-            tui,
-            form,
-            state.ui_i18n_text_for_key("options.clipboard_change"),
-            state.config.clipboard_auto_add,
-            state.ui_i18n_text_for_key("options.run_immediately"),
-        ) {
-            state.set_clipboard_auto_add(enabled);
-        }
-        if let Some(enabled) = settings_toggle_row(
-            tui,
-            form,
-            state.ui_i18n_text_for_key("options.dependency_updates"),
-            state.config.auto_update_dependencies,
-            state.ui_i18n_text_for_key("options.auto_update_yt_dlp"),
-        ) {
-            state.set_auto_update_dependencies(enabled);
-        }
-    });
-}
-
-pub(super) fn render_tabs_group(tui: &mut Tui, state: &mut AppState, form: SettingsFormLayout) {
-    settings_section(tui, state.ui_i18n_text_for_key("options.tabs"), |tui| {
-        if let Some(enabled) = settings_toggle_row(
-            tui,
-            form,
-            state.ui_i18n_text_for_key("options.log_tab"),
-            state.config.show_log_tab,
-            state.ui_i18n_text_for_key("options.show_log_tab"),
-        ) {
-            state.set_show_log_tab(enabled);
-        }
-    });
-}
-
-pub(super) fn render_playlist_group(tui: &mut Tui, state: &mut AppState, form: SettingsFormLayout) {
+pub(super) fn render_behavior_group(
+    layout_ui: &mut RellUi,
+    state: &mut AppState,
+    form: SettingsFormLayout,
+) {
     settings_section(
-        tui,
+        layout_ui,
+        state.ui_i18n_text_for_key("options.behavior"),
+        |layout_ui| {
+            if let Some(enabled) = settings_toggle_row(
+                layout_ui,
+                form,
+                state.ui_i18n_text_for_key("options.add_action"),
+                state.config.direct_download_on_add,
+                state.ui_i18n_text_for_key("options.download_directly"),
+            ) {
+                state.set_direct_download_on_add(enabled);
+            }
+            if let Some(enabled) = settings_toggle_row(
+                layout_ui,
+                form,
+                state.ui_i18n_text_for_key("options.clipboard_change"),
+                state.config.clipboard_auto_add,
+                state.ui_i18n_text_for_key("options.run_immediately"),
+            ) {
+                state.set_clipboard_auto_add(enabled);
+            }
+            if let Some(enabled) = settings_toggle_row(
+                layout_ui,
+                form,
+                state.ui_i18n_text_for_key("options.dependency_updates"),
+                state.config.auto_update_dependencies,
+                state.ui_i18n_text_for_key("options.auto_update_yt_dlp"),
+            ) {
+                state.set_auto_update_dependencies(enabled);
+            }
+        },
+    );
+}
+
+pub(super) fn render_tabs_group(
+    layout_ui: &mut RellUi,
+    state: &mut AppState,
+    form: SettingsFormLayout,
+) {
+    settings_section(
+        layout_ui,
+        state.ui_i18n_text_for_key("options.tabs"),
+        |layout_ui| {
+            if let Some(enabled) = settings_toggle_row(
+                layout_ui,
+                form,
+                state.ui_i18n_text_for_key("options.log_tab"),
+                state.config.show_log_tab,
+                state.ui_i18n_text_for_key("options.show_log_tab"),
+            ) {
+                state.set_show_log_tab(enabled);
+            }
+        },
+    );
+}
+
+pub(super) fn render_playlist_group(
+    layout_ui: &mut RellUi,
+    state: &mut AppState,
+    form: SettingsFormLayout,
+) {
+    settings_section(
+        layout_ui,
         state.ui_i18n_text_for_key("options.playlist_2"),
-        |tui| {
+        |layout_ui| {
             let playlist_mode = state.config.youtube_video_playlist_mode;
             let playlist_options = [
                 SettingsSelectOption::new(
@@ -85,7 +105,7 @@ pub(super) fn render_playlist_group(tui: &mut Tui, state: &mut AppState, form: S
                 }
             };
             if let Some(mode) = settings_select_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.with_playlist"),
                 "youtube-video-playlist-mode",
@@ -96,7 +116,7 @@ pub(super) fn render_playlist_group(tui: &mut Tui, state: &mut AppState, form: S
                 state.set_youtube_video_playlist_mode(mode);
             }
             if let Some(enabled) = settings_toggle_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.high_risk_prompt"),
                 state.config.youtube_high_risk_playlist_prompt,
@@ -105,7 +125,7 @@ pub(super) fn render_playlist_group(tui: &mut Tui, state: &mut AppState, form: S
                 state.set_youtube_high_risk_playlist_prompt(enabled);
             }
             settings_flexible_form_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.playlist_count"),
                 |ui| {
@@ -135,14 +155,14 @@ pub(super) fn render_playlist_group(tui: &mut Tui, state: &mut AppState, form: S
 }
 
 pub(super) fn render_file_action_group(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     form: SettingsFormLayout,
 ) {
     settings_section(
-        tui,
+        layout_ui,
         state.ui_i18n_text_for_key("options.file_actions"),
-        |tui| {
+        |layout_ui| {
             let current = state.config.output_file_action_mode;
             let options = OutputFileActionMode::variants().map(|mode| {
                 SettingsSelectOption::new(
@@ -153,7 +173,7 @@ pub(super) fn render_file_action_group(
             let selected_text =
                 state.ui_i18n_text_for_key(output_file_action_mode_label_key(current));
             if let Some(mode) = settings_select_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.action_button"),
                 "output-file-action-mode",

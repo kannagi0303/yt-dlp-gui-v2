@@ -1,12 +1,12 @@
-use eframe::egui::{RichText, ScrollArea, Ui};
-use egui_taffy::{Tui, TuiBuilderLogic as _, tui};
+use crate::app::ui::rell_host::RellUi;
+use eframe::egui::{RichText, Ui};
 
 use crate::app::state::AppState;
 
-use super::common::{UiText, settings_taffy_scroll_content};
+use super::common::{UiText, settings_rell_scroll_content};
 use super::xaml_template_renderer::{TemplateBlockSlot, show_auto_height_template};
 use super::xaml_ui_nodes::{TemplateNode, auto, block, gap, rows};
-use super::{semantic_ui_metrics, xaml_layout_contracts, xaml_taffy_styles};
+use super::{semantic_ui_metrics, xaml_layout_contracts, xaml_rell_styles};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SettingsDetailNode {
@@ -19,22 +19,22 @@ type SettingsDetailTemplate = TemplateNode<SettingsDetailNode>;
 pub(super) fn render_settings_detail_page(
     ui: &mut Ui,
     scroll_id: &'static str,
-    taffy_id: &'static str,
+    rell_id: &'static str,
     header_to_body_gap: f32,
-    show_block: &mut impl FnMut(TemplateBlockSlot, SettingsDetailNode, &mut Tui),
+    show_block: &mut impl FnMut(TemplateBlockSlot, SettingsDetailNode, &mut RellUi),
 ) {
-    ScrollArea::vertical()
-        .id_salt(scroll_id)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            settings_taffy_scroll_content(ui, taffy_id, |tui| {
-                show_auto_height_template(
-                    settings_detail_template(header_to_body_gap),
-                    tui,
-                    show_block,
-                );
-            });
-        });
+    settings_rell_scroll_content(
+        ui,
+        ui.scope_id().with((scroll_id, rell_id)),
+        0.,
+        |layout_ui| {
+            show_auto_height_template(
+                settings_detail_template(header_to_body_gap),
+                layout_ui,
+                show_block,
+            );
+        },
+    );
 }
 
 fn settings_detail_template(header_to_body_gap: f32) -> SettingsDetailTemplate {
@@ -46,11 +46,12 @@ fn settings_detail_template(header_to_body_gap: f32) -> SettingsDetailTemplate {
 }
 
 pub(super) fn render_settings_detail_header(
-    ui: &mut Ui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     title_key: &'static str,
     close_detail_page: fn(&mut AppState),
 ) {
+    let ui = layout_ui.egui_ui();
     let row_contract =
         semantic_ui_metrics::xaml_format_picker_header_row_contract_from_current_control_metrics(
             ui,
@@ -72,36 +73,34 @@ pub(super) fn render_settings_detail_header(
         semantic_ui_metrics::xaml_button_ui_element_for_visible_text(ui, confirm_text);
 
     let (_, back_cell_style) =
-        xaml_taffy_styles::xaml_auto_width_cell_style(row_contract, back_element);
+        xaml_rell_styles::xaml_auto_width_cell_style(row_contract, back_element);
     let (_, title_cell_style) =
-        xaml_taffy_styles::xaml_auto_width_cell_style(row_contract, title_element);
+        xaml_rell_styles::xaml_auto_width_cell_style(row_contract, title_element);
     let (_, confirm_cell_style) =
-        xaml_taffy_styles::xaml_auto_width_cell_style(row_contract, confirm_element);
+        xaml_rell_styles::xaml_auto_width_cell_style(row_contract, confirm_element);
 
     let mut back_clicked = false;
     let mut confirm_clicked = false;
-    let available_width = ui.available_width();
-    tui(ui, ui.id().with(("settings-detail-header", title_key)))
-        .reserve_width(available_width)
-        .reserve_height(row_contract.height)
-        .style(xaml_taffy_styles::xaml_fixed_height_row_style(
+    layout_ui
+        .style(xaml_rell_styles::xaml_fixed_height_row_style(
             row_contract,
             gap,
         ))
-        .show(|tui| {
-            tui.style(back_cell_style).ui(|ui| {
+        .add(|layout_ui| {
+            layout_ui.style(back_cell_style).ui(|ui| {
                 ui.centered_and_justified(|ui| {
                     back_clicked = ui.button(back_text).clicked();
                 });
             });
-            tui.style(title_cell_style).ui(|ui| {
+            layout_ui.style(title_cell_style).ui(|ui| {
                 ui.centered_and_justified(|ui| {
                     ui.label(RichText::new(title_text).strong());
                 });
             });
-            tui.style(xaml_taffy_styles::xaml_flex_spacer_cell_style(row_contract))
+            layout_ui
+                .style(xaml_rell_styles::xaml_flex_spacer_cell_style(row_contract))
                 .ui(|_| {});
-            tui.style(confirm_cell_style).ui(|ui| {
+            layout_ui.style(confirm_cell_style).ui(|ui| {
                 ui.centered_and_justified(|ui| {
                     confirm_clicked = ui.button(confirm_text).clicked();
                 });

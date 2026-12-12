@@ -66,15 +66,15 @@ mod main_tab_text_fields;
 mod main_tab_url_action;
 
 // Options tab sections.
+mod delivery_conflict_prompt;
+mod delivery_conflict_properties;
+mod file_display_time;
 mod options_behavior;
 mod options_cache;
 mod options_formats;
 mod options_language;
 mod options_layout;
 mod options_prompts;
-mod delivery_conflict_prompt;
-mod delivery_conflict_properties;
-mod file_display_time;
 mod options_tab;
 mod options_tab_template;
 mod options_window;
@@ -95,9 +95,10 @@ mod advance_tab_template;
 mod options_browser_integration;
 
 // XAML-like template layer.
+mod rell_host;
 mod xaml_layout_contracts;
 mod xaml_rect_template;
-mod xaml_taffy_styles;
+mod xaml_rell_styles;
 mod xaml_template_renderer;
 mod xaml_ui_nodes;
 
@@ -199,12 +200,7 @@ pub fn render_app(root_ui: &mut Ui, state: &mut AppState, render_resources: &UiR
             }
             titlebar::render_titlebar(ui, state, window_ambient_visible);
 
-            let content_frame = egui::Frame::NONE.inner_margin(egui::Margin {
-                left: 8,
-                right: 8,
-                top: 4,
-                bottom: 6,
-            });
+            let content_frame = egui::Frame::NONE.inner_margin(rell_host::CONTENT_MARGIN);
             let content_frame = if window_ambient_visible {
                 content_frame
             } else {
@@ -273,6 +269,7 @@ pub fn render_app(root_ui: &mut Ui, state: &mut AppState, render_resources: &UiR
     options_prompts::render_gallery_backend_prompt(root_ui.ctx(), state);
     options_prompts::render_music_download_prompt(root_ui.ctx(), state);
     advance_cookie_rescue::render_youtube_login_rescue_dialog(root_ui.ctx(), state);
+    rell_host::finish(root_ui);
 }
 
 fn handle_hidden_music_aura_shortcut(ui: &Ui, render_resources: &UiRenderResources) {

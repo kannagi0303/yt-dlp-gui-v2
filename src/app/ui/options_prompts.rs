@@ -7,7 +7,121 @@ use crate::app::state::{
 use crate::app::widgets::icon::{AppIcon, icon_image};
 use crate::app::widgets::url_input::{accent_green_for_ui, accent_red_for_ui};
 
+use super::rell_host::{LayoutSpec, RellUi, region};
 use super::semantic_ui_metrics;
+use egui_rell::{
+    HorizontalAlignment,
+    LayoutLength::{Auto, Pixel},
+};
+
+// The native window supplies the available width. RELL places the group
+// and its children, including when the window is narrower than the group.
+fn prompt_row(
+    ui: &mut Ui,
+    name: &'static str,
+    alignment: HorizontalAlignment,
+    gap: f32,
+    height: f32,
+    build: impl FnOnce(&mut RellUi),
+) {
+    let mut style = LayoutSpec::columns(gap);
+    style.layout.horizontal_alignment = alignment;
+    style.layout.height = Pixel(height);
+    style.layout.max_width = ui.available_width();
+    region(ui, ui.scope_id().with(name))
+        .dialog()
+        .reserve_height(height)
+        .style(style)
+        .show(build);
+}
+
+fn prompt_cell(row: &mut RellUi, width: f32, paint: impl FnOnce(&mut Ui)) {
+    row.style(LayoutSpec {
+        shrink: true,
+        ..LayoutSpec::new(Pixel(width), Auto)
+    })
+    .ui(paint);
+}
+
+struct PromptAction {
+    key: &'static str,
+    icon: AppIcon,
+    enabled: bool,
+    apply: fn(&mut AppState),
+}
+impl PromptAction {
+    fn new(key: &'static str, icon: AppIcon, apply: fn(&mut AppState)) -> Self {
+        Self {
+            key,
+            icon,
+            enabled: true,
+            apply,
+        }
+    }
+    fn cancel(apply: fn(&mut AppState)) -> Self {
+        Self::new("options.cancel", AppIcon::WindowClose, apply)
+    }
+    fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+}
+
+fn prompt_actions(
+    ui: &mut Ui,
+    state: &mut AppState,
+    name: &'static str,
+    gap: f32,
+    actions: &[PromptAction],
+) {
+    let height = semantic_ui_metrics::prompt_action_button_height_for_playlist_decision();
+    let mut clicked = None;
+    prompt_row(ui, name, HorizontalAlignment::Right, gap, height, |row| {
+        for action in actions {
+            let label = state.ui_i18n_text_for_key(action.key);
+            let width = semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(
+                row.egui_ui(),
+                label,
+            );
+            prompt_cell(row, width, |ui| {
+                let color = if action.icon == AppIcon::WindowClose {
+                    accent_red_for_ui(ui)
+                } else {
+                    accent_green_for_ui(ui)
+                };
+                let button = prompt_action_button(
+                    ui,
+                    action.icon,
+                    color,
+                    label,
+                    ui.available_width(),
+                    height,
+                );
+                if ui.add_enabled(action.enabled, button).clicked() {
+                    clicked = Some(action.apply);
+                }
+            });
+        }
+    });
+    if let Some(apply) = clicked {
+        apply(state);
+    }
+}
+
+fn playlist_actions(
+    ui: &mut Ui,
+    state: &mut AppState,
+    name: &'static str,
+    actions: &[PromptAction],
+) {
+    prompt_actions(
+        ui,
+        state,
+        name,
+        semantic_ui_metrics::playlist_prompt_action_button_horizontal_spacing(),
+        actions,
+    );
+}
 
 #[path = "gallery_downloader_choice_actions.rs"]
 mod gallery_downloader_choice_actions;
@@ -32,16 +146,16 @@ pub(super) fn render_music_download_prompt(ctx: &egui::Context, state: &mut AppS
             ui.set_width(prompt_width);
             ui.set_max_width(prompt_width);
 
-            render_music_download_preference_panel(ui, state, prompt_width);
+            render_music_download_preference_panel(ui, state);
 
             ui.add_space(
                 semantic_ui_metrics::music_download_prompt_action_to_panel_vertical_spacing(),
             );
-            render_music_download_prompt_actions(ui, state, prompt_width);
+            render_music_download_prompt_actions(ui, state);
         });
 }
 
-fn render_music_download_preference_panel(ui: &mut Ui, state: &mut AppState, prompt_width: f32) {
+fn render_music_download_preference_panel(ui: &mut Ui, state: &mut AppState) {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y =
             semantic_ui_metrics::music_download_prompt_preference_panel_vertical_spacing();
@@ -50,17 +164,17 @@ fn render_music_download_preference_panel(ui: &mut Ui, state: &mut AppState, pro
                 .strong()
                 .size(semantic_ui_metrics::playlist_prompt_body_text_size()),
         );
-        render_music_download_preference_chips(ui, state, prompt_width);
+        render_music_download_preference_chips(ui, state);
         ui.label(
             RichText::new(state.ui_i18n_text_for_key("options.music_download_save_label"))
                 .strong()
                 .size(semantic_ui_metrics::playlist_prompt_body_text_size()),
         );
-        render_music_download_save_chips(ui, state, prompt_width);
+        render_music_download_save_chips(ui, state);
     });
 }
 
-fn render_music_download_preference_chips(ui: &mut Ui, state: &mut AppState, prompt_width: f32) {
+fn render_music_download_preference_chips(ui: &mut Ui, state: &mut AppState) {
     let choice = state.music_download_prompt_choice();
     let chip_items = MusicDownloadPromptOption::ALL
         .into_iter()
@@ -74,28 +188,34 @@ fn render_music_download_preference_chips(ui: &mut Ui, state: &mut AppState, pro
         })
         .collect::<Vec<_>>();
     let chip_spacing = semantic_ui_metrics::music_download_prompt_choice_chip_horizontal_spacing();
-    let total_width = chip_items.iter().map(|(_, _, width)| *width).sum::<f32>()
-        + chip_spacing * chip_items.len().saturating_sub(1) as f32;
-
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = chip_spacing;
-        ui.add_space(
-            semantic_ui_metrics::remaining_width_before_centered_prompt_content(
-                prompt_width,
-                total_width,
-            ),
-        );
-        for (option, label, width) in chip_items {
-            if music_prompt_choice_chip(ui, &label, option.is_selected(choice), width).clicked() {
-                option.apply(state);
-                state.set_music_download_embed_cover(true);
-                state.set_music_download_write_tags(true);
+    prompt_row(
+        ui,
+        "audio-format",
+        HorizontalAlignment::Center,
+        chip_spacing,
+        semantic_ui_metrics::music_download_prompt_choice_chip_height(),
+        |row| {
+            for (option, label, width) in chip_items {
+                prompt_cell(row, width, |ui| {
+                    if music_prompt_choice_chip(
+                        ui,
+                        &label,
+                        option.is_selected(choice),
+                        ui.available_width(),
+                    )
+                    .clicked()
+                    {
+                        option.apply(state);
+                        state.set_music_download_embed_cover(true);
+                        state.set_music_download_write_tags(true);
+                    }
+                });
             }
-        }
-    });
+        },
+    );
 }
 
-fn render_music_download_save_chips(ui: &mut Ui, state: &mut AppState, prompt_width: f32) {
+fn render_music_download_save_chips(ui: &mut Ui, state: &mut AppState) {
     let choice = state.music_download_prompt_choice();
     let chip_items = MusicDownloadSaveMode::ALL
         .into_iter()
@@ -109,23 +229,29 @@ fn render_music_download_save_chips(ui: &mut Ui, state: &mut AppState, prompt_wi
         })
         .collect::<Vec<_>>();
     let chip_spacing = semantic_ui_metrics::music_download_prompt_choice_chip_horizontal_spacing();
-    let total_width = chip_items.iter().map(|(_, _, width)| *width).sum::<f32>()
-        + chip_spacing * chip_items.len().saturating_sub(1) as f32;
-
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = chip_spacing;
-        ui.add_space(
-            semantic_ui_metrics::remaining_width_before_centered_prompt_content(
-                prompt_width,
-                total_width,
-            ),
-        );
-        for (mode, label, width) in chip_items {
-            if music_prompt_choice_chip(ui, &label, choice.save_mode == mode, width).clicked() {
-                state.set_music_download_save_mode(mode);
+    prompt_row(
+        ui,
+        "save-mode",
+        HorizontalAlignment::Center,
+        chip_spacing,
+        semantic_ui_metrics::music_download_prompt_choice_chip_height(),
+        |row| {
+            for (mode, label, width) in chip_items {
+                prompt_cell(row, width, |ui| {
+                    if music_prompt_choice_chip(
+                        ui,
+                        &label,
+                        choice.save_mode == mode,
+                        ui.available_width(),
+                    )
+                    .clicked()
+                    {
+                        state.set_music_download_save_mode(mode);
+                    }
+                });
             }
-        }
-    });
+        },
+    );
 }
 
 fn music_download_save_mode_label(state: &AppState, mode: MusicDownloadSaveMode) -> &str {
@@ -139,54 +265,21 @@ fn music_download_save_mode_label(state: &AppState, mode: MusicDownloadSaveMode)
     }
 }
 
-fn render_music_download_prompt_actions(ui: &mut Ui, state: &mut AppState, prompt_width: f32) {
-    let cancel_label = state.ui_i18n_text_for_key("options.cancel").to_owned();
-    let download_label = state.ui_i18n_text_for_key("action.download").to_owned();
-    let cancel_width = semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(
+fn render_music_download_prompt_actions(ui: &mut Ui, state: &mut AppState) {
+    prompt_actions(
         ui,
-        &cancel_label,
-    );
-    let download_width = semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(
-        ui,
-        &download_label,
-    );
-    let action_spacing =
-        semantic_ui_metrics::music_download_prompt_action_button_horizontal_spacing();
-    let total_width = cancel_width + download_width + action_spacing;
-
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = action_spacing;
-        ui.add_space(
-            semantic_ui_metrics::remaining_width_before_right_aligned_prompt_actions(
-                prompt_width,
-                total_width,
+        state,
+        "music-actions",
+        semantic_ui_metrics::music_download_prompt_action_button_horizontal_spacing(),
+        &[
+            PromptAction::cancel(AppState::cancel_music_download_prompt),
+            PromptAction::new(
+                "action.download",
+                AppIcon::Download,
+                AppState::confirm_music_download_choice,
             ),
-        );
-
-        let cancel_button = prompt_action_button(
-            ui,
-            AppIcon::WindowClose,
-            accent_red_for_ui(ui),
-            &cancel_label,
-            cancel_width,
-            semantic_ui_metrics::prompt_action_button_height_for_playlist_decision(),
-        );
-        if ui.add(cancel_button).clicked() {
-            state.cancel_music_download_prompt();
-        }
-
-        let download_button = prompt_action_button(
-            ui,
-            AppIcon::Download,
-            accent_green_for_ui(ui),
-            &download_label,
-            download_width,
-            semantic_ui_metrics::prompt_action_button_height_for_playlist_decision(),
-        );
-        if ui.add(download_button).clicked() {
-            state.confirm_music_download_choice();
-        }
-    });
+        ],
+    );
 }
 
 fn music_download_prompt_content_width(ctx: &egui::Context, ui: &Ui, state: &AppState) -> f32 {
@@ -333,7 +426,7 @@ fn music_prompt_choice_chip(
             rect,
             semantic_ui_metrics::playlist_prompt_choice_corner_radius(),
             stroke,
-            egui::StrokeKind::Outside,
+            egui::StrokeKind::Inside,
         );
         ui.painter().text(
             rect.center(),
@@ -479,57 +572,21 @@ pub(super) fn render_gallery_downloader_choice_prompt(ctx: &egui::Context, state
                 }
             });
             ui.add_space(semantic_ui_metrics::playlist_prompt_actions_to_body_vertical_spacing());
-            let confirm_text = state
-                .ui_i18n_text_for_key(state.gallery_downloader_choice_action_label_key())
-                .to_owned();
-            let cancel_text = state.ui_i18n_text_for_key("options.cancel").to_owned();
-            let button_height =
-                semantic_ui_metrics::prompt_action_button_height_for_playlist_decision();
-            let spacing = semantic_ui_metrics::playlist_prompt_action_button_horizontal_spacing();
-            let confirm_width =
-                semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(
-                    ui,
-                    &confirm_text,
-                );
-            let cancel_width =
-                semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(
-                    ui,
-                    &cancel_text,
-                );
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = spacing;
-                ui.add_space(
-                    semantic_ui_metrics::remaining_width_before_right_aligned_prompt_actions(
-                        semantic_ui_metrics::playlist_prompt_content_width(),
-                        confirm_width + cancel_width + spacing,
-                    ),
-                );
-                let cancel = prompt_action_button(
-                    ui,
-                    AppIcon::WindowClose,
-                    accent_red_for_ui(ui),
-                    &cancel_text,
-                    cancel_width,
-                    button_height,
-                );
-                if ui.add(cancel).clicked() {
-                    state.cancel_gallery_downloader_choice();
-                }
-                let confirm = prompt_action_button(
-                    ui,
-                    AppIcon::Import,
-                    accent_green_for_ui(ui),
-                    &confirm_text,
-                    confirm_width,
-                    button_height,
-                );
-                if ui
-                    .add_enabled(state.gallery_downloader_choice().is_some(), confirm)
-                    .clicked()
-                {
-                    state.confirm_gallery_downloader_choice();
-                }
-            });
+            let confirm = PromptAction::new(
+                state.gallery_downloader_choice_action_label_key(),
+                AppIcon::Import,
+                AppState::confirm_gallery_downloader_choice,
+            )
+            .enabled(state.gallery_downloader_choice().is_some());
+            playlist_actions(
+                ui,
+                state,
+                "downloader-actions",
+                &[
+                    PromptAction::cancel(AppState::cancel_gallery_downloader_choice),
+                    confirm,
+                ],
+            );
         },
     );
 }
@@ -648,113 +705,43 @@ fn render_gallery_image_choice(ui: &mut Ui, state: &mut AppState) {
 }
 
 fn render_gallery_media_actions(ui: &mut Ui, state: &mut AppState) {
-    let add_text = state
-        .ui_i18n_text_for_key(if state.gallery_route_prompt_is_origin() {
-            "action.analyze"
-        } else {
-            "action.add"
-        })
-        .to_owned();
-    let cancel_text = state.ui_i18n_text_for_key("options.cancel").to_owned();
-    let button_height = semantic_ui_metrics::prompt_action_button_height_for_playlist_decision();
-    let spacing = semantic_ui_metrics::playlist_prompt_action_button_horizontal_spacing();
-    let add_width =
-        semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(ui, &add_text);
-    let cancel_width =
-        semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(ui, &cancel_text);
-    let total_width = add_width + cancel_width + spacing;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = spacing;
-        ui.add_space(
-            semantic_ui_metrics::remaining_width_before_right_aligned_prompt_actions(
-                semantic_ui_metrics::playlist_prompt_content_width(),
-                total_width,
-            ),
-        );
-        let cancel_button = prompt_action_button(
-            ui,
-            AppIcon::WindowClose,
-            accent_red_for_ui(ui),
-            &cancel_text,
-            cancel_width,
-            button_height,
-        );
-        if ui.add(cancel_button).clicked() {
-            state.cancel_gallery_route_prompt();
-        }
-        let add_button = prompt_action_button(
-            ui,
-            AppIcon::Import,
-            accent_green_for_ui(ui),
-            &add_text,
-            add_width,
-            button_height,
-        );
-        let any_selected =
-            state.gallery_route_include_video() || state.gallery_route_include_images();
-        if ui.add_enabled(any_selected, add_button).clicked() {
-            state.confirm_gallery_route_media();
-        }
-    });
+    let key = if state.gallery_route_prompt_is_origin() {
+        "action.analyze"
+    } else {
+        "action.add"
+    };
+    let add = PromptAction::new(key, AppIcon::Import, AppState::confirm_gallery_route_media)
+        .enabled(state.gallery_route_include_video() || state.gallery_route_include_images());
+    playlist_actions(
+        ui,
+        state,
+        "gallery-media",
+        &[
+            PromptAction::cancel(AppState::cancel_gallery_route_prompt),
+            add,
+        ],
+    );
 }
 
 fn render_gallery_playlist_actions(ui: &mut Ui, state: &mut AppState) {
-    let video_text = state.ui_i18n_text_for_key("options.video").to_owned();
-    let playlist_text = state.ui_i18n_text_for_key("options.playlist").to_owned();
-    let cancel_text = state.ui_i18n_text_for_key("options.cancel").to_owned();
-    let button_height = semantic_ui_metrics::prompt_action_button_height_for_playlist_decision();
-    let spacing = semantic_ui_metrics::playlist_prompt_action_button_horizontal_spacing();
-    let video_width =
-        semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(ui, &video_text);
-    let playlist_width = semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(
+    playlist_actions(
         ui,
-        &playlist_text,
-    );
-    let cancel_width =
-        semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(ui, &cancel_text);
-    let total_width = video_width + playlist_width + cancel_width + spacing * 2.0;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = spacing;
-        ui.add_space(
-            semantic_ui_metrics::remaining_width_before_right_aligned_prompt_actions(
-                semantic_ui_metrics::playlist_prompt_content_width(),
-                total_width,
+        state,
+        "gallery-playlist",
+        &[
+            PromptAction::new(
+                "options.video",
+                AppIcon::Video,
+                AppState::confirm_gallery_route_as_video,
             ),
-        );
-        let video_button = prompt_action_button(
-            ui,
-            AppIcon::Video,
-            accent_green_for_ui(ui),
-            &video_text,
-            video_width,
-            button_height,
-        );
-        if ui.add(video_button).clicked() {
-            state.confirm_gallery_route_as_video();
-        }
-        let playlist_button = prompt_action_button(
-            ui,
-            AppIcon::Import,
-            accent_green_for_ui(ui),
-            &playlist_text,
-            playlist_width,
-            button_height,
-        );
-        if ui.add(playlist_button).clicked() {
-            state.confirm_gallery_route_as_playlist();
-        }
-        let cancel_button = prompt_action_button(
-            ui,
-            AppIcon::WindowClose,
-            accent_red_for_ui(ui),
-            &cancel_text,
-            cancel_width,
-            button_height,
-        );
-        if ui.add(cancel_button).clicked() {
-            state.cancel_gallery_route_prompt();
-        }
-    });
+            PromptAction::new(
+                "options.playlist",
+                AppIcon::Import,
+                AppState::confirm_gallery_route_as_playlist,
+            ),
+            PromptAction::cancel(AppState::cancel_gallery_route_prompt),
+        ],
+    );
 }
 
 fn render_playlist_prompt_body(
@@ -802,126 +789,40 @@ fn render_playlist_prompt_actions(
     state: &mut AppState,
     prompt_kind: YoutubePlaylistPromptKind,
 ) {
-    let button_height = semantic_ui_metrics::prompt_action_button_height_for_playlist_decision();
-    let spacing = semantic_ui_metrics::playlist_prompt_action_button_horizontal_spacing();
-
+    let cancel = PromptAction::cancel(AppState::cancel_youtube_playlist_prompt);
     match prompt_kind {
-        YoutubePlaylistPromptKind::VideoAndPlaylist => {
-            let video_text = state.ui_i18n_text_for_key("options.video").to_owned();
-            let playlist_text = state.ui_i18n_text_for_key("options.playlist").to_owned();
-            let cancel_text = state.ui_i18n_text_for_key("options.cancel").to_owned();
-            let video_width =
-                semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(
-                    ui,
-                    &video_text,
-                );
-            let playlist_width =
-                semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(
-                    ui,
-                    &playlist_text,
-                );
-            let cancel_width =
-                semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(
-                    ui,
-                    &cancel_text,
-                );
-            let total_width = video_width + playlist_width + cancel_width + spacing * 2.0;
-
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = spacing;
-                ui.add_space(
-                    semantic_ui_metrics::remaining_width_before_right_aligned_prompt_actions(
-                        semantic_ui_metrics::playlist_prompt_content_width(),
-                        total_width,
-                    ),
-                );
-
-                let video_button = prompt_action_button(
-                    ui,
+        YoutubePlaylistPromptKind::VideoAndPlaylist => playlist_actions(
+            ui,
+            state,
+            "youtube-video-playlist",
+            &[
+                PromptAction::new(
+                    "options.video",
                     AppIcon::Video,
-                    accent_green_for_ui(ui),
-                    &video_text,
-                    video_width,
-                    button_height,
-                );
-                if ui.add(video_button).clicked() {
-                    state.confirm_youtube_playlist_prompt_as_video();
-                }
-
-                let playlist_button = prompt_action_button(
-                    ui,
+                    AppState::confirm_youtube_playlist_prompt_as_video,
+                ),
+                PromptAction::new(
+                    "options.playlist",
                     AppIcon::Import,
-                    accent_green_for_ui(ui),
-                    &playlist_text,
-                    playlist_width,
-                    button_height,
-                );
-                if ui.add(playlist_button).clicked() {
-                    state.confirm_youtube_playlist_prompt();
-                }
-
-                let cancel_button = prompt_action_button(
-                    ui,
-                    AppIcon::WindowClose,
-                    accent_red_for_ui(ui),
-                    &cancel_text,
-                    cancel_width,
-                    button_height,
-                );
-                if ui.add(cancel_button).clicked() {
-                    state.cancel_youtube_playlist_prompt();
-                }
-            });
-        }
+                    AppState::confirm_youtube_playlist_prompt,
+                ),
+                cancel,
+            ],
+        ),
         YoutubePlaylistPromptKind::HighRiskPlaylist
-        | YoutubePlaylistPromptKind::GenericPlaylist => {
-            let load_text = state.ui_i18n_text_for_key("options.load").to_owned();
-            let cancel_text = state.ui_i18n_text_for_key("options.cancel").to_owned();
-            let confirm_width =
-                semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(
-                    ui, &load_text,
-                );
-            let cancel_width =
-                semantic_ui_metrics::prompt_action_button_width_for_icon_and_visible_text(
-                    ui,
-                    &cancel_text,
-                );
-            let total_width = confirm_width + cancel_width + spacing;
-
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = spacing;
-                ui.add_space(
-                    semantic_ui_metrics::remaining_width_before_right_aligned_prompt_actions(
-                        semantic_ui_metrics::playlist_prompt_content_width(),
-                        total_width,
-                    ),
-                );
-
-                let confirm_button = prompt_action_button(
-                    ui,
+        | YoutubePlaylistPromptKind::GenericPlaylist => playlist_actions(
+            ui,
+            state,
+            "youtube-load",
+            &[
+                PromptAction::new(
+                    "options.load",
                     AppIcon::Import,
-                    accent_green_for_ui(ui),
-                    &load_text,
-                    confirm_width,
-                    button_height,
-                );
-                if ui.add(confirm_button).clicked() {
-                    state.confirm_youtube_playlist_prompt();
-                }
-
-                let cancel_button = prompt_action_button(
-                    ui,
-                    AppIcon::WindowClose,
-                    accent_red_for_ui(ui),
-                    &cancel_text,
-                    cancel_width,
-                    button_height,
-                );
-                if ui.add(cancel_button).clicked() {
-                    state.cancel_youtube_playlist_prompt();
-                }
-            });
-        }
+                    AppState::confirm_youtube_playlist_prompt,
+                ),
+                cancel,
+            ],
+        ),
     }
 }
 

@@ -5,10 +5,9 @@ use super::xaml_template_renderer::{
     show_full_height_page_template, show_template_ui_block, show_vertical_scroll_template,
 };
 use super::xaml_ui_nodes::{auto, block, fill, fixed_px, gap, rows};
-use super::{semantic_ui_metrics as metrics, xaml_taffy_styles as styles};
+use super::{semantic_ui_metrics as metrics, xaml_rell_styles as styles};
 use crate::app::state::{AppState, GalleryRangeSection};
 use eframe::egui::{self, Ui};
-use egui_taffy::TuiBuilderLogic as _;
 
 #[derive(Clone, Copy)]
 enum Node {
@@ -64,16 +63,17 @@ pub(super) fn render(ui: &mut Ui, state: &mut AppState) {
             auto(block(Node::Separator)),
             fill(block(Node::Content)),
         ]),
-        &mut |slot, node, tui| match node {
+        &mut |slot, node, layout_ui| match node {
             Node::Header => {
-                tui.style(styles::xaml_fixed_height_row_style(row, column_gap))
-                    .add(|tui| {
-                        tui.style(back_style.clone()).ui(|ui| {
+                layout_ui
+                    .style(styles::xaml_fixed_height_row_style(row, column_gap))
+                    .add(|layout_ui| {
+                        layout_ui.style(back_style.clone()).ui(|ui| {
                             ui.centered_and_justified(|ui| {
                                 back = ui.button(back_text).clicked();
                             });
                         });
-                        tui.style(filter_style.clone()).ui(|ui| {
+                        layout_ui.style(filter_style.clone()).ui(|ui| {
                             ui.centered_and_justified(|ui| {
                                 ui.add(egui::Button::new(filter_text).selected(true))
                                     .on_hover_text(crate::i18n::text(
@@ -82,10 +82,11 @@ pub(super) fn render(ui: &mut Ui, state: &mut AppState) {
                                     ));
                             });
                         });
-                        tui.style(styles::xaml_flex_spacer_cell_style(row))
+                        layout_ui
+                            .style(styles::xaml_flex_spacer_cell_style(row))
                             .ui(|_| {});
                         if let Some(style) = summary_style.clone() {
-                            tui.style(style).ui(|ui| {
+                            layout_ui.style(style).ui(|ui| {
                                 ui.centered_and_justified(|ui| {
                                     ui.add(
                                         egui::Label::new(
@@ -99,7 +100,7 @@ pub(super) fn render(ui: &mut Ui, state: &mut AppState) {
                                 });
                             });
                         }
-                        tui.style(help_style.clone()).ui(|ui| {
+                        layout_ui.style(help_style.clone()).ui(|ui| {
                             ui.centered_and_justified(|ui| {
                                 ui.button(crate::i18n::text(
                                     state.language(),
@@ -112,7 +113,7 @@ pub(super) fn render(ui: &mut Ui, state: &mut AppState) {
                             && (state.gallery_range_picker.section
                                 != Some(GalleryRangeSection::Posts)
                                 || state.gallery_post_range_available());
-                        tui.style(confirm_style.clone()).ui(|ui| {
+                        layout_ui.style(confirm_style.clone()).ui(|ui| {
                             ui.centered_and_justified(|ui| {
                                 confirm = ui
                                     .add_enabled(allowed, egui::Button::new(confirm_text))
@@ -121,7 +122,7 @@ pub(super) fn render(ui: &mut Ui, state: &mut AppState) {
                         });
                     });
             }
-            Node::Separator => show_template_ui_block(slot, tui, |ui| {
+            Node::Separator => show_template_ui_block(slot, layout_ui, |ui| {
                 ui.separator();
             }),
             Node::Content => {
@@ -130,14 +131,17 @@ pub(super) fn render(ui: &mut Ui, state: &mut AppState) {
                     content.push(gap(vertical_gap));
                     content.push(auto(block(Node::Error)));
                 }
-                show_vertical_scroll_template(slot, tui, rows(content), &mut |slot, node, tui| {
-                    match node {
-                        Node::Filter => gallery_range_filter::render(slot, tui, state),
-                        _ => show_template_ui_block(slot, tui, |ui| {
+                show_vertical_scroll_template(
+                    slot,
+                    layout_ui,
+                    rows(content),
+                    &mut |slot, node, layout_ui| match node {
+                        Node::Filter => gallery_range_filter::render(slot, layout_ui, state),
+                        _ => show_template_ui_block(slot, layout_ui, |ui| {
                             render_custom_node(ui, state, node)
                         }),
-                    }
-                });
+                    },
+                );
             }
             _ => unreachable!(),
         },

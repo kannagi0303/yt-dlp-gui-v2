@@ -14,7 +14,7 @@ path = "src/main.rs"
 [features]
 default = ["desktop"]
 desktop = [
-    "dep:arboard", "dep:cpal", "dep:eframe", "dep:egui_extras", "dep:egui_taffy",
+    "dep:arboard", "dep:cpal", "dep:eframe", "dep:egui_extras", "dep:egui_rell",
     "dep:naga", "dep:pcre2", "dep:pollster", "dep:raw-window-handle", "dep:symphonia",
     "dep:symphonia-adapter-libopus", "dep:timestretch", "dep:win32_notif",
 ]
@@ -23,7 +23,7 @@ desktop = [
 arboard = { version = "3.7.0", optional = true }
 eframe = { optional = true, version = "0.37.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "wgpu"] }
 egui_extras = { optional = true, version = "0.37.0", default-features = false, features = ["image", "svg", "webp"] }
-egui_taffy = { version = "0.16.0", optional = true }
+egui_rell = { version = "0.1.2", optional = true }
 cpal = { version = "0.18.2", optional = true }
 image = { version = "0.25.10", default-features = false, features = ["ico", "jpeg", "png", "webp"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "http2", "system-proxy", "socks", "json"] }

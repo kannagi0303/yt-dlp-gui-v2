@@ -1,9 +1,14 @@
 use crate::app::state::{AppState, FormatPickerFilters, FormatPickerKind, FormatPickerViewMode};
 use crate::domain::FormatOption;
-use eframe::egui::{self, Align, Layout, ScrollArea, Ui};
+use eframe::egui::{self, Ui};
 
 use super::common::UiText;
+use super::rell_host::{LayoutSpec, RellUi};
 use super::semantic_ui_metrics;
+use egui_rell::{
+    LayoutLength::{Auto, Pixel, Star},
+    template::TemplateAxis,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FilterField {
@@ -137,7 +142,7 @@ fn option_matches_filters(option: &FormatOption, filters: &FormatPickerFilters) 
 }
 
 pub(super) fn render_format_picker_filters(
-    ui: &mut Ui,
+    tree: &mut RellUi,
     state: &mut AppState,
     kind: FormatPickerKind,
     options: &[FormatOption],
@@ -207,7 +212,7 @@ pub(super) fn render_format_picker_filters(
     };
 
     render_filter_chain(
-        ui,
+        tree,
         stages,
         kind,
         options,
@@ -320,7 +325,7 @@ fn compatible_language_values(
 }
 
 fn render_filter_chain(
-    ui: &mut Ui,
+    tree: &mut RellUi,
     stages: Vec<FilterChainStage>,
     kind: FormatPickerKind,
     options: &[FormatOption],
@@ -335,109 +340,122 @@ fn render_filter_chain(
         return;
     }
 
+    let ui = tree.egui_ui();
     let button_padding = semantic_ui_metrics::format_picker_filter_button_padding();
     let node_height =
         semantic_ui_metrics::format_picker_filter_node_height_from_current_control_metrics(ui);
     let stage_widths = measure_filter_stage_widths(ui, &stages, button_padding.x);
-    let stage_count = stages.len();
-    let viewport_width =
-        semantic_ui_metrics::format_picker_filter_viewport_width_from_available_width(
-            ui.available_width(),
-        );
-    let slot_width =
-        semantic_ui_metrics::format_picker_filter_slot_width_for_viewport_width_and_stage_count(
-            viewport_width,
-            stage_count,
-        );
-    let content_width = viewport_width;
-
-    ScrollArea::vertical()
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            ui.set_min_width(content_width);
-            ui.set_min_height(ui.available_height());
-
-            let mut columns: Vec<Vec<FilterNodeRect>> = Vec::with_capacity(stages.len());
-
-            ui.horizontal_top(|ui| {
-                for (stage_index, stage) in stages.iter().enumerate() {
-                    let stage_width =
-                        semantic_ui_metrics::format_picker_filter_stage_width_for_slot_width(
-                            stage_widths[stage_index],
-                            slot_width,
-                        );
-                    let mut node_rects = Vec::with_capacity(stage.values.len());
-
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(slot_width, ui.available_height()),
-                        Layout::top_down(Align::Center),
-                        |ui| {
-                            ui.set_width(slot_width);
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(stage.label.as_str()).strong(),
-                                )
+    let gap = ui.spacing().item_spacing;
+    let mut columns = Vec::with_capacity(stages.len());
+    let scroll = LayoutSpec {
+        scroll: true,
+        axis: TemplateAxis::Cols,
+        gap: gap.x,
+        ..LayoutSpec::new(Star(1.), Star(1.))
+    };
+    let mut clicked = None;
+    tree.style(scroll).add(|chain| {
+        for (stage, measured) in stages.iter().zip(stage_widths) {
+            let mut node_rects = Vec::with_capacity(stage.values.len());
+            let column = LayoutSpec {
+                gap: gap.y,
+                ..LayoutSpec::new(Star(1.), Auto)
+            };
+            chain.style(column).add(|col| {
+                col.style(Default::default()).ui(|ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(&stage.label).strong())
                                 .selectable(false),
-                            );
-                            ui.add_space(
-                                semantic_ui_metrics::format_picker_filter_stage_title_to_nodes_vertical_spacing(),
-                            );
-
-                            ui.scope(|ui| {
-                                ui.spacing_mut().button_padding = button_padding;
-                                for value in &stage.values {
-                                    let is_selected =
-                                        stage.selected.as_deref() == Some(value.as_str());
-                                    let is_enabled = is_selected
-                                        || stage
-                                            .compatible_values
-                                            .iter()
-                                            .any(|compatible| compatible == value);
-                                    let mut button = egui::Button::new(value.as_str())
-                                        .frame(true)
-                                        .min_size(egui::vec2(stage_width, node_height));
-                                    if !is_enabled && !is_selected {
-                                        button = button.fill(incompatible_filter_button_fill(ui));
-                                    }
-
-                                    let response = ui.add_sized(
-                                        egui::vec2(stage_width, node_height),
-                                        button.selected(is_selected),
-                                    );
-
-                                    if response.clicked() {
-                                        if is_selected {
-                                            set_filter_value(filters, stage.field, None);
-                                            *selected_row =
-                                                selected_row_for_filters(options, filters);
-                                        } else {
-                                            *selected_row = force_pick_filter_value(
-                                                filters,
-                                                stage.field,
-                                                value.clone(),
-                                                kind,
-                                                options,
-                                            );
-                                        }
-                                    }
-
-                                    node_rects.push(FilterNodeRect {
-                                        value: value.clone(),
-                                        rect: response.rect,
-                                        selected: is_selected,
-                                    });
-
-                                    ui.add_space(semantic_ui_metrics::format_picker_filter_node_vertical_spacing());
-                                }
-                            });
-                        },
+                        );
+                    });
+                });
+                let mut nodes = LayoutSpec {
+                    gap: gap.y + semantic_ui_metrics::format_picker_filter_node_vertical_spacing(),
+                    ..Default::default()
+                };
+                nodes.padding.top =
+                    semantic_ui_metrics::format_picker_filter_stage_title_to_nodes_vertical_spacing(
                     );
-                    columns.push(node_rects);
+                col.style(nodes).add(|nodes| {
+                    render_stage_values(
+                        nodes,
+                        stage,
+                        measured,
+                        node_height,
+                        button_padding,
+                        &mut node_rects,
+                        &mut clicked,
+                    );
+                });
+            });
+            columns.push(node_rects);
+        }
+    });
+    if let Some((field, value, selected)) = clicked {
+        *selected_row = if selected {
+            set_filter_value(filters, field, None);
+            selected_row_for_filters(options, filters)
+        } else {
+            force_pick_filter_value(filters, field, value, kind, options)
+        };
+    }
+    draw_filter_chain_connections(tree.egui_ui(), &stages, &columns, options, *selected_row);
+}
+
+fn render_stage_values(
+    nodes: &mut RellUi,
+    stage: &FilterChainStage,
+    measured: f32,
+    node_height: f32,
+    button_padding: egui::Vec2,
+    node_rects: &mut Vec<FilterNodeRect>,
+    clicked: &mut Option<(FilterField, String, bool)>,
+) {
+    for value in &stage.values {
+        nodes
+            .style(LayoutSpec::new(Auto, Pixel(node_height)))
+            .ui(|ui| {
+                let width = semantic_ui_metrics::format_picker_filter_stage_width_for_slot_width(
+                    measured,
+                    ui.available_width(),
+                );
+                ui.spacing_mut().button_padding = button_padding;
+                let response = ui
+                    .vertical_centered(|ui| filter_button(ui, stage, value, width, node_height))
+                    .inner;
+                let selected = stage.selected.as_deref() == Some(value.as_str());
+                if response.clicked() {
+                    *clicked = Some((stage.field, value.clone(), selected));
+                }
+                if ui.is_visible() {
+                    node_rects.push(FilterNodeRect {
+                        value: value.clone(),
+                        rect: response.rect,
+                        selected,
+                    });
                 }
             });
+    }
+}
 
-            draw_filter_chain_connections(ui, &stages, &columns, options, *selected_row);
-        });
+fn filter_button(
+    ui: &mut Ui,
+    stage: &FilterChainStage,
+    value: &str,
+    width: f32,
+    height: f32,
+) -> egui::Response {
+    let selected = stage.selected.as_deref() == Some(value);
+    let size = egui::vec2(width, height);
+    let mut button = egui::Button::new(value)
+        .frame(true)
+        .min_size(size)
+        .selected(selected);
+    if !selected && !stage.compatible_values.iter().any(|v| v == value) {
+        button = button.fill(incompatible_filter_button_fill(ui));
+    }
+    ui.add_sized(size, button)
 }
 
 fn draw_filter_chain_connections(

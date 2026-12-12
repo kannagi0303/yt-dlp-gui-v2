@@ -1,6 +1,6 @@
 //! Gallery content card: shared queue/header controls with a gallery-specific image preview.
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::{self, Align2, Color32, Rect, Sense, TextStyle, Ui};
-use egui_taffy::{Tui, TuiBuilderLogic as _};
 
 use crate::app::gallery_metadata_mapping::map_gallery_ui_metadata;
 use crate::app::state::{AppState, ThumbnailRenderSource};
@@ -9,7 +9,7 @@ use crate::domain::QueueBackend;
 use super::item_card::{item_header_height, item_header_row, paint_duration_badge};
 use super::item_card_template::item_detail_column_style;
 use super::item_card_thumbnail::paint_thumbnail_image_layers;
-use super::{semantic_ui_metrics, xaml_taffy_styles};
+use super::{semantic_ui_metrics, xaml_rell_styles};
 
 #[path = "item_card_gallery_fields.rs"]
 pub(super) mod fields;
@@ -25,7 +25,7 @@ pub(super) enum GalleryCardAction {
 }
 
 pub(super) fn render_gallery_queue_item(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     index: usize,
 ) -> GalleryCardAction {
@@ -83,11 +83,11 @@ pub(super) fn render_gallery_queue_item(
     let mut download = false;
 
     super::item_card_template::show_queue_card(
-        tui,
+        layout_ui,
         ("gallery-item-card", item_id),
-        |tui, item_hovered| {
+        |layout_ui, item_hovered| {
             super::item_card_template::show_card_thumbnail(
-                tui,
+                layout_ui,
                 ui_metadata.as_ref().and_then(|metadata| metadata.site_icon),
                 |ui| {
                     let thumbnail_source = state.queue_thumbnail_render_source(
@@ -99,72 +99,77 @@ pub(super) fn render_gallery_queue_item(
                     gallery_thumbnail(ui, state, thumbnail_source, &thumbnail_url, count);
                 },
             );
-            tui.style(item_detail_column_style()).add(|tui| {
-                let ui = tui.egui_ui();
-                let header_height =
-                    item_header_height(ui, &heading, false, None, ui.available_width());
-                if item_header_row(
-                    tui,
-                    &heading,
-                    &url,
-                    title_state,
-                    false,
-                    None,
-                    header_height,
-                    state.item_can_remove(index),
-                    item_hovered,
-                    cancellable,
-                    stopping,
-                    state.ui_i18n_text_for_key(if stopping {
-                        "action.stopping"
-                    } else if cancellable {
-                        "action.stop"
-                    } else {
-                        "action.clear"
-                    }),
-                ) {
-                    if cancellable {
-                        cancel = true;
-                    } else {
-                        remove = true;
+            layout_ui
+                .style(item_detail_column_style())
+                .add(|layout_ui| {
+                    let ui = layout_ui.egui_ui();
+                    let header_height =
+                        item_header_height(ui, &heading, false, None, ui.available_width());
+                    if item_header_row(
+                        layout_ui,
+                        &heading,
+                        &url,
+                        title_state,
+                        false,
+                        None,
+                        header_height,
+                        state.item_can_remove(index),
+                        item_hovered,
+                        cancellable,
+                        stopping,
+                        state.ui_i18n_text_for_key(if stopping {
+                            "action.stopping"
+                        } else if cancellable {
+                            "action.stop"
+                        } else {
+                            "action.clear"
+                        }),
+                    ) {
+                        if cancellable {
+                            cancel = true;
+                        } else {
+                            remove = true;
+                        }
                     }
-                }
-                if !date.is_empty() && !has_download {
-                    tui.style(xaml_taffy_styles::xaml_auto_height_block_style())
-                        .ui(|ui| {
-                            ui.add(egui::Label::new(date.as_str()).truncate());
-                        });
-                }
-                let actions = fields::range_row(
-                    tui,
-                    state.ui_i18n_text_for_key(if timeline {
-                        "media.section"
-                    } else {
-                        "about.status"
-                    }),
-                    &range_text,
-                    &counter,
-                    timeline && !item_locked,
-                    cancellable,
-                    state.language(),
-                    downloadable && !cancellable,
-                );
-                match actions {
-                    fields::GalleryRangeAction::Select => state.open_gallery_range_picker(item_id),
-                    fields::GalleryRangeAction::Download => download = true,
-                    fields::GalleryRangeAction::None => {}
-                }
-                fields::folder_row(
-                    tui,
-                    state,
-                    item_id,
-                    folder.as_deref(),
-                    &folder_text,
-                    (running || finished) && !stopping,
-                    completed,
-                    latest_file.as_deref(),
-                );
-            });
+                    if !date.is_empty() && !has_download {
+                        layout_ui
+                            .style(xaml_rell_styles::xaml_auto_height_block_style())
+                            .ui(|ui| {
+                                ui.add(egui::Label::new(date.as_str()).truncate());
+                            });
+                    }
+                    let actions = fields::range_row(
+                        layout_ui,
+                        state.ui_i18n_text_for_key(if timeline {
+                            "media.section"
+                        } else {
+                            "about.status"
+                        }),
+                        &range_text,
+                        &counter,
+                        timeline && !item_locked,
+                        cancellable,
+                        state.language(),
+                        downloadable && !cancellable,
+                    );
+                    match actions {
+                        fields::GalleryRangeAction::Select => {
+                            state.open_gallery_range_picker(item_id)
+                        }
+                        fields::GalleryRangeAction::Download => download = true,
+                        fields::GalleryRangeAction::None => {}
+                    }
+                    fields::folder_row(
+                        layout_ui,
+                        state,
+                        item_id,
+                        folder.as_deref(),
+                        &folder_text,
+                        (running || finished) && !stopping,
+                        completed,
+                        latest_file.as_deref(),
+                    );
+                });
         },
     );
     if cancel {
@@ -178,7 +183,7 @@ pub(super) fn render_gallery_queue_item(
     }
 }
 
-/// The thumbnail slot belongs to the existing item-card Taffy template.
+/// The thumbnail slot belongs to the existing item-card Rell template.
 /// Only its image contents are aspect-fitted; sibling positions stay unchanged.
 fn gallery_thumbnail(
     ui: &mut Ui,
@@ -228,7 +233,7 @@ fn gallery_thumbnail(
         );
     }
     ui.painter()
-        .rect_stroke(slot, 0.0, visuals.bg_stroke, egui::StrokeKind::Outside);
+        .rect_stroke(slot, 0.0, visuals.bg_stroke, egui::StrokeKind::Inside);
 }
 
 fn gallery_thumbnail_placeholder(ui: &Ui, slot: Rect, text: &str, color: Color32) {

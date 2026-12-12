@@ -1,5 +1,5 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::Ui;
-use egui_taffy::Tui;
 
 use crate::app::state::AppState;
 
@@ -7,7 +7,7 @@ use super::main_tab_monitor_control::MonitorToggleButton;
 use super::main_tab_output_actions::{DownloadButton, DownloadContainerPicker, TargetSelectButton};
 use super::main_tab_text_fields::{PathTextBox, UrlTextBox};
 use super::main_tab_url_action::StartButton;
-use super::xaml_taffy_styles;
+use super::xaml_rell_styles;
 
 pub(super) enum MainTabTextBoxRole {
     Url(UrlTextBox),
@@ -32,21 +32,23 @@ pub(super) struct MainTabControls {
 }
 
 impl MainTabTextBoxRole {
-    pub(super) fn show(self, tui: &mut Tui, state: &mut AppState) {
+    pub(super) fn show(self, layout_ui: &mut RellUi, state: &mut AppState) {
         match self {
-            Self::Url(url_text_box) => url_text_box.show(tui, state),
-            Self::Path(path_text_box) => path_text_box.show(tui, state),
+            Self::Url(url_text_box) => url_text_box.show(layout_ui, state),
+            Self::Path(path_text_box) => path_text_box.show(layout_ui, state),
         }
     }
 }
 
 impl MainTabButtonRole {
-    pub(super) fn show(self, tui: &mut Tui, state: &mut AppState) {
+    pub(super) fn show(self, layout_ui: &mut RellUi, state: &mut AppState) {
         match self {
-            Self::MonitorToggle(monitor_toggle_button) => monitor_toggle_button.show(tui, state),
-            Self::Start(start_button) => start_button.show(tui, state),
-            Self::TargetSelect(target_select_button) => target_select_button.show(tui, state),
-            Self::Download(download_button) => download_button.show(tui, state),
+            Self::MonitorToggle(monitor_toggle_button) => {
+                monitor_toggle_button.show(layout_ui, state)
+            }
+            Self::Start(start_button) => start_button.show(layout_ui, state),
+            Self::TargetSelect(target_select_button) => target_select_button.show(layout_ui, state),
+            Self::Download(download_button) => download_button.show(layout_ui, state),
         }
     }
 }
@@ -55,7 +57,7 @@ impl MainTabControls {
     pub(super) fn resolve(
         ui: &Ui,
         state: &AppState,
-        row: xaml_taffy_styles::XamlSingleLineRowLayout,
+        row: xaml_rell_styles::XamlSingleLineRowLayout,
     ) -> Self {
         Self {
             url: MainTabTextBoxRole::Url(UrlTextBox::resolve(row, state)),

@@ -1,20 +1,20 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::Ui;
-use egui_taffy::{Tui, TuiBuilderLogic as _};
 
 use crate::app::state::AppState;
 use crate::infrastructure::{DependencyTool, ManagedComponentId};
 
 use super::item_card_template::item_card_root_style;
 use super::xaml_layout_contracts::{HorizontalAlignment, LayoutSize, UiElement, VerticalAlignment};
-use super::{semantic_ui_metrics, xaml_taffy_styles};
+use super::{semantic_ui_metrics, xaml_rell_styles};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct AboutRowMetrics {
     card_padding: eframe::egui::Margin,
-    row: xaml_taffy_styles::XamlSingleLineRowLayout,
-    link_row: xaml_taffy_styles::XamlSingleLineRowLayout,
-    header_row: xaml_taffy_styles::XamlSingleLineRowLayout,
-    app_detail_row: xaml_taffy_styles::XamlSingleLineRowLayout,
+    row: xaml_rell_styles::XamlSingleLineRowLayout,
+    link_row: xaml_rell_styles::XamlSingleLineRowLayout,
+    header_row: xaml_rell_styles::XamlSingleLineRowLayout,
+    app_detail_row: xaml_rell_styles::XamlSingleLineRowLayout,
     row_height: f32,
     action_width: f32,
     check_button_width: f32,
@@ -45,17 +45,17 @@ impl AboutRowMetrics {
         Self {
             card_padding: eframe::egui::Frame::group(ui.style()).inner_margin,
             row,
-            link_row: xaml_taffy_styles::XamlSingleLineRowLayout::new(
+            link_row: xaml_rell_styles::XamlSingleLineRowLayout::new(
                 semantic_ui_metrics::xaml_single_line_control_row_contract_from_height(
                     semantic_ui_metrics::about_component_link_row_height(ui),
                 ),
             ),
-            header_row: xaml_taffy_styles::XamlSingleLineRowLayout::new(
+            header_row: xaml_rell_styles::XamlSingleLineRowLayout::new(
                 semantic_ui_metrics::xaml_single_line_control_row_contract_from_height(
                     semantic_ui_metrics::about_component_header_row_height(ui),
                 ),
             ),
-            app_detail_row: xaml_taffy_styles::XamlSingleLineRowLayout::new(
+            app_detail_row: xaml_rell_styles::XamlSingleLineRowLayout::new(
                 semantic_ui_metrics::xaml_single_line_control_row_contract_from_height(
                     semantic_ui_metrics::about_app_detail_row_height(ui),
                 ),
@@ -112,15 +112,15 @@ impl AboutRowMetrics {
 }
 
 impl AboutFooterRow {
-    pub(super) fn show(self, tui: &mut Tui, state: &mut AppState) {
+    pub(super) fn show(self, layout_ui: &mut RellUi, state: &mut AppState) {
         let metrics = self.metrics;
-        metrics.row.show(tui, |tui| {
-            show_header_star_cell(tui, metrics, |ui| {
+        metrics.row.show(layout_ui, |layout_ui| {
+            show_header_star_cell(layout_ui, metrics, |ui| {
                 super::about_tab::render_about_footer_message(ui, state)
             });
             if state.has_missing_required_dependencies() {
                 show_header_fixed_cell(
-                    tui,
+                    layout_ui,
                     metrics,
                     metrics.install_dependencies_button_width,
                     UiElement::icon_text_button,
@@ -128,14 +128,14 @@ impl AboutFooterRow {
                 );
             }
             show_header_fixed_cell(
-                tui,
+                layout_ui,
                 metrics,
                 metrics.check_button_width,
                 UiElement::icon_text_button,
                 |ui| super::about_tab::render_check_updates_button(ui, state),
             );
             show_header_fixed_cell(
-                tui,
+                layout_ui,
                 metrics,
                 metrics.update_all_button_width,
                 UiElement::icon_text_button,
@@ -147,13 +147,13 @@ impl AboutFooterRow {
 
 // Every card stays in the page's existing layout tree, including scroll content.
 impl AboutComponentCard {
-    pub(super) fn show(self, tui: &mut Tui, state: &mut AppState) {
+    pub(super) fn show(self, layout_ui: &mut RellUi, state: &mut AppState) {
         if self.id == ManagedComponentId::App {
             // The App is borderless, but its icon/text column must start at the
             // same themed *content* edge as bordered dependency Items. Reserve
-            // the group-frame border in the Taffy padding contract, not with a
+            // the group-frame border in the Rell padding contract, not with a
             // painter offset or a hand-positioned icon.
-            let group_frame = eframe::egui::Frame::group(tui.egui_ui().style());
+            let group_frame = eframe::egui::Frame::group(layout_ui.egui_ui().style());
             let total_margin = group_frame.total_margin();
             // Frame::total_margin() returns floating-point pixels, while the
             // egui::Margin consumed by the template padding contract uses i8.
@@ -164,19 +164,22 @@ impl AboutComponentCard {
                 top: self.metrics.card_padding.top,
                 bottom: self.metrics.card_padding.bottom,
             };
-            let layout = xaml_taffy_styles::xaml_padded_style(item_card_root_style(), app_padding);
-            tui.style(layout).add(|tui| self.show_contents(tui, state));
+            let layout = xaml_rell_styles::xaml_padded_style(item_card_root_style(), app_padding);
+            layout_ui
+                .style(layout)
+                .add(|layout_ui| self.show_contents(layout_ui, state));
         } else {
-            let layout = xaml_taffy_styles::xaml_padded_style(
+            let layout = xaml_rell_styles::xaml_padded_style(
                 item_card_root_style(),
                 self.metrics.card_padding,
             );
-            tui.style(layout)
-                .add_with_border(|tui| self.show_contents(tui, state));
+            layout_ui
+                .style(layout)
+                .add_with_border(|layout_ui| self.show_contents(layout_ui, state));
         }
     }
 
-    fn show_contents(self, tui: &mut Tui, state: &mut AppState) {
+    fn show_contents(self, layout_ui: &mut RellUi, state: &mut AppState) {
         let id = self.id;
         // The application card owns a separate two-row layout. Dependency cards
         // keep the three-row template and the full-height path control.
@@ -185,35 +188,38 @@ impl AboutComponentCard {
         } else {
             semantic_ui_metrics::about_component_thumbnail_side()
         };
-        tui.style(xaml_taffy_styles::xaml_fixed_size_flex_cell_style(
-            thumbnail_side,
-            thumbnail_side,
-        ))
-        .add(|tui| {
-            let icon_size =
-                semantic_ui_metrics::about_component_icon_size_from_item_height(thumbnail_side);
-            tui.style(xaml_taffy_styles::xaml_centered_fixed_size_cell_style(
-                icon_size, icon_size,
+        layout_ui
+            .style(xaml_rell_styles::xaml_fixed_size_flex_cell_style(
+                thumbnail_side,
+                thumbnail_side,
             ))
-            .ui(|ui| super::about_tab::render_component_icon_cell(ui, id, icon_size));
-        });
-        tui.style(
-            xaml_taffy_styles::xaml_weighted_width_auto_height_vertical_stack_style(
-                semantic_ui_metrics::about_component_detail_row_gap(),
-            ),
-        )
-        .add(|tui| {
-            show_component_header(tui, self.metrics, state, id);
-            if let Some(tool) = id.as_dependency_tool() {
-                if let Some(description_key) = extension_tool_description_key(id) {
-                    show_component_description(tui, self.metrics, state, description_key);
+            .add(|layout_ui| {
+                let icon_size =
+                    semantic_ui_metrics::about_component_icon_size_from_item_height(thumbnail_side);
+                layout_ui
+                    .style(xaml_rell_styles::xaml_centered_fixed_size_cell_style(
+                        icon_size, icon_size,
+                    ))
+                    .ui(|ui| super::about_tab::render_component_icon_cell(ui, id, icon_size));
+            });
+        layout_ui
+            .style(
+                xaml_rell_styles::xaml_weighted_width_auto_height_vertical_stack_style(
+                    semantic_ui_metrics::about_component_detail_row_gap(),
+                ),
+            )
+            .add(|layout_ui| {
+                show_component_header(layout_ui, self.metrics, state, id);
+                if let Some(tool) = id.as_dependency_tool() {
+                    if let Some(description_key) = extension_tool_description_key(id) {
+                        show_component_description(layout_ui, self.metrics, state, description_key);
+                    }
+                    show_component_project_link(layout_ui, self.metrics, id);
+                    show_tool_path_row(layout_ui, self.metrics, state, tool);
+                } else {
+                    show_app_info_row(layout_ui, self.metrics, state);
                 }
-                show_component_project_link(tui, self.metrics, id);
-                show_tool_path_row(tui, self.metrics, state, tool);
-            } else {
-                show_app_info_row(tui, self.metrics, state);
-            }
-        });
+            });
     }
 }
 
@@ -228,13 +234,13 @@ fn extension_tool_description_key(id: ManagedComponentId) -> Option<&'static str
 }
 
 fn show_component_description(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     metrics: AboutRowMetrics,
     state: &AppState,
     description_key: &'static str,
 ) {
-    metrics.link_row.show(tui, |tui| {
-        show_row_star_cell(tui, metrics.link_row, |ui| {
+    metrics.link_row.show(layout_ui, |layout_ui| {
+        show_row_star_cell(layout_ui, metrics.link_row, |ui| {
             let description = state.ui_i18n_text_for_key(description_key);
             ui.add(
                 eframe::egui::Label::new(
@@ -248,35 +254,39 @@ fn show_component_description(
     });
 }
 
-fn show_component_project_link(tui: &mut Tui, metrics: AboutRowMetrics, id: ManagedComponentId) {
-    metrics.link_row.show(tui, |tui| {
-        show_row_star_cell(tui, metrics.link_row, |ui| {
+fn show_component_project_link(
+    layout_ui: &mut RellUi,
+    metrics: AboutRowMetrics,
+    id: ManagedComponentId,
+) {
+    metrics.link_row.show(layout_ui, |layout_ui| {
+        show_row_star_cell(layout_ui, metrics.link_row, |ui| {
             super::about_tab::render_component_project_link(ui, id);
         });
     });
 }
 
 fn show_component_header(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     metrics: AboutRowMetrics,
     state: &mut AppState,
     id: ManagedComponentId,
 ) {
-    metrics.header_row.show(tui, |tui| {
+    metrics.header_row.show(layout_ui, |layout_ui| {
         show_row_fixed_cell(
-            tui,
+            layout_ui,
             metrics.header_row,
             metrics.name_width,
             HorizontalAlignment::Left,
             |ui| super::about_tab::render_component_title(ui, id),
         );
-        show_row_star_cell(tui, metrics.header_row, |ui| {
+        show_row_star_cell(layout_ui, metrics.header_row, |ui| {
             super::about_tab::render_component_current_version(ui, state, id);
         });
         let status_width = metrics.status_width_for(id);
         if status_width > 0.0 {
             show_row_fixed_cell(
-                tui,
+                layout_ui,
                 metrics.header_row,
                 status_width,
                 HorizontalAlignment::Right,
@@ -289,20 +299,20 @@ fn show_component_header(
 // App-only two-line layout: first row shows title and inline current → newer
 // version, just like dependency Items; second row shows the homepage and the
 // existing update/restart action. No duplicate latest-version label or badge.
-fn show_app_info_row(tui: &mut Tui, metrics: AboutRowMetrics, state: &mut AppState) {
+fn show_app_info_row(layout_ui: &mut RellUi, metrics: AboutRowMetrics, state: &mut AppState) {
     let has_action = super::about_tab::about_app_has_action(state);
     let row = if has_action {
         metrics.row
     } else {
         metrics.app_detail_row
     };
-    row.show(tui, |tui| {
-        show_row_star_cell(tui, row, |ui| {
+    row.show(layout_ui, |layout_ui| {
+        show_row_star_cell(layout_ui, row, |ui| {
             super::about_tab::render_component_project_link(ui, ManagedComponentId::App);
         });
         if has_action {
             show_header_fixed_cell(
-                tui,
+                layout_ui,
                 metrics,
                 metrics.action_width,
                 UiElement::icon_text_button,
@@ -319,20 +329,20 @@ fn show_app_info_row(tui: &mut Tui, metrics: AboutRowMetrics, state: &mut AppSta
 }
 
 fn show_tool_path_row(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     metrics: AboutRowMetrics,
     state: &mut AppState,
     tool: DependencyTool,
 ) {
-    metrics.row.show(tui, |tui| {
+    metrics.row.show(layout_ui, |layout_ui| {
         let cell = metrics.row.star_width_text_box_cell();
-        cell.show(tui, |ui| {
+        cell.show(layout_ui, |ui| {
             let size = cell.measured_size_for_ui(ui);
             super::about_tab::render_tool_path_text_box(ui, state, tool, size);
         });
         if super::about_tab::about_tool_has_action(state, tool) {
             show_header_fixed_cell(
-                tui,
+                layout_ui,
                 metrics,
                 metrics.action_width,
                 UiElement::icon_text_button,
@@ -346,7 +356,7 @@ fn show_tool_path_row(
             );
         }
         show_header_fixed_cell(
-            tui,
+            layout_ui,
             metrics,
             metrics.browse_button_width,
             UiElement::icon_text_button,
@@ -356,19 +366,19 @@ fn show_tool_path_row(
 }
 
 fn show_row_star_cell(
-    tui: &mut Tui,
-    row: xaml_taffy_styles::XamlSingleLineRowLayout,
+    layout_ui: &mut RellUi,
+    row: xaml_rell_styles::XamlSingleLineRowLayout,
     add_contents: impl FnOnce(&mut Ui),
 ) {
     let element = UiElement::stretch_width_stretch_height(LayoutSize::new(0.0, row.height()))
         .with_content_alignment(HorizontalAlignment::Left, VerticalAlignment::Center);
     row.star_width_element_cell(element, 0.0, 1.0)
-        .show_aligned(tui, add_contents);
+        .show(layout_ui, add_contents);
 }
 
 fn show_row_fixed_cell(
-    tui: &mut Tui,
-    row: xaml_taffy_styles::XamlSingleLineRowLayout,
+    layout_ui: &mut RellUi,
+    row: xaml_rell_styles::XamlSingleLineRowLayout,
     width: f32,
     horizontal_alignment: HorizontalAlignment,
     add_contents: impl FnOnce(&mut Ui),
@@ -377,19 +387,19 @@ fn show_row_fixed_cell(
     let element = UiElement::stretch_width_stretch_height(LayoutSize::new(width, row.height()))
         .with_content_alignment(horizontal_alignment, VerticalAlignment::Center);
     row.fixed_width_element_cell(element, width)
-        .show_aligned(tui, add_contents);
+        .show(layout_ui, add_contents);
 }
 
 fn show_header_star_cell(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     metrics: AboutRowMetrics,
     add_contents: impl FnOnce(&mut Ui),
 ) {
-    show_row_star_cell(tui, metrics.row, add_contents);
+    show_row_star_cell(layout_ui, metrics.row, add_contents);
 }
 
 fn show_header_fixed_cell(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     metrics: AboutRowMetrics,
     width: f32,
     make_element: impl FnOnce(LayoutSize) -> UiElement,
@@ -401,5 +411,5 @@ fn show_header_fixed_cell(
     metrics
         .row
         .fixed_width_element_cell(element, width)
-        .show_aligned(tui, add_contents);
+        .show(layout_ui, add_contents);
 }

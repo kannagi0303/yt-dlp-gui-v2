@@ -1,12 +1,12 @@
+use crate::app::ui::rell_host::{LayoutSpec, region};
 use eframe::egui::{self, Align2, Color32, FontId, Image, Rect, Sense, Stroke, TextWrapMode, Ui};
-use egui_taffy::{TuiBuilderLogic as _, taffy, tui};
 
 use crate::app::custom_chrome;
 use crate::app::state::{AboutDetailTarget, AppMode, AppState, AppTab};
 use crate::app::widgets::icon::{AppIcon, icon_image, standard_icon_color};
 
 use super::common::UiText;
-use super::{semantic_ui_metrics, xaml_taffy_styles};
+use super::{semantic_ui_metrics, xaml_rell_styles};
 
 const APP_LOGO_BYTES: &[u8] = include_bytes!("../../../assets/logo.ico");
 
@@ -46,99 +46,106 @@ pub(super) fn render_titlebar(ui: &mut Ui, state: &mut AppState, transparent_bac
         ),
     );
 
-    tui(ui, ui.id().with("custom_chrome_titlebar"))
+    region(ui, ui.scope_id().with("custom_chrome_titlebar"))
+        .titlebar()
         .reserve_width(width)
         .reserve_height(titlebar_height)
-        .style(xaml_taffy_styles::xaml_fixed_height_row_style(
+        .style(xaml_rell_styles::xaml_fixed_height_row_style(
             super::xaml_layout_contracts::SingleLineControlRowContract::new(titlebar_height),
             0.0,
         ))
-        .show(|tui| {
-            tui.style(fixed_cell(
-                semantic_ui_metrics::titlebar_app_icon_cell_width(),
-            ))
-            .ui(render_app_icon);
-            tui.style(title_cell()).ui(render_title_region);
-            if let Some(action) = context_action {
-                tui.style(fixed_cell(
-                    semantic_ui_metrics::titlebar_context_action_button_width(),
+        .show(|layout_ui| {
+            layout_ui
+                .style(fixed_cell(
+                    semantic_ui_metrics::titlebar_app_icon_cell_width(),
                 ))
-                .ui(|ui| render_titlebar_context_action(ui, state, action, navigation_enabled));
+                .ui(render_app_icon);
+            layout_ui.style(title_cell()).ui(render_title_region);
+            if let Some(action) = context_action {
+                layout_ui
+                    .style(fixed_cell(
+                        semantic_ui_metrics::titlebar_context_action_button_width(),
+                    ))
+                    .ui(|ui| render_titlebar_context_action(ui, state, action, navigation_enabled));
             }
             if show_escape_menu {
-                tui.style(fixed_cell(
-                    semantic_ui_metrics::titlebar_escape_button_width(),
-                ))
-                .ui(|ui| render_escape_menu(ui, state, root_rect, navigation_enabled));
+                layout_ui
+                    .style(fixed_cell(
+                        semantic_ui_metrics::titlebar_escape_button_width(),
+                    ))
+                    .ui(|ui| render_escape_menu(ui, state, root_rect, navigation_enabled));
             }
-            tui.style(fixed_cell(
-                semantic_ui_metrics::titlebar_window_button_width(),
-            ))
-            .ui(|ui| {
-                render_caption_control(
-                    ui,
-                    AppIcon::WindowMinimize,
-                    "Minimize",
-                    CaptionButtonKind::Normal,
-                    true,
-                )
-            });
-            tui.style(fixed_cell(
-                semantic_ui_metrics::titlebar_window_button_width(),
-            ))
-            .ui(|ui| {
-                let is_maximized = ui.input(|input| input.viewport().maximized.unwrap_or(false));
-                let icon = if is_maximized {
-                    AppIcon::WindowRestore
-                } else {
-                    AppIcon::WindowMaximize
-                };
-                let hint = if is_maximized { "Restore" } else { "Maximize" };
-                render_caption_control(ui, icon, hint, CaptionButtonKind::Normal, true);
-            });
-            tui.style(fixed_cell(
-                semantic_ui_metrics::titlebar_window_button_width(),
-            ))
-            .ui(|ui| {
-                render_caption_control(
-                    ui,
-                    AppIcon::WindowClose,
-                    "Close",
-                    CaptionButtonKind::Close,
-                    true,
-                )
-            });
+            layout_ui
+                .style(fixed_cell(
+                    semantic_ui_metrics::titlebar_window_button_width(),
+                ))
+                .ui(|ui| {
+                    render_caption_control(
+                        ui,
+                        AppIcon::WindowMinimize,
+                        "Minimize",
+                        CaptionButtonKind::Normal,
+                        true,
+                    )
+                });
+            layout_ui
+                .style(fixed_cell(
+                    semantic_ui_metrics::titlebar_window_button_width(),
+                ))
+                .ui(|ui| {
+                    let is_maximized =
+                        ui.input(|input| input.viewport().maximized.unwrap_or(false));
+                    let icon = if is_maximized {
+                        AppIcon::WindowRestore
+                    } else {
+                        AppIcon::WindowMaximize
+                    };
+                    let hint = if is_maximized { "Restore" } else { "Maximize" };
+                    render_caption_control(ui, icon, hint, CaptionButtonKind::Normal, true);
+                });
+            layout_ui
+                .style(fixed_cell(
+                    semantic_ui_metrics::titlebar_window_button_width(),
+                ))
+                .ui(|ui| {
+                    render_caption_control(
+                        ui,
+                        AppIcon::WindowClose,
+                        "Close",
+                        CaptionButtonKind::Close,
+                        true,
+                    )
+                });
         });
 }
 
-fn fixed_cell(width: f32) -> taffy::Style {
-    xaml_taffy_styles::xaml_fixed_size_flex_cell_style(
-        width,
-        semantic_ui_metrics::titlebar_height(),
-    )
+fn fixed_cell(width: f32) -> LayoutSpec {
+    xaml_rell_styles::xaml_fixed_size_flex_cell_style(width, semantic_ui_metrics::titlebar_height())
 }
 
-fn title_cell() -> taffy::Style {
-    xaml_taffy_styles::xaml_weighted_width_stretch_height_cell_style(1.0)
+fn title_cell() -> LayoutSpec {
+    xaml_rell_styles::xaml_weighted_width_stretch_height_cell_style(1.0)
 }
 
 fn cell_rect(ui: &Ui) -> Rect {
-    let mut rect = ui.max_rect();
-    rect.max.y = rect.min.y + semantic_ui_metrics::titlebar_height();
-    rect
+    ui.max_rect()
 }
 
 fn render_app_icon(ui: &mut Ui) {
     let rect = cell_rect(ui);
-    let icon_rect = Rect::from_min_size(
-        egui::pos2(
-            rect.left() + semantic_ui_metrics::titlebar_app_icon_left_margin(),
-            rect.center().y - semantic_ui_metrics::titlebar_app_icon_size() / 2.0,
+    let parts = [
+        (
+            egui_rell::LayoutLength::Pixel(semantic_ui_metrics::titlebar_app_icon_left_margin()),
+            0.,
         ),
-        egui::vec2(
-            semantic_ui_metrics::titlebar_app_icon_size(),
-            semantic_ui_metrics::titlebar_app_icon_size(),
-        ),
+        (egui_rell::LayoutLength::Star(1.), 0.),
+    ];
+    let cell = egui_rell::split_strip(rect, egui_rell::template::TemplateAxis::Cols, &parts)
+        .nth(1)
+        .unwrap();
+    let icon_rect = Align2::LEFT_CENTER.align_size_within_rect(
+        egui::Vec2::splat(semantic_ui_metrics::titlebar_app_icon_size()),
+        cell,
     );
     ui.put(
         icon_rect,
@@ -155,7 +162,7 @@ fn render_title_region(ui: &mut Ui) {
     let rect = cell_rect(ui);
     let response = ui.interact(
         rect,
-        ui.id().with("title_drag_region"),
+        ui.scope_id().with("title_drag_region"),
         Sense::click_and_drag(),
     );
 
@@ -431,7 +438,7 @@ fn caption_icon_button(
     } else {
         Sense::hover()
     };
-    let response = ui.interact(rect, ui.id().with(hover_text), sense);
+    let response = ui.interact(rect, ui.scope_id().with(hover_text), sense);
 
     if enabled && response.is_pointer_button_down_on() {
         ui.painter().rect_filled(

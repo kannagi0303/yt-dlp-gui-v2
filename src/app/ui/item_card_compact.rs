@@ -1,4 +1,4 @@
-use eframe::egui::{Align, Ui};
+use eframe::egui::Ui;
 
 use crate::app::state::{
     AppState, ItemTitleVisualState, MusicItemCacheActivity, ThumbnailRenderSource,
@@ -89,9 +89,6 @@ pub(super) fn render_music_queue_item_row(
         },
     );
 
-    if state.take_music_scroll_to_item_request(item_id) {
-        output.response.scroll_to_me(Some(Align::Center));
-    }
     if output.play_clicked {
         state.play_music_item(item_id);
     }

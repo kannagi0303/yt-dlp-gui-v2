@@ -25,8 +25,7 @@ pub(super) fn render_log_tab(ui: &mut Ui, state: &mut AppState) {
     let command_height = command_viewer_height(ui, state, available.x, available.y);
     let command_gap = command_viewer_gap(command_height);
     let header_height = semantic_ui_metrics::processing_log_table_header_row_height();
-    let widths = processing_log_table::measure_log_table_widths(ui, state);
-    let layout = processing_log_table::log_table_layout(&widths, available.x);
+    let layout = processing_log_table::measure_log_table_widths(ui, state);
     let (root_rect, _) = ui.allocate_exact_size(available, egui::Sense::hover());
     let template = processing_log_template(header_height, command_gap, command_height);
     let mut auto_main_size = |_: &ProcessingLogNode, _: TemplateAxis, _: f32| 0.0;

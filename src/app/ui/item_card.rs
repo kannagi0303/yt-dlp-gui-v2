@@ -1,8 +1,8 @@
+use super::xaml_layout_contracts::RowMeasurements as _;
+use crate::app::ui::rell_host::{LayoutSpec, RellUi};
 use eframe::egui::{
     self, RichText, Sense, Spinner, TextEdit, TextStyle, TextWrapMode, Ui, WidgetText,
 };
-use egui_extras::{Size, StripBuilder};
-use egui_taffy::{Tui, TuiBuilderLogic as _, taffy};
 
 use crate::app::site_icon::{SiteIcon, site_icon_image, yt_dlp_site_icon};
 use crate::app::state::{AppState, FormatPickerKind, ItemTitleVisualState, ThumbnailRenderSource};
@@ -17,7 +17,7 @@ use super::item_card_output_actions::{draw_output_action_arrow_button, row_outpu
 use super::item_card_template::{item_detail_column_style, item_thumbnail_column_style};
 use super::item_card_thumbnail::paint_thumbnail_image_layers;
 use super::xaml_layout_contracts::{LayoutLength, LayoutSize, SingleLineControlRowContract};
-use super::{semantic_ui_metrics, xaml_taffy_styles};
+use super::{semantic_ui_metrics, xaml_rell_styles};
 
 pub(super) fn item_card_field_row_contract() -> SingleLineControlRowContract {
     semantic_ui_metrics::xaml_single_line_control_row_contract_from_height(
@@ -83,7 +83,7 @@ fn item_card_layout_size_to_vec2(size: LayoutSize) -> egui::Vec2 {
 }
 
 pub(super) fn render_video_queue_item(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     index: usize,
 ) -> super::batch_list_template::QueueCardActions {
@@ -91,7 +91,7 @@ pub(super) fn render_video_queue_item(
     let mut pending_cancel_item_id = None;
     let mut pending_export = None;
     let item_id = state.queue_items[index].id;
-    let ui = tui.egui_ui();
+    let ui = layout_ui.egui_ui();
     let title = state.item_title_text(index);
     let title_hover = title.clone();
     let title_state = state.item_title_visual_state(index);
@@ -116,7 +116,8 @@ pub(super) fn render_video_queue_item(
     let show_section_row = state.item_shows_download_section_row(index);
     let section_summary = state.selected_download_section_summary(index);
     let item_error_text = state.item_error_text(index);
-    let awaiting_delivery = !item_locked && item_error_text.is_none()
+    let awaiting_delivery = !item_locked
+        && item_error_text.is_none()
         && state.queue_items[index].pending_delivery.is_some();
     let item_label_width = visible_item_label_width(
         ui,
@@ -128,10 +129,10 @@ pub(super) fn render_video_queue_item(
     );
 
     super::item_card_template::show_queue_card(
-        tui,
+        layout_ui,
         ("normal-item-card", item_id),
-        |tui, item_hovered| {
-            super::item_card_template::show_card_thumbnail(tui, site_icon, |ui| {
+        |layout_ui, item_hovered| {
+            super::item_card_template::show_card_thumbnail(layout_ui, site_icon, |ui| {
                 let thumbnail_url = state.item_thumbnail_url(index).to_owned();
                 let thumbnail_hint = state
                     .localized_thumbnail_hint(state.item_thumbnail_hint(index))
@@ -153,126 +154,139 @@ pub(super) fn render_video_queue_item(
                 );
             });
 
-            tui.style(item_detail_column_style()).add(|tui| {
-                let ui = tui.egui_ui();
-                let header_height =
-                    item_header_height(ui, &title, title_loading, None, ui.available_width());
-                let visible_body_rows = visible_item_body_rows(
-                    use_seed_compact_layout,
-                    show_audio_row,
-                    show_subtitle_row,
-                    show_section_row,
-                    item_error_text.is_some() || awaiting_delivery,
-                );
-                let body_target_height =
-                    semantic_ui_metrics::item_card_body_target_height_for_header_height(
-                        header_height,
+            layout_ui
+                .style(item_detail_column_style())
+                .add(|layout_ui| {
+                    let ui = layout_ui.egui_ui();
+                    let header_height =
+                        item_header_height(ui, &title, title_loading, None, ui.available_width());
+                    let visible_body_rows = visible_item_body_rows(
+                        use_seed_compact_layout,
+                        show_audio_row,
+                        show_subtitle_row,
+                        show_section_row,
+                        item_error_text.is_some() || awaiting_delivery,
                     );
-                let body_content_height =
-                    semantic_ui_metrics::item_card_body_content_height_for_visible_row_count(
-                        visible_body_rows,
-                    );
-                let body_spacer =
-                    semantic_ui_metrics::item_card_body_spacer_height_for_target_and_content(
-                        body_target_height,
-                        body_content_height,
-                    );
-                let error_color = accent_red_for_ui(ui);
-                let pending_color = ui.visuals().text_color();
+                    let body_target_height =
+                        semantic_ui_metrics::item_card_body_target_height_for_header_height(
+                            header_height,
+                        );
+                    let body_content_height =
+                        semantic_ui_metrics::item_card_body_content_height_for_visible_row_count(
+                            visible_body_rows,
+                        );
+                    let body_spacer =
+                        semantic_ui_metrics::item_card_body_spacer_height_for_target_and_content(
+                            body_target_height,
+                            body_content_height,
+                        );
+                    let error_color = accent_red_for_ui(ui);
+                    let pending_color = ui.visuals().text_color();
 
-                if item_header_row(
-                    tui,
-                    &title,
-                    &title_hover,
-                    title_state,
-                    title_loading,
-                    None,
-                    header_height,
-                    state.item_can_remove(index),
-                    item_hovered,
-                    item_cancellable,
-                    state.item_download_stopping(item_id),
-                    state.ui_i18n_text_for_key(if state.item_download_stopping(item_id) {
-                        "action.stopping"
-                    } else if item_cancellable {
-                        "action.stop"
-                    } else {
-                        "action.clear"
-                    }),
-                ) {
-                    if item_cancellable {
-                        pending_cancel_item_id = Some(item_id);
-                    } else {
-                        pending_remove_item_id = Some(item_id);
+                    if item_header_row(
+                        layout_ui,
+                        &title,
+                        &title_hover,
+                        title_state,
+                        title_loading,
+                        None,
+                        header_height,
+                        state.item_can_remove(index),
+                        item_hovered,
+                        item_cancellable,
+                        state.item_download_stopping(item_id),
+                        state.ui_i18n_text_for_key(if state.item_download_stopping(item_id) {
+                            "action.stopping"
+                        } else if item_cancellable {
+                            "action.stop"
+                        } else {
+                            "action.clear"
+                        }),
+                    ) {
+                        if item_cancellable {
+                            pending_cancel_item_id = Some(item_id);
+                        } else {
+                            pending_remove_item_id = Some(item_id);
+                        }
                     }
-                }
-                if !use_seed_compact_layout {
-                    item_format_summary_row(
-                        tui,
-                        item_label_width,
-                        state.ui_i18n_text_for_key(UiText::VIDEO),
-                        &state.localize_message(&video_summary),
-                        video_progress,
-                        show_av_progress,
-                        !item_locked,
-                        state.item_can_export(index, DownloadTargetKind::Video),
-                        || state.open_format_picker(index, FormatPickerKind::Video),
-                        || pending_export = Some((item_id, DownloadTargetKind::Video)),
-                    );
-                    if show_audio_row {
+                    if !use_seed_compact_layout {
                         item_format_summary_row(
-                            tui,
+                            layout_ui,
                             item_label_width,
-                            state.ui_i18n_text_for_key(UiText::AUDIO),
-                            &state.localize_message(&audio_summary),
-                            audio_progress,
+                            state.ui_i18n_text_for_key(UiText::VIDEO),
+                            &state.localize_message(&video_summary),
+                            video_progress,
                             show_av_progress,
-                            !audio_locked && !item_locked,
-                            state.item_can_export(index, DownloadTargetKind::Audio),
-                            || state.open_format_picker(index, FormatPickerKind::Audio),
-                            || pending_export = Some((item_id, DownloadTargetKind::Audio)),
-                        );
-                    }
-                    if show_subtitle_row {
-                        item_format_summary_row(
-                            tui,
-                            item_label_width,
-                            state.ui_i18n_text_for_key(UiText::SUBTITLE),
-                            &state.localize_message(&subtitle_summary),
-                            subtitle_progress,
-                            show_subtitle_progress,
                             !item_locked,
-                            state.item_can_export(index, DownloadTargetKind::Subtitle),
-                            || state.open_format_picker(index, FormatPickerKind::Subtitle),
-                            || pending_export = Some((item_id, DownloadTargetKind::Subtitle)),
+                            state.item_can_export(index, DownloadTargetKind::Video),
+                            || state.open_format_picker(index, FormatPickerKind::Video),
+                            || pending_export = Some((item_id, DownloadTargetKind::Video)),
                         );
+                        if show_audio_row {
+                            item_format_summary_row(
+                                layout_ui,
+                                item_label_width,
+                                state.ui_i18n_text_for_key(UiText::AUDIO),
+                                &state.localize_message(&audio_summary),
+                                audio_progress,
+                                show_av_progress,
+                                !audio_locked && !item_locked,
+                                state.item_can_export(index, DownloadTargetKind::Audio),
+                                || state.open_format_picker(index, FormatPickerKind::Audio),
+                                || pending_export = Some((item_id, DownloadTargetKind::Audio)),
+                            );
+                        }
+                        if show_subtitle_row {
+                            item_format_summary_row(
+                                layout_ui,
+                                item_label_width,
+                                state.ui_i18n_text_for_key(UiText::SUBTITLE),
+                                &state.localize_message(&subtitle_summary),
+                                subtitle_progress,
+                                show_subtitle_progress,
+                                !item_locked,
+                                state.item_can_export(index, DownloadTargetKind::Subtitle),
+                                || state.open_format_picker(index, FormatPickerKind::Subtitle),
+                                || pending_export = Some((item_id, DownloadTargetKind::Subtitle)),
+                            );
+                        }
+                        if show_section_row {
+                            item_download_section_summary_row(
+                                layout_ui,
+                                item_label_width,
+                                state.ui_i18n_text_for_key(UiText::SECTION),
+                                &state.localize_message(&section_summary),
+                                !item_locked,
+                                || state.open_format_picker(index, FormatPickerKind::Section),
+                            );
+                        }
                     }
-                    if show_section_row {
-                        item_download_section_summary_row(
-                            tui,
+                    if let Some(error_text) = item_error_text.as_deref() {
+                        item_status_message_row(
+                            layout_ui,
                             item_label_width,
-                            state.ui_i18n_text_for_key(UiText::SECTION),
-                            &state.localize_message(&section_summary),
-                            !item_locked,
-                            || state.open_format_picker(index, FormatPickerKind::Section),
+                            state.ui_i18n_text_for_key("item.error"),
+                            &state.localize_message(error_text),
+                            error_color,
+                        );
+                    } else if awaiting_delivery {
+                        item_status_message_row(
+                            layout_ui,
+                            item_label_width,
+                            "",
+                            state.ui_i18n_text_for_key("item.status.awaiting_delivery"),
+                            pending_color,
                         );
                     }
-                }
-                if let Some(error_text) = item_error_text.as_deref() {
-                    item_status_message_row(
-                        tui,
+                    item_rell_spacer(layout_ui, body_spacer);
+                    item_file_name_input_row(
+                        layout_ui,
+                        state,
+                        index,
+                        !item_locked,
                         item_label_width,
-                        state.ui_i18n_text_for_key("item.error"),
-                        &state.localize_message(error_text),
-                        error_color,
                     );
-                } else if awaiting_delivery {
-                    item_status_message_row(tui, item_label_width, "",
-                        state.ui_i18n_text_for_key("item.status.awaiting_delivery"), pending_color);
-                }
-                item_taffy_spacer(tui, body_spacer);
-                item_file_name_input_row(tui, state, index, !item_locked, item_label_width);
-            });
+                });
         },
     );
     super::batch_list_template::QueueCardActions {
@@ -315,180 +329,119 @@ pub(super) fn render_clear_queue_button(ui: &mut Ui, state: &mut AppState) {
 }
 
 pub(super) fn render_empty_batch_item_card(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &AppState,
     metadata: &crate::domain::VideoMetadata,
 ) {
     let item_label_width =
-        visible_item_label_width(tui.egui_ui(), state, false, true, false, false);
-    super::item_card_template::show_queue_card(tui, "empty-batch-item-card", |tui, _| {
-        tui.style(item_thumbnail_column_style()).ui(|ui| {
-            row_thumbnail(
-                ui,
-                state,
-                &metadata.thumbnail_url,
-                state
-                    .localized_thumbnail_hint(&metadata.thumbnail_hint)
-                    .as_ref(),
-                &metadata.duration_text,
-                ThumbnailRenderSource::DirectUrl,
-            );
-        });
-        tui.style(item_detail_column_style()).ui(|ui| {
-            let header_title = state.ui_i18n_text_for_key("item.add_a_video_url");
-            let header_height =
-                item_header_height(ui, header_title, false, None, ui.available_width());
-            let visible_body_rows = 3usize;
-            let body_target_height =
-                semantic_ui_metrics::item_card_body_target_height_for_header_height(header_height);
-            let body_content_height =
-                semantic_ui_metrics::item_card_body_content_height_for_visible_row_count(
-                    visible_body_rows,
+        visible_item_label_width(layout_ui.egui_ui(), state, false, true, false, false);
+    super::item_card_template::show_queue_card(
+        layout_ui,
+        "empty-batch-item-card",
+        |layout_ui, _| {
+            layout_ui.style(item_thumbnail_column_style()).ui(|ui| {
+                row_thumbnail(
+                    ui,
+                    state,
+                    &metadata.thumbnail_url,
+                    state
+                        .localized_thumbnail_hint(&metadata.thumbnail_hint)
+                        .as_ref(),
+                    &metadata.duration_text,
+                    ThumbnailRenderSource::DirectUrl,
                 );
-            let body_spacer =
-                semantic_ui_metrics::item_card_body_spacer_height_for_target_and_content(
-                    body_target_height,
-                    body_content_height,
-                );
-
-            let _ = row_item_header(
-                ui,
-                header_title,
-                "",
-                ItemTitleVisualState::Pending,
-                false,
-                header_height,
-                false,
-                false,
-            );
-            row_empty_format_summary(
-                ui,
-                item_label_width,
-                state.ui_i18n_text_for_key(UiText::VIDEO),
-                state.ui_i18n_text_for_key("item.after_adding_choose_the_video_format_here"),
-            );
-            row_empty_format_summary(
-                ui,
-                item_label_width,
-                state.ui_i18n_text_for_key(UiText::AUDIO),
-                state.ui_i18n_text_for_key("item.after_adding_choose_the_audio_format_here"),
-            );
-            ui.add_space(body_spacer);
-            row_empty_file_name_placeholder(ui, state, "", item_label_width);
-        });
-    });
-}
-
-fn row_item_header(
-    ui: &mut Ui,
-    title: &str,
-    hover_url: &str,
-    state: ItemTitleVisualState,
-    loading: bool,
-    row_height: f32,
-    delete_enabled: bool,
-    item_hovered: bool,
-) -> bool {
-    let delete_button_width =
-        semantic_ui_metrics::item_card_title_delete_button_width_from_current_control_metrics(ui);
-    let mut delete_clicked = false;
-
-    ui.allocate_ui(egui::vec2(ui.available_width(), row_height), |ui| {
-        StripBuilder::new(ui)
-            .size(
-                Size::remainder()
-                    .at_least(semantic_ui_metrics::item_card_zero_remainder_column_minimum_width()),
-            )
-            .size(Size::exact(delete_button_width))
-            .horizontal(|mut strip| {
-                strip.cell(|ui| {
-                    row_item_title(ui, title, hover_url, state, loading, None);
-                });
-                strip.cell(|ui| {
-                    ui.vertical(|ui| {
-                        ui.add_space(semantic_ui_metrics::item_card_title_delete_top_padding());
-                        let response = ui.add_enabled(
-                            delete_enabled,
-                            draw_delete_icon_button(delete_button_width, item_hovered),
+            });
+            layout_ui
+                .style(item_detail_column_style())
+                .add(|layout_ui| {
+                    let ui = layout_ui.egui_ui();
+                    let header_title = state.ui_i18n_text_for_key("item.add_a_video_url");
+                    let header_height =
+                        item_header_height(ui, header_title, false, None, ui.available_width());
+                    let visible_body_rows = 3usize;
+                    let body_target_height =
+                        semantic_ui_metrics::item_card_body_target_height_for_header_height(
+                            header_height,
                         );
-                        if response.clicked() {
-                            delete_clicked = true;
-                        }
-                    });
-                });
-            });
-    });
+                    let body_content_height =
+                        semantic_ui_metrics::item_card_body_content_height_for_visible_row_count(
+                            visible_body_rows,
+                        );
+                    let body_spacer =
+                        semantic_ui_metrics::item_card_body_spacer_height_for_target_and_content(
+                            body_target_height,
+                            body_content_height,
+                        );
 
-    delete_clicked
+                    item_header_row(
+                        layout_ui,
+                        header_title,
+                        "",
+                        ItemTitleVisualState::Pending,
+                        false,
+                        None,
+                        header_height,
+                        false,
+                        false,
+                        false,
+                        false,
+                        "",
+                    );
+                    for (key, summary) in [
+                        (
+                            UiText::VIDEO,
+                            "item.after_adding_choose_the_video_format_here",
+                        ),
+                        (
+                            UiText::AUDIO,
+                            "item.after_adding_choose_the_audio_format_here",
+                        ),
+                    ] {
+                        empty_field_row(
+                            layout_ui,
+                            item_label_width,
+                            state.ui_i18n_text_for_key(key),
+                            Some(state.ui_i18n_text_for_key(summary)),
+                        );
+                    }
+                    item_rell_spacer(layout_ui, body_spacer);
+                    empty_field_row(
+                        layout_ui,
+                        item_label_width,
+                        state.ui_i18n_text_for_key(UiText::FILE_NAME),
+                        None,
+                    );
+                });
+        },
+    );
 }
 
-fn row_empty_format_summary(ui: &mut Ui, label_width: f32, label: &str, summary: &str) {
-    let row_contract = item_card_field_row_contract();
-    let row_height = row_contract.height;
-    let action_width = item_card_action_column_width_for_row(row_contract);
-
-    ui.allocate_ui(egui::vec2(ui.available_width(), row_height), |ui| {
-        let original_spacing_x = ui.spacing().item_spacing.x;
-        ui.spacing_mut().item_spacing.x = semantic_ui_metrics::item_card_detail_column_gap();
-        StripBuilder::new(ui)
-            .size(Size::exact(label_width))
-            .size(
-                Size::remainder()
-                    .at_least(semantic_ui_metrics::item_card_remainder_column_minimum_width())
-                    .at_most(semantic_ui_metrics::item_card_remainder_column_maximum_width()),
-            )
-            .size(Size::exact(action_width))
-            .horizontal(|mut strip| {
-                strip.cell(|ui| {
-                    cell_label_right(ui, label);
-                });
-                strip.cell(|ui| {
-                    let _ = draw_picker_summary(ui, summary, 0.0, false, row_height, false);
-                });
-                strip.cell(|ui| {
-                    ui.set_max_width(action_width);
-                    draw_download_icon_button(ui, row_height, false);
-                });
-            });
-        ui.spacing_mut().item_spacing.x = original_spacing_x;
-    });
-}
-
-fn row_empty_file_name_placeholder(ui: &mut Ui, state: &AppState, value: &str, label_width: f32) {
-    let row_contract = item_card_field_row_contract();
-    let row_height = row_contract.height;
-    let action_width = item_card_action_column_width_for_row(row_contract);
-    let placeholder = value.to_owned();
-
-    ui.allocate_ui(egui::vec2(ui.available_width(), row_height), |ui| {
-        let original_spacing_x = ui.spacing().item_spacing.x;
-        ui.spacing_mut().item_spacing.x = semantic_ui_metrics::item_card_detail_column_gap();
-        StripBuilder::new(ui)
-            .size(Size::exact(label_width))
-            .size(
-                Size::remainder()
-                    .at_least(semantic_ui_metrics::item_card_remainder_column_minimum_width())
-                    .at_most(semantic_ui_metrics::item_card_remainder_column_maximum_width()),
-            )
-            .size(Size::exact(action_width))
-            .horizontal(|mut strip| {
-                strip.cell(|ui| {
-                    cell_label_right(ui, state.ui_i18n_text_for_key(UiText::FILE_NAME));
-                });
-                strip.cell(|ui| {
-                    let _ = draw_file_name_display(ui, &placeholder, row_height, 0.0, false);
-                });
-                strip.cell(|ui| {
-                    ui.set_max_width(action_width);
-                    draw_output_action_arrow_button(ui, row_height, false);
-                });
-            });
-        ui.spacing_mut().item_spacing.x = original_spacing_x;
+fn empty_field_row(tree: &mut RellUi, label_width: f32, label: &str, summary: Option<&str>) {
+    let row = item_card_field_row_contract();
+    let action = item_card_action_column_width_for_row(row);
+    tree.style(item_row_style(row.height, action)).add(|cells| {
+        cells
+            .style(item_fixed_cell_style(label_width))
+            .ui(|ui| cell_label_right(ui, label));
+        cells.style(item_flex_cell_style()).ui(|ui| {
+            if let Some(text) = summary {
+                let _ = draw_picker_summary(ui, text, 0., false, row.height, false);
+            } else {
+                let _ = draw_file_name_display(ui, "", row.height, 0., false);
+            }
+        });
+        cells.style(item_fixed_cell_style(action)).ui(|ui| {
+            if summary.is_some() {
+                draw_download_icon_button(ui, row.height, false);
+            } else {
+                draw_output_action_arrow_button(ui, row.height, false);
+            }
+        });
     });
 }
 
 pub(super) fn item_header_row(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     title: &str,
     hover_url: &str,
     state: ItemTitleVisualState,
@@ -504,101 +457,108 @@ pub(super) fn item_header_row(
     let action_size = item_card_action_icon_button_size_for_row(item_card_field_row_contract());
     let mut delete_clicked = false;
 
-    tui.style(item_row_style(row_height, action_size.width))
-        .add(|tui| {
-            tui.style(item_flex_cell_style()).ui(|ui| {
-                row_item_title(ui, title, hover_url, state, loading, site_icon);
-            });
-            tui.style(xaml_taffy_styles::xaml_fixed_size_flex_cell_style(
-                action_size.width,
-                action_size.height,
-            ))
-            .ui(|ui| {
-                let (icon, color, enabled) = if cancellable {
-                    (AppIcon::Stop, ui.visuals().text_color(), !stopping)
-                } else {
-                    (AppIcon::WindowClose, accent_red_for_ui(ui), delete_enabled)
+    layout_ui
+        .style(item_row_style(row_height, action_size.width))
+        .add(|layout_ui| {
+            if let Some(icon) = site_icon {
+                layout_ui
+                    .style(item_fixed_cell_style(
+                        semantic_ui_metrics::item_card_title_site_icon_column_width(),
+                    ))
+                    .ui(|ui| {
+                        ui.add(site_icon_image(
+                            icon,
+                            semantic_ui_metrics::item_card_title_site_icon_size(),
+                        ));
+                    });
+            }
+            if loading {
+                let width = semantic_ui_metrics::item_card_title_spinner_width_from_current_spacing(
+                    layout_ui.egui_ui(),
+                );
+                let mut spinner = item_fixed_cell_style(width);
+                spinner.layout.vertical_alignment = egui_rell::VerticalAlignment::Center;
+                layout_ui.style(spinner).ui(|ui| {
+                    ui.add(
+                        Spinner::new().size(semantic_ui_metrics::item_card_title_spinner_size()),
+                    );
+                });
+            }
+            layout_ui.style(item_flex_cell_style()).ui(|ui| {
+                let color = match state {
+                    ItemTitleVisualState::Default => ui.visuals().text_color(),
+                    ItemTitleVisualState::Pending => ui.visuals().weak_text_color(),
+                    ItemTitleVisualState::Ready => accent_blue_for_ui(ui),
+                    ItemTitleVisualState::Completed => accent_green_for_ui(ui),
+                    ItemTitleVisualState::Failed => accent_red_for_ui(ui),
                 };
-                let response = ui
-                    .add_enabled_ui(enabled, |ui| {
-                        // Image-only controls use the compact template slot.
-                        ui.spacing_mut().button_padding = egui::Vec2::ZERO;
-                        ui.add_sized(
-                            item_card_layout_size_to_vec2(action_size),
-                            egui::Button::new(icon_image(
-                                icon,
-                                semantic_ui_metrics::item_card_delete_icon_size(),
-                                color,
-                            ))
-                            .small()
-                            .corner_radius(semantic_ui_metrics::item_card_icon_button_corner_radius()),
-                        )
-                    })
-                    .inner
-                    .on_hover_text(action_tooltip);
-                if response.clicked() {
-                    delete_clicked = true;
-                }
+                row_item_title_text(ui, title, hover_url, color);
+            });
+            layout_ui
+                .style(xaml_rell_styles::xaml_fixed_size_flex_cell_style(
+                    action_size.width,
+                    action_size.height,
+                ))
+                .ui(|ui| {
+                    let (icon, color, enabled) = if cancellable {
+                        (AppIcon::Stop, ui.visuals().text_color(), !stopping)
+                    } else {
+                        (AppIcon::WindowClose, accent_red_for_ui(ui), delete_enabled)
+                    };
+                    let response = ui
+                        .add_enabled_ui(enabled, |ui| {
+                            // Image-only controls use the compact template slot.
+                            ui.spacing_mut().button_padding = egui::Vec2::ZERO;
+                            ui.add_sized(
+                                item_card_layout_size_to_vec2(action_size),
+                                egui::Button::new(icon_image(
+                                    icon,
+                                    semantic_ui_metrics::item_card_delete_icon_size(),
+                                    color,
+                                ))
+                                .small()
+                                .corner_radius(
+                                    semantic_ui_metrics::item_card_icon_button_corner_radius(),
+                                ),
+                            )
+                        })
+                        .inner
+                        .on_hover_text(action_tooltip);
+                    if response.clicked() {
+                        delete_clicked = true;
+                    }
                 });
         });
 
     delete_clicked
 }
 
-fn item_format_row_style(row_height: f32, action_width: f32) -> taffy::Style {
+fn item_format_row_style(row_height: f32, action_width: f32) -> LayoutSpec {
     item_row_style(row_height, action_width)
 }
 
-pub(super) fn item_row_style(height: f32, _action_width: f32) -> taffy::Style {
-    xaml_taffy_styles::xaml_fixed_height_row_style(
+pub(super) fn item_row_style(height: f32, _action_width: f32) -> LayoutSpec {
+    xaml_rell_styles::xaml_fixed_height_row_style(
         SingleLineControlRowContract::new(height),
         semantic_ui_metrics::item_card_detail_column_gap(),
     )
 }
 
-pub(super) fn item_fixed_cell_style(width: f32) -> taffy::Style {
-    xaml_taffy_styles::xaml_fixed_width_stretch_height_gap_style(width)
+pub(super) fn item_fixed_cell_style(width: f32) -> LayoutSpec {
+    xaml_rell_styles::xaml_fixed_width_stretch_height_gap_style(width)
 }
 
-pub(super) fn item_flex_cell_style() -> taffy::Style {
-    xaml_taffy_styles::xaml_flex_spacer_cell_style(SingleLineControlRowContract::new(1.0))
+pub(super) fn item_flex_cell_style() -> LayoutSpec {
+    xaml_rell_styles::xaml_flex_spacer_cell_style(SingleLineControlRowContract::new(1.0))
 }
 
-fn item_taffy_spacer(tui: &mut Tui, height: f32) {
+fn item_rell_spacer(layout_ui: &mut RellUi, height: f32) {
     if height <= 0.0 {
         return;
     }
-    tui.style(xaml_taffy_styles::xaml_fixed_height_block_style(height))
+    layout_ui
+        .style(xaml_rell_styles::xaml_fixed_height_block_style(height))
         .ui(|_| {});
-}
-
-fn draw_delete_icon_button(width: f32, item_hovered: bool) -> impl egui::Widget {
-    move |ui: &mut Ui| {
-        let row_height = ui.spacing().interact_size.y;
-        let desired_size = egui::vec2(width, row_height);
-        let (rect, response) = ui.allocate_exact_size(desired_size, Sense::click());
-        let visuals = ui.style().interact(&response);
-        let icon_color = if response.hovered() || item_hovered {
-            accent_red_for_ui(ui)
-        } else {
-            ui.visuals().weak_text_color()
-        };
-
-        ui.painter().rect(
-            rect,
-            semantic_ui_metrics::item_card_icon_button_corner_radius(),
-            visuals.bg_fill,
-            visuals.bg_stroke,
-            egui::StrokeKind::Outside,
-        );
-
-        let icon_size = semantic_ui_metrics::item_card_delete_icon_size();
-        let icon_rect =
-            egui::Rect::from_center_size(rect.center(), egui::vec2(icon_size, icon_size));
-        icon_image(AppIcon::WindowClose, icon_size, icon_color).paint_at(ui, icon_rect);
-
-        response
-    }
 }
 
 fn visible_item_body_rows(
@@ -703,87 +663,6 @@ pub(super) fn visible_item_label_width(
     semantic_ui_metrics::item_card_visible_label_width_for_translated_label_keys(ui, state, &labels)
 }
 
-fn row_item_title(
-    ui: &mut Ui,
-    title: &str,
-    hover_url: &str,
-    state: ItemTitleVisualState,
-    loading: bool,
-    site_icon: Option<SiteIcon>,
-) {
-    let color = match state {
-        ItemTitleVisualState::Default => ui.visuals().text_color(),
-        ItemTitleVisualState::Pending => ui.visuals().weak_text_color(),
-        ItemTitleVisualState::Ready => accent_blue_for_ui(ui),
-        ItemTitleVisualState::Completed => accent_green_for_ui(ui),
-        ItemTitleVisualState::Failed => accent_red_for_ui(ui),
-    };
-
-    if let Some(site_icon) = site_icon {
-        let icon_width = semantic_ui_metrics::item_card_title_site_icon_column_width();
-        ui.scope(|ui| {
-            ui.spacing_mut().item_spacing.x =
-                semantic_ui_metrics::item_card_title_site_icon_to_text_gap();
-            StripBuilder::new(ui)
-                .size(Size::exact(icon_width))
-                .size(
-                    Size::remainder().at_least(
-                        semantic_ui_metrics::item_card_zero_remainder_column_minimum_width(),
-                    ),
-                )
-                .horizontal(|mut strip| {
-                    strip.cell(|ui| {
-                        ui.add(site_icon_image(
-                            site_icon,
-                            semantic_ui_metrics::item_card_title_site_icon_size(),
-                        ));
-                    });
-                    strip.cell(|ui| {
-                        row_item_title_without_site_icon(ui, title, hover_url, color, loading);
-                    });
-                });
-        });
-    } else {
-        row_item_title_without_site_icon(ui, title, hover_url, color, loading);
-    }
-}
-
-fn row_item_title_without_site_icon(
-    ui: &mut Ui,
-    title: &str,
-    hover_url: &str,
-    color: egui::Color32,
-    loading: bool,
-) {
-    if loading {
-        let spinner_width =
-            semantic_ui_metrics::item_card_title_spinner_width_from_current_spacing(ui);
-
-        StripBuilder::new(ui)
-            .size(Size::exact(spinner_width))
-            .size(
-                Size::remainder()
-                    .at_least(semantic_ui_metrics::item_card_zero_remainder_column_minimum_width()),
-            )
-            .horizontal(|mut strip| {
-                strip.cell(|ui| {
-                    ui.vertical(|ui| {
-                        ui.add_space(semantic_ui_metrics::item_card_title_spinner_top_padding());
-                        ui.add(
-                            Spinner::new()
-                                .size(semantic_ui_metrics::item_card_title_spinner_size()),
-                        );
-                    });
-                });
-                strip.cell(|ui| {
-                    row_item_title_text(ui, title, hover_url, color);
-                });
-            });
-    } else {
-        row_item_title_text(ui, title, hover_url, color);
-    }
-}
-
 fn row_item_title_text(ui: &mut Ui, title: &str, _hover_url: &str, color: egui::Color32) {
     ui.vertical(|ui| {
         ui.add_space(semantic_ui_metrics::item_card_title_text_top_padding());
@@ -851,32 +730,28 @@ pub(super) fn row_thumbnail(
 
     ui.painter()
         .rect_filled(rect, 0.0, ui.visuals().faint_bg_color);
+    if !paint_thumbnail_image_layers(ui, rect, &thumbnail_source, thumbnail_url) {
+        match thumbnail_source {
+            ThumbnailRenderSource::Loading => {
+                paint_thumbnail_placeholder(
+                    ui,
+                    rect,
+                    state.ui_i18n_text_for_key("item.loading_thumbnail"),
+                    visuals.fg_stroke.color,
+                );
+            }
+            ThumbnailRenderSource::Failed(_error) => {
+                paint_thumbnail_placeholder(ui, rect, thumbnail_hint, visuals.fg_stroke.color);
+            }
+            ThumbnailRenderSource::None
+            | ThumbnailRenderSource::DirectUrl
+            | ThumbnailRenderSource::Texture(_) => {
+                paint_thumbnail_placeholder(ui, rect, thumbnail_hint, visuals.fg_stroke.color);
+            }
+        }
+    }
     ui.painter()
-        .rect_stroke(rect, 0.0, visuals.bg_stroke, egui::StrokeKind::Outside);
-
-    if paint_thumbnail_image_layers(ui, rect, &thumbnail_source, thumbnail_url) {
-        paint_duration_badge(ui, rect, duration_text);
-        return;
-    }
-
-    match thumbnail_source {
-        ThumbnailRenderSource::Loading => {
-            paint_thumbnail_placeholder(
-                ui,
-                rect,
-                state.ui_i18n_text_for_key("item.loading_thumbnail"),
-                visuals.fg_stroke.color,
-            );
-        }
-        ThumbnailRenderSource::Failed(_error) => {
-            paint_thumbnail_placeholder(ui, rect, thumbnail_hint, visuals.fg_stroke.color);
-        }
-        ThumbnailRenderSource::None
-        | ThumbnailRenderSource::DirectUrl
-        | ThumbnailRenderSource::Texture(_) => {
-            paint_thumbnail_placeholder(ui, rect, thumbnail_hint, visuals.fg_stroke.color);
-        }
-    }
+        .rect_stroke(rect, 0.0, visuals.bg_stroke, egui::StrokeKind::Inside);
     paint_duration_badge(ui, rect, duration_text);
 }
 
@@ -918,6 +793,17 @@ pub(super) fn paint_duration_badge(ui: &Ui, rect: egui::Rect, duration_text: &st
         .galley(badge_rect.min + padding, galley, egui::Color32::WHITE);
 }
 
+// RELL clips each control to its slot. Keep the frame inside that slot,
+// including when the theme changes the stroke on hover or focus.
+fn format_control_stroke(ui: &Ui, response: &egui::Response) -> egui::Stroke {
+    let stroke = ui.style().interact(response).bg_stroke;
+    if stroke.is_empty() {
+        ui.visuals().widgets.noninteractive.bg_stroke
+    } else {
+        stroke
+    }
+}
+
 fn draw_download_icon_button(ui: &mut Ui, row_height: f32, enabled: bool) -> egui::Response {
     let row_contract =
         semantic_ui_metrics::xaml_single_line_control_row_contract_from_height(row_height);
@@ -944,8 +830,8 @@ fn draw_download_icon_button(ui: &mut Ui, row_height: f32, enabled: bool) -> egu
         rect,
         semantic_ui_metrics::item_card_icon_button_corner_radius(),
         visuals.bg_fill,
-        visuals.bg_stroke,
-        egui::StrokeKind::Outside,
+        format_control_stroke(ui, &response),
+        egui::StrokeKind::Inside,
     );
     let icon_size = semantic_ui_metrics::item_card_download_icon_size_for_row_height(rect.height());
     let icon_rect = egui::Rect::from_center_size(rect.center(), egui::vec2(icon_size, icon_size));
@@ -997,12 +883,7 @@ fn draw_picker_summary(
     };
 
     let corner_radius = semantic_ui_metrics::item_card_field_corner_radius();
-    let border =
-        if response.hovered() || response.is_pointer_button_down_on() || response.has_focus() {
-            visuals.bg_stroke
-        } else {
-            ui.visuals().widgets.noninteractive.bg_stroke
-        };
+    let border = format_control_stroke(ui, &response);
     ui.painter().rect_filled(rect, corner_radius, bg_fill);
     if fill_width > 0.0 {
         ui.painter()
@@ -1013,7 +894,7 @@ fn draw_picker_summary(
         corner_radius,
         egui::Color32::TRANSPARENT,
         border,
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
 
     let galley = WidgetText::from(summary).into_galley(
@@ -1055,7 +936,7 @@ fn draw_status_message(
             semantic_ui_metrics::item_card_status_message_stroke_width(),
             color,
         ),
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
 
     let galley = WidgetText::from(message).into_galley(
@@ -1100,7 +981,11 @@ fn file_name_text_edit(
     if predicted_conflict {
         edit = edit.text_color(accent_red_for_ui(ui));
     }
-    ui.add_enabled_ui(enabled, |ui| ui.add_sized(size.to_array(), edit)).inner
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.spacing_mut().interact_size.y = size.height;
+        ui.add_sized(size.to_array(), edit)
+    })
+    .inner
 }
 
 fn draw_file_name_display(
@@ -1138,7 +1023,7 @@ fn draw_file_name_display(
         corner_radius,
         egui::Color32::TRANSPARENT,
         visuals.bg_stroke,
-        egui::StrokeKind::Outside,
+        egui::StrokeKind::Inside,
     );
 
     if !value.is_empty() {
@@ -1165,7 +1050,7 @@ fn draw_file_name_display(
 }
 
 pub(super) fn item_download_section_summary_row(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     label_width: f32,
     label: &str,
     summary: &str,
@@ -1177,19 +1062,24 @@ pub(super) fn item_download_section_summary_row(
     let action_width = item_card_action_column_width_for_row(row_contract);
     let mut choose_clicked = false;
 
-    tui.style(item_format_row_style(row_height, action_width))
-        .add(|tui| {
-            tui.style(item_fixed_cell_style(label_width)).ui(|ui| {
-                cell_label_right(ui, label);
-            });
-            tui.style(item_flex_cell_style()).ui(|ui| {
+    layout_ui
+        .style(item_format_row_style(row_height, action_width))
+        .add(|layout_ui| {
+            layout_ui
+                .style(item_fixed_cell_style(label_width))
+                .ui(|ui| {
+                    cell_label_right(ui, label);
+                });
+            layout_ui.style(item_flex_cell_style()).ui(|ui| {
                 if draw_picker_summary(ui, summary, 0.0, false, row_height, enabled).clicked() {
                     choose_clicked = true;
                 }
             });
-            tui.style(item_fixed_cell_style(action_width)).ui(|ui| {
-                ui.set_max_width(action_width);
-            });
+            layout_ui
+                .style(item_fixed_cell_style(action_width))
+                .ui(|ui| {
+                    ui.set_max_width(action_width);
+                });
         });
 
     if choose_clicked {
@@ -1198,7 +1088,7 @@ pub(super) fn item_download_section_summary_row(
 }
 
 pub(super) fn item_format_summary_row(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     label_width: f32,
     label: &str,
     summary: &str,
@@ -1215,12 +1105,15 @@ pub(super) fn item_format_summary_row(
     let mut choose_clicked = false;
     let mut download_clicked = false;
 
-    tui.style(item_format_row_style(row_height, action_width))
-        .add(|tui| {
-            tui.style(item_fixed_cell_style(label_width)).ui(|ui| {
-                cell_label_right(ui, label);
-            });
-            tui.style(item_flex_cell_style()).ui(|ui| {
+    layout_ui
+        .style(item_format_row_style(row_height, action_width))
+        .add(|layout_ui| {
+            layout_ui
+                .style(item_fixed_cell_style(label_width))
+                .ui(|ui| {
+                    cell_label_right(ui, label);
+                });
+            layout_ui.style(item_flex_cell_style()).ui(|ui| {
                 if draw_picker_summary(
                     ui,
                     summary,
@@ -1234,12 +1127,14 @@ pub(super) fn item_format_summary_row(
                     choose_clicked = true;
                 }
             });
-            tui.style(item_fixed_cell_style(action_width)).ui(|ui| {
-                ui.set_max_width(action_width);
-                if draw_download_icon_button(ui, row_height, download_enabled).clicked() {
-                    download_clicked = true;
-                }
-            });
+            layout_ui
+                .style(item_fixed_cell_style(action_width))
+                .ui(|ui| {
+                    ui.set_max_width(action_width);
+                    if draw_download_icon_button(ui, row_height, download_enabled).clicked() {
+                        download_clicked = true;
+                    }
+                });
         });
 
     if choose_clicked {
@@ -1251,7 +1146,7 @@ pub(super) fn item_format_summary_row(
 }
 
 fn item_status_message_row(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     label_width: f32,
     label: &str,
     message: &str,
@@ -1261,22 +1156,27 @@ fn item_status_message_row(
     let row_height = row_contract.height;
     let action_width = item_card_action_column_width_for_row(row_contract);
 
-    tui.style(item_format_row_style(row_height, action_width))
-        .add(|tui| {
-            tui.style(item_fixed_cell_style(label_width)).ui(|ui| {
-                cell_label_right(ui, label);
-            });
-            tui.style(item_flex_cell_style()).ui(|ui| {
+    layout_ui
+        .style(item_format_row_style(row_height, action_width))
+        .add(|layout_ui| {
+            layout_ui
+                .style(item_fixed_cell_style(label_width))
+                .ui(|ui| {
+                    cell_label_right(ui, label);
+                });
+            layout_ui.style(item_flex_cell_style()).ui(|ui| {
                 let _ = draw_status_message(ui, message, row_height, color);
             });
-            tui.style(item_fixed_cell_style(action_width)).ui(|ui| {
-                ui.set_max_width(action_width);
-            });
+            layout_ui
+                .style(item_fixed_cell_style(action_width))
+                .ui(|ui| {
+                    ui.set_max_width(action_width);
+                });
         });
 }
 
 fn item_file_name_input_row(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     index: usize,
     enabled: bool,
@@ -1287,7 +1187,11 @@ fn item_file_name_input_row(
     let action_width = item_card_action_column_width_for_row(row_contract);
     let output_path = state.item_output_file_path(index);
     let output_action_mode = state.config.output_file_action_mode;
-    let predicted_conflict = if enabled { state.predicted_item_filename_conflict(index) } else { None };
+    let predicted_conflict = if enabled {
+        state.predicted_item_filename_conflict(index)
+    } else {
+        None
+    };
     let file_name_progress = state.item_file_name_progress(index);
     let show_file_name_progress = state.item_file_name_progress_visible(index);
     let container_preference = state.queue_items[index].selection.container_preference;
@@ -1298,12 +1202,15 @@ fn item_file_name_input_row(
     let item_id = state.queue_items[index].id;
     let mut pending_container = None;
 
-    tui.style(item_format_row_style(row_height, action_width))
-        .add(|tui| {
-            tui.style(item_fixed_cell_style(label_width)).ui(|ui| {
-                cell_label_right(ui, state.ui_i18n_text_for_key(UiText::FILE_NAME));
-            });
-            tui.style(item_flex_cell_style()).ui(|ui| {
+    layout_ui
+        .style(item_format_row_style(row_height, action_width))
+        .add(|layout_ui| {
+            layout_ui
+                .style(item_fixed_cell_style(label_width))
+                .ui(|ui| {
+                    cell_label_right(ui, state.ui_i18n_text_for_key(UiText::FILE_NAME));
+                });
+            layout_ui.style(item_flex_cell_style()).ui(|ui| {
                 if enabled {
                     let response = file_name_text_edit(
                         ui,
@@ -1328,36 +1235,39 @@ fn item_file_name_input_row(
                     );
                 }
             });
-            tui.style(item_fixed_cell_style(
-                semantic_ui_metrics::item_card_output_container_picker_width(),
-            ))
-            .ui(|ui| {
-                pending_container = draw_item_output_container_picker(
-                    ui,
-                    item_id,
-                    container_preference,
-                    resolved_container.as_deref(),
-                    container_picker_enabled,
-                    supports_mp4_container,
-                    supports_webm_container,
-                );
-            });
-            tui.style(item_fixed_cell_style(action_width)).ui(|ui| {
-                ui.set_max_width(action_width);
-                if enabled {
-                    if let Some(output_path) = output_path.as_deref() {
-                        row_output_action_button(
-                            ui,
-                            state,
-                            output_path,
-                            output_action_mode,
-                            row_height,
-                        );
+            layout_ui
+                .style(item_fixed_cell_style(
+                    semantic_ui_metrics::item_card_output_container_picker_width(),
+                ))
+                .ui(|ui| {
+                    pending_container = draw_item_output_container_picker(
+                        ui,
+                        item_id,
+                        container_preference,
+                        resolved_container.as_deref(),
+                        container_picker_enabled,
+                        supports_mp4_container,
+                        supports_webm_container,
+                    );
+                });
+            layout_ui
+                .style(item_fixed_cell_style(action_width))
+                .ui(|ui| {
+                    ui.set_max_width(action_width);
+                    if enabled {
+                        if let Some(output_path) = output_path.as_deref() {
+                            row_output_action_button(
+                                ui,
+                                state,
+                                output_path,
+                                output_action_mode,
+                                row_height,
+                            );
+                        }
+                    } else {
+                        draw_output_action_arrow_button(ui, row_height, false);
                     }
-                } else {
-                    draw_output_action_arrow_button(ui, row_height, false);
-                }
-            });
+                });
         });
 
     if let Some(container) = pending_container {
@@ -1410,183 +1320,4 @@ pub(super) fn draw_item_output_container_picker(
             .flatten()
     })
     .inner
-}
-
-pub(super) fn row_download_section_summary(
-    ui: &mut Ui,
-    label_width: f32,
-    label: &str,
-    summary: &str,
-    enabled: bool,
-    on_choose: impl FnOnce(),
-) {
-    let row_contract = item_card_field_row_contract();
-    let row_height = row_contract.height;
-    let action_width = item_card_action_column_width_for_row(row_contract);
-    let row_padding_y = semantic_ui_metrics::item_card_field_row_vertical_padding();
-
-    ui.allocate_ui(
-        semantic_ui_metrics::item_card_field_row_total_size_for_available_width(
-            ui.available_width(),
-            row_height,
-        ),
-        |ui| {
-            let original_spacing_x = ui.spacing().item_spacing.x;
-            ui.spacing_mut().item_spacing.x = semantic_ui_metrics::item_card_detail_column_gap();
-            StripBuilder::new(ui)
-                .size(Size::exact(label_width))
-                .size(
-                    Size::remainder()
-                        .at_least(semantic_ui_metrics::item_card_remainder_column_minimum_width())
-                        .at_most(semantic_ui_metrics::item_card_remainder_column_maximum_width()),
-                )
-                .size(Size::exact(action_width))
-                .horizontal(|mut strip| {
-                    strip.cell(|ui| {
-                        ui.add_space(row_padding_y);
-                        let label_size = item_card_field_label_size_for_available_width(
-                            row_contract,
-                            ui.available_width(),
-                        );
-                        ui.allocate_ui(item_card_layout_size_to_vec2(label_size), |ui| {
-                            cell_label_right(ui, label);
-                        });
-                    });
-                    strip.cell(|ui| {
-                        ui.add_space(row_padding_y);
-                        if draw_picker_summary(ui, summary, 0.0, false, row_height, enabled)
-                            .clicked()
-                        {
-                            on_choose();
-                        }
-                    });
-                    strip.cell(|ui| {
-                        ui.add_space(row_padding_y);
-                        ui.set_max_width(action_width);
-                    });
-                });
-            ui.spacing_mut().item_spacing.x = original_spacing_x;
-        },
-    );
-}
-
-pub(super) fn row_format_summary(
-    ui: &mut Ui,
-    label_width: f32,
-    label: &str,
-    summary: &str,
-    progress: f32,
-    show_progress: bool,
-    picker_enabled: bool,
-    download_enabled: bool,
-    on_choose: impl FnOnce(),
-    on_download: impl FnOnce(),
-) {
-    let row_contract = item_card_field_row_contract();
-    let row_height = row_contract.height;
-    let action_width = item_card_action_column_width_for_row(row_contract);
-    let row_padding_y = semantic_ui_metrics::item_card_field_row_vertical_padding();
-
-    ui.allocate_ui(
-        semantic_ui_metrics::item_card_field_row_total_size_for_available_width(
-            ui.available_width(),
-            row_height,
-        ),
-        |ui| {
-            let original_spacing_x = ui.spacing().item_spacing.x;
-            ui.spacing_mut().item_spacing.x = semantic_ui_metrics::item_card_detail_column_gap();
-            StripBuilder::new(ui)
-                .size(Size::exact(label_width))
-                .size(
-                    Size::remainder()
-                        .at_least(semantic_ui_metrics::item_card_remainder_column_minimum_width())
-                        .at_most(semantic_ui_metrics::item_card_remainder_column_maximum_width()),
-                )
-                .size(Size::exact(action_width))
-                .horizontal(|mut strip| {
-                    strip.cell(|ui| {
-                        ui.add_space(row_padding_y);
-                        let label_size = item_card_field_label_size_for_available_width(
-                            row_contract,
-                            ui.available_width(),
-                        );
-                        ui.allocate_ui(item_card_layout_size_to_vec2(label_size), |ui| {
-                            cell_label_right(ui, label);
-                        });
-                    });
-                    strip.cell(|ui| {
-                        ui.add_space(row_padding_y);
-                        if draw_picker_summary(
-                            ui,
-                            summary,
-                            progress,
-                            show_progress,
-                            row_height,
-                            picker_enabled,
-                        )
-                        .clicked()
-                        {
-                            on_choose();
-                        }
-                    });
-                    strip.cell(|ui| {
-                        ui.add_space(row_padding_y);
-                        ui.set_max_width(action_width);
-                        if draw_download_icon_button(ui, row_height, download_enabled).clicked() {
-                            on_download();
-                        }
-                    });
-                });
-            ui.spacing_mut().item_spacing.x = original_spacing_x;
-        },
-    );
-}
-
-fn row_file_name_placeholder(ui: &mut Ui, state: &AppState, value: &str, label_width: f32) {
-    let row_contract = item_card_field_row_contract();
-    let row_height = row_contract.height;
-    let action_width = item_card_action_column_width_for_row(row_contract);
-    let row_padding_y = semantic_ui_metrics::item_card_field_row_vertical_padding();
-    let placeholder = value.to_owned();
-
-    ui.allocate_ui(
-        semantic_ui_metrics::item_card_field_row_total_size_for_available_width(
-            ui.available_width(),
-            row_height,
-        ),
-        |ui| {
-            let original_spacing_x = ui.spacing().item_spacing.x;
-            ui.spacing_mut().item_spacing.x = semantic_ui_metrics::item_card_detail_column_gap();
-            StripBuilder::new(ui)
-                .size(Size::exact(label_width))
-                .size(
-                    Size::remainder()
-                        .at_least(semantic_ui_metrics::item_card_remainder_column_minimum_width())
-                        .at_most(semantic_ui_metrics::item_card_remainder_column_maximum_width()),
-                )
-                .size(Size::exact(action_width))
-                .horizontal(|mut strip| {
-                    strip.cell(|ui| {
-                        ui.add_space(row_padding_y);
-                        let label_size = item_card_field_label_size_for_available_width(
-                            row_contract,
-                            ui.available_width(),
-                        );
-                        ui.allocate_ui(item_card_layout_size_to_vec2(label_size), |ui| {
-                            cell_label_right(ui, state.ui_i18n_text_for_key(UiText::FILE_NAME));
-                        });
-                    });
-                    strip.cell(|ui| {
-                        ui.add_space(row_padding_y);
-                        let _ = draw_file_name_display(ui, &placeholder, row_height, 0.0, false);
-                    });
-                    strip.cell(|ui| {
-                        ui.add_space(row_padding_y);
-                        ui.set_max_width(action_width);
-                        draw_output_action_arrow_button(ui, row_height, false);
-                    });
-                });
-            ui.spacing_mut().item_spacing.x = original_spacing_x;
-        },
-    );
 }

@@ -3,9 +3,9 @@ use super::gallery_range_text;
 use super::xaml_ui_nodes::{TemplateNode, auto, block, cols, fill, fixed_px, gap, rows};
 use super::{semantic_ui_metrics as metrics, xaml_template_renderer as template};
 use crate::app::state::{AppState, GalleryRangeSection};
+use crate::app::ui::rell_host::RellUi;
 use crate::domain::GalleryDownloadRange;
 use eframe::egui::{self, Rect, Ui};
-use egui_taffy::Tui;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Choice {
@@ -72,10 +72,14 @@ impl FilterStage {
     }
 }
 
-pub(super) fn render(slot: template::TemplateBlockSlot, tui: &mut Tui, state: &mut AppState) {
+pub(super) fn render(
+    slot: template::TemplateBlockSlot,
+    layout_ui: &mut RellUi,
+    state: &mut AppState,
+) {
     let language = state.language();
     let section = state.gallery_range_picker.section;
-    let ui = tui.egui_ui();
+    let ui = layout_ui.egui_ui();
     let title_height = ui.text_style_height(&egui::TextStyle::Body);
     let node_height = metrics::format_picker_filter_node_height_from_current_control_metrics(ui);
     let left = FilterStage::resolve(
@@ -183,9 +187,9 @@ pub(super) fn render(slot: template::TemplateBlockSlot, tui: &mut Tui, state: &m
     let mut left_rect = None;
     let mut right_rect = None;
     let mut input_rect = None;
-    template::show_template_tui_block(slot, tui, |tui| {
-        template::show_auto_height_template(tree, tui, &mut |slot, node, tui| {
-            template::show_template_ui_block(slot, tui, |ui| match node {
+    template::show_template_branch_block(slot, layout_ui, |layout_ui| {
+        template::show_auto_height_template(tree, layout_ui, &mut |slot, node, layout_ui| {
+            template::show_template_ui_block(slot, layout_ui, |ui| match node {
                 Node::Title(text) => {
                     ui.add(egui::Label::new(egui::RichText::new(text).strong()).selectable(false));
                 }

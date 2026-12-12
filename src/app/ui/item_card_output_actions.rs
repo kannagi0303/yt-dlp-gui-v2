@@ -1,3 +1,4 @@
+use super::xaml_layout_contracts::RowMeasurements as _;
 use eframe::egui::{self, Ui};
 
 use crate::app::state::AppState;
@@ -31,7 +32,11 @@ pub(super) fn open_export_dialog(
     if let Some(file_name) = state.item_export_default_name(item_index, kind) {
         dialog = dialog.set_file_name(&file_name);
     }
-    dialog = crate::infrastructure::export_dialog::add_export_filters(dialog, kind, preferred_extension.as_deref());
+    dialog = crate::infrastructure::export_dialog::add_export_filters(
+        dialog,
+        kind,
+        preferred_extension.as_deref(),
+    );
 
     if let Some(path) = dialog.save_file() {
         if let Err(error) = state.start_item_export(item_id, kind, path.display().to_string()) {

@@ -1,4 +1,4 @@
-use egui_taffy::Tui;
+use crate::app::ui::rell_host::RellUi;
 
 use crate::app::state::AppState;
 use crate::infrastructure::UnknownFilesizeFormatPolicy;
@@ -8,14 +8,14 @@ use super::settings_components::{
 };
 
 pub(super) fn render_format_list_group(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     form: SettingsFormLayout,
 ) {
     settings_section(
-        tui,
+        layout_ui,
         state.ui_i18n_text_for_key("options.format_list"),
-        |tui| {
+        |layout_ui| {
             let policy = state.config.unknown_filesize_format_policy;
             let options = UnknownFilesizeFormatPolicy::variants().map(|candidate| {
                 SettingsSelectOption::new(
@@ -24,7 +24,7 @@ pub(super) fn render_format_list_group(
                 )
             });
             if let Some(candidate) = settings_select_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("options.unknown_filesize_formats"),
                 "unknown-filesize-format-policy",

@@ -1,7 +1,7 @@
 //! Classic Gallery feedback/folder in the format slot; bottom controls own Download/Stop.
 use crate::app::state::AppState;
+use crate::app::ui::rell_host::RellUi;
 use crate::domain::QueueBackend;
-use egui_taffy::Tui;
 
 use super::item_card_gallery::{feedback::GalleryFeedback, fields};
 
@@ -20,7 +20,7 @@ pub(super) fn row_count(state: &AppState) -> usize {
     }
 }
 
-pub(super) fn render(tui: &mut Tui, state: &mut AppState) {
+pub(super) fn render(layout_ui: &mut RellUi, state: &mut AppState) {
     if row_count(state) == 0 {
         return;
     }
@@ -30,7 +30,7 @@ pub(super) fn render(tui: &mut Tui, state: &mut AppState) {
     let item_id = state.queue_items[0].id;
     let selectable = feedback.timeline && !state.item_is_busy(0);
     if fields::classic_range_row(
-        tui,
+        layout_ui,
         if feedback.timeline {
             state.ui_i18n_text_for_key("media.section")
         } else {
@@ -44,7 +44,7 @@ pub(super) fn render(tui: &mut Tui, state: &mut AppState) {
         state.open_gallery_range_picker(item_id);
     }
     fields::folder_row(
-        tui,
+        layout_ui,
         state,
         item_id,
         feedback.folder.as_deref(),

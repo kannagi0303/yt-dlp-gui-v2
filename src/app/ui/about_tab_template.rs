@@ -1,10 +1,10 @@
+use crate::app::ui::rell_host::RellUi;
 use eframe::egui::Ui;
-use egui_taffy::Tui;
 
 use super::about_tab_controls::{AboutComponentCard, AboutFooterRow, AboutRowMetrics};
 use super::semantic_ui_metrics;
 use super::xaml_template_renderer::{
-    TemplateBlockSlot, show_full_height_page_template, show_template_tui_block,
+    TemplateBlockSlot, show_full_height_page_template, show_template_branch_block,
     show_template_ui_block, show_vertical_scroll_template,
 };
 use super::xaml_ui_nodes::{self, auto, block, fill, gap, rows};
@@ -71,8 +71,8 @@ impl AboutTabTemplate {
     }
 
     fn show(self, ui: &mut Ui, state: &mut AppState) {
-        let mut show_block = |slot, node, tui: &mut Tui| {
-            show_about_tab_block(slot, node, tui, state);
+        let mut show_block = |slot, node, layout_ui: &mut RellUi| {
+            show_about_tab_block(slot, node, layout_ui, state);
         };
         show_full_height_page_template(ui, "about-tab-template", self.root, &mut show_block);
     }
@@ -119,23 +119,25 @@ fn about_tab_root_template(
 fn show_about_tab_block(
     slot: TemplateBlockSlot,
     node: AboutTabNode,
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
 ) {
     match node {
-        AboutTabNode::ComponentCard(card) => show_template_tui_block(slot, tui, |tui| {
-            card.show(tui, state);
-        }),
+        AboutTabNode::ComponentCard(card) => {
+            show_template_branch_block(slot, layout_ui, |layout_ui| {
+                card.show(layout_ui, state);
+            })
+        }
         AboutTabNode::ComponentPool(pool) => {
-            show_vertical_scroll_template(slot, tui, *pool, &mut |slot, node, tui| {
-                show_about_tab_block(slot, node, tui, state);
+            show_vertical_scroll_template(slot, layout_ui, *pool, &mut |slot, node, layout_ui| {
+                show_about_tab_block(slot, node, layout_ui, state);
             });
         }
-        AboutTabNode::SectionHeading(section) => show_template_ui_block(slot, tui, |ui| {
+        AboutTabNode::SectionHeading(section) => show_template_ui_block(slot, layout_ui, |ui| {
             super::about_tab::render_about_section_heading(ui, state, section.title_key());
         }),
-        AboutTabNode::FooterRow(row) => show_template_tui_block(slot, tui, |tui| {
-            row.show(tui, state);
+        AboutTabNode::FooterRow(row) => show_template_branch_block(slot, layout_ui, |layout_ui| {
+            row.show(layout_ui, state);
         }),
     }
 }

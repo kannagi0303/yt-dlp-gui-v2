@@ -1,4 +1,4 @@
-use egui_taffy::Tui;
+use crate::app::ui::rell_host::RellUi;
 
 use crate::app::state::AppState;
 use crate::app::widgets::url_input::{AppTextBox, AppTextBoxSyntax};
@@ -10,10 +10,14 @@ use super::settings_components::{
     settings_select_row, settings_toggle_row,
 };
 
-pub(super) fn render_aria2_section(tui: &mut Tui, state: &mut AppState, form: SettingsFormLayout) {
-    settings_section(tui, "Aria2", |tui| {
+pub(super) fn render_aria2_section(
+    layout_ui: &mut RellUi,
+    state: &mut AppState,
+    form: SettingsFormLayout,
+) {
+    settings_section(layout_ui, "Aria2", |layout_ui| {
         if let Some(enabled) = settings_toggle_row(
-            tui,
+            layout_ui,
             form,
             state.ui_i18n_text_for_key("advance.external_downloader"),
             state.item_defaults.use_aria2,
@@ -24,14 +28,14 @@ pub(super) fn render_aria2_section(tui: &mut Tui, state: &mut AppState, form: Se
     });
 }
 pub(super) fn render_download_processing_section(
-    tui: &mut Tui,
+    layout_ui: &mut RellUi,
     state: &mut AppState,
     form: SettingsFormLayout,
 ) {
     settings_section(
-        tui,
+        layout_ui,
         state.ui_i18n_text_for_key("advance.download_control"),
-        |tui| {
+        |layout_ui| {
             let selected = state.tool_paths.concurrent_fragments;
             let fragment_options = state
                 .available_concurrent_fragment_values()
@@ -46,7 +50,7 @@ pub(super) fn render_download_processing_section(
                 })
                 .collect::<Vec<_>>();
             if let Some(value) = settings_select_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("advance.concurrent_fragments"),
                 "concurrent-fragments",
@@ -57,7 +61,7 @@ pub(super) fn render_download_processing_section(
                 state.set_concurrent_fragments(value);
             }
             if let Some(enabled) = settings_toggle_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("advance.live_streams"),
                 state.config.live_from_start,
@@ -66,7 +70,7 @@ pub(super) fn render_download_processing_section(
                 state.set_live_from_start(enabled);
             }
             settings_flexible_form_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("advance.rate_limit"),
                 |ui| {
@@ -84,7 +88,7 @@ pub(super) fn render_download_processing_section(
                 },
             );
             if let Some(enabled) = settings_toggle_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("advance.chapters"),
                 state.tool_paths.chapter_compatibility_mode,
@@ -93,7 +97,7 @@ pub(super) fn render_download_processing_section(
                 state.set_chapter_compatibility_mode(enabled);
             }
             if let Some(enabled) = settings_toggle_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("advance.download_range"),
                 state.config.always_show_download_range,
@@ -112,7 +116,7 @@ pub(super) fn render_download_processing_section(
                 SettingsSelectOption::new(mode, state.ui_i18n_text_for_key(mode.label_key()))
             });
             if let Some(mode) = settings_select_row(
-                tui,
+                layout_ui,
                 form,
                 state.ui_i18n_text_for_key("advance.file_time"),
                 "file-time-mode",
