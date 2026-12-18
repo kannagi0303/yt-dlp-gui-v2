@@ -38,7 +38,7 @@ fn thumbnail_presentation_prefix(key: &str) -> String {
 }
 
 impl AppState {
-    pub fn poll_thumbnail_work(&mut self, ctx: &eframe::egui::Context) {
+    pub fn poll_thumbnail_work(&mut self, ctx: &impl super::thumbnail_surface::ThumbnailSurface) {
         while let Ok(event) = self.thumbnail_result_rx.try_recv() {
             if !self.thumbnail_cache.contains_key(&event.key) {
                 continue;
@@ -60,11 +60,7 @@ impl AppState {
                             self.thumbnail_cache.retain(|other, _| {
                                 other == &event.key || !other.starts_with(&prefix)
                             });
-                            let texture = ctx.load_texture(
-                                thumbnail_texture_id(&event.key),
-                                image,
-                                eframe::egui::TextureOptions::LINEAR,
-                            );
+                            let texture = ctx.upload(thumbnail_texture_id(&event.key), image);
                             ThumbnailCacheEntry::Ready(ThumbnailReadyImage {
                                 foreground: texture,
                                 // Keep an already-visible image's fade lifetime across replacement.
@@ -102,10 +98,9 @@ impl AppState {
                             self.thumbnail_cache.get_mut(&event.key)
                         {
                             if ready.attempt == event.attempt {
-                                ready.blurred_background = Some(ctx.load_texture(
+                                ready.blurred_background = Some(ctx.upload(
                                     format!("{}-blur", thumbnail_texture_id(&event.key)),
                                     image,
-                                    eframe::egui::TextureOptions::LINEAR,
                                 ));
                                 ready.background_ready_at.get_or_insert_with(|| {
                                     Instant::now()
@@ -170,13 +165,12 @@ impl AppState {
 
     pub fn queue_thumbnail_render_source(
         &mut self,
-        ctx: &eframe::egui::Context,
+        ctx: &impl super::thumbnail_surface::ThumbnailSurface,
         item_id: QueueItemId,
         urls: &[String],
-        logical_size: eframe::egui::Vec2,
+        logical_size: impl Into<[f32; 2]>,
     ) -> ThumbnailRenderSource {
-        let Some(bounds) =
-            thumbnail_pixel_bounds([logical_size.x, logical_size.y], ctx.pixels_per_point())
+        let Some(bounds) = thumbnail_pixel_bounds(logical_size.into(), ctx.pixels_per_point())
         else {
             return ThumbnailRenderSource::None;
         };
@@ -253,9 +247,9 @@ impl AppState {
 
     pub fn single_thumbnail_render_source_for_url(
         &mut self,
-        ctx: &eframe::egui::Context,
+        ctx: &impl super::thumbnail_surface::ThumbnailSurface,
         url: &str,
-        logical_size: eframe::egui::Vec2,
+        logical_size: impl Into<[f32; 2]>,
     ) -> ThumbnailRenderSource {
         let candidates = normalized_candidates(&[url.to_owned()]);
         if candidates.is_empty() {
@@ -264,8 +258,7 @@ impl AppState {
         if !thumbnail_needs_memory_loader(&candidates[0]) {
             return ThumbnailRenderSource::DirectUrl;
         }
-        let Some(bounds) =
-            thumbnail_pixel_bounds([logical_size.x, logical_size.y], ctx.pixels_per_point())
+        let Some(bounds) = thumbnail_pixel_bounds(logical_size.into(), ctx.pixels_per_point())
         else {
             return ThumbnailRenderSource::None;
         };
@@ -297,7 +290,7 @@ impl AppState {
 
     fn thumbnail_request(
         &mut self,
-        ctx: &eframe::egui::Context,
+        ctx: &impl super::thumbnail_surface::ThumbnailSurface,
         candidates: Vec<String>,
         proxy_url: String,
         prefix: String,

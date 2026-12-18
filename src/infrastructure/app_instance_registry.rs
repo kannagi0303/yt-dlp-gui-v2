@@ -164,12 +164,12 @@ fn register_instance(settings_watch: bool) -> io::Result<AppInstanceGuard> {
 
 #[cfg(windows)]
 fn write_instance_record(path: &Path, text: &str) -> io::Result<()> {
-    let mut transaction = shared_yaml::open(path).and_then(|reader| reader.lock_text())
+    let mut transaction = shared_yaml::open(path).and_then(|reader| reader.edit())
         .map_err(io::Error::other)?;
     if transaction.bytes().is_some() {
         return Err(io::Error::new(ErrorKind::AlreadyExists, "Instance record already exists"));
     }
-    transaction.replace(text).map_err(io::Error::other)
+    transaction.write(text).map_err(io::Error::other)
 }
 
 #[cfg(not(windows))]

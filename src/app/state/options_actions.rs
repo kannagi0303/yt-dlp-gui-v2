@@ -430,46 +430,7 @@ impl AppState {
         }
         let _ = self.config.save();
     }
-    pub fn sync_window_state(&mut self, ctx: &eframe::egui::Context) {
-        if !self.config.remember_window_position && !self.config.remember_window_size {
-            return;
-        }
 
-        let viewport = ctx.input(|input| input.viewport().clone());
-        if viewport.minimized.unwrap_or(false) || viewport.maximized.unwrap_or(false) {
-            return;
-        }
-
-        let mut changed = false;
-        if self.config.remember_window_position {
-            if let Some(outer_rect) = viewport.outer_rect {
-                if let Some(position) = WindowPosition::new(outer_rect.min.x, outer_rect.min.y) {
-                    if self.config.window_position != Some(position) {
-                        self.config.window_position = Some(position);
-                        changed = true;
-                    }
-                }
-            }
-        }
-
-        if self.config.remember_window_size {
-            if let Some(inner_rect) = viewport.inner_rect {
-                let size = inner_rect.size();
-                if let Some(window_size) = WindowSize::new(size.x, size.y) {
-                    if self.config.window_size != Some(window_size) {
-                        self.config.window_size = Some(window_size);
-                        changed = true;
-                    }
-                }
-            }
-        }
-
-        if !changed {
-            return;
-        }
-
-        let _ = self.config.save();
-    }
     pub fn set_batch_limit_enabled(&mut self, enabled: bool) {
         self.config.batch_limit_enabled = enabled;
         let _ = self.config.save();

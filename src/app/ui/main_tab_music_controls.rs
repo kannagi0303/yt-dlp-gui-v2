@@ -1,49 +1,32 @@
-use std::time::Duration;
-
-use eframe::egui::{self, RichText, Stroke, Ui};
-
-use crate::app::state::{
-    AppState, MusicPlaybackMode, MusicPlayerAuraDisplay, MusicPlayerAuraTrackField,
-};
-use crate::app::widgets::icon::{AppIcon, icon_image};
-use crate::app::widgets::url_input::{accent_blue_for_ui, accent_red_for_ui};
-
-use super::main_tab_music_stage_controls::{
-    music_stage_bpm_display, render_music_stage_control_at,
-};
+use super::main_tab_music_stage_controls::music_stage_bpm_display;
 use super::semantic_ui_metrics;
-use super::xaml_rect_template::{show_rect_template, show_ui_at_rect};
-use super::xaml_ui_nodes::{
-    TemplateAxis, TemplateNode, auto, block, cols, fill, fixed_px, gap, rows, star,
+use super::xaml_ui_nodes::*;
+use crate::app::{
+    state::{AppState, MusicPlaybackMode, MusicPlayerAuraDisplay, MusicPlayerAuraTrackField},
+    widgets::icon::AppIcon,
 };
-
+type MusicPlayerTemplate = TemplateNode<MusicPlayerNode>;
 #[derive(Debug, Clone, Copy)]
 enum MusicPlayerRowNode {
     Seek,
     Controls,
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MusicSeekRangeKind {
     Playable,
     Mix,
 }
-
 #[derive(Debug, Clone, Copy)]
 struct MusicSeekRange {
     kind: MusicSeekRangeKind,
     start_seconds: f64,
     end_seconds: f64,
 }
-
-type MusicPlayerTemplate = TemplateNode<MusicPlayerNode>;
-
 #[derive(Debug, Clone, Copy)]
 enum MusicPlayerNode {
     Button(MusicButtonRole),
     ContentPresenter(MusicContentRole),
 }
-
 #[derive(Debug, Clone, Copy)]
 enum MusicButtonRole {
     Previous,
@@ -51,7 +34,6 @@ enum MusicButtonRole {
     Next,
     PlaybackMode,
 }
-
 #[derive(Debug, Clone, Copy)]
 enum MusicContentRole {
     Bpm,
@@ -61,45 +43,6 @@ enum MusicContentRole {
     StageControls,
     Volume,
 }
-
-pub(super) fn row_music_player(
-    ui: &mut Ui,
-    state: &mut AppState,
-    aura_display: MusicPlayerAuraDisplay,
-) {
-    let control_row_height =
-        semantic_ui_metrics::main_music_player_control_row_height_from_current_metrics(ui);
-    let row_width = ui.available_width().max(1.0);
-    let player_height = ui.available_height().max(1.0);
-    ui.set_width(row_width);
-    let (player_rect, _) =
-        ui.allocate_exact_size(egui::vec2(row_width, player_height), egui::Sense::hover());
-    let template = rows([
-        fixed_px(
-            semantic_ui_metrics::main_music_player_seek_row_height(),
-            block(MusicPlayerRowNode::Seek),
-        ),
-        gap(semantic_ui_metrics::main_music_player_seek_to_controls_spacing()),
-        fill(block(MusicPlayerRowNode::Controls)),
-    ]);
-    show_rect_template(
-        player_rect,
-        template,
-        &mut |_, _: TemplateAxis, _| 0.0,
-        &mut |node, rect| match node {
-            MusicPlayerRowNode::Seek => render_music_seek_or_error(ui, state, rect),
-            MusicPlayerRowNode::Controls => show_music_player_template(
-                ui,
-                state,
-                aura_display,
-                music_player_template(ui),
-                rect,
-                control_row_height,
-            ),
-        },
-    );
-}
-
 impl MusicPlayerNode {
     fn button(role: MusicButtonRole) -> Self {
         Self::Button(role)
@@ -115,21 +58,7 @@ impl MusicPlayerNode {
             Self::ContentPresenter(role) => role.auto_width(row_height),
         }
     }
-
-    fn show_at(
-        self,
-        ui: &mut Ui,
-        state: &mut AppState,
-        aura_display: MusicPlayerAuraDisplay,
-        rect: egui::Rect,
-    ) {
-        match self {
-            Self::Button(role) => role.show_at(ui, state, rect),
-            Self::ContentPresenter(role) => role.show_at(ui, state, aura_display, rect),
-        }
-    }
 }
-
 impl MusicButtonRole {
     fn icon(self, state: &AppState) -> AppIcon {
         match self {
@@ -163,82 +92,7 @@ impl MusicButtonRole {
             Self::PlaybackMode => {}
         }
     }
-
-    fn show_at(self, ui: &mut Ui, state: &mut AppState, rect: egui::Rect) {
-        if matches!(self, Self::PlaybackMode) {
-            render_music_playback_mode_control(ui, state, rect);
-            return;
-        }
-        if music_icon_button_at(ui, rect, self.icon(state), self.id_salt(), None).clicked() {
-            self.activate(state);
-        }
-    }
 }
-
-fn render_music_playback_mode_control(ui: &mut Ui, state: &mut AppState, rect: egui::Rect) {
-    let current = state.music_playback_mode_kind();
-    let active_color = (current != MusicPlaybackMode::Sequential).then(|| accent_blue_for_ui(ui));
-    let response = music_icon_button_at(
-        ui,
-        rect,
-        music_playback_mode_icon(current),
-        "music-playback-mode",
-        active_color,
-    );
-    response.clone().on_hover_text(format!(
-        "Playback order: {}",
-        state.music_playback_mode_text()
-    ));
-
-    egui::Popup::menu(&response)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| render_music_playback_mode_popup(ui, state));
-}
-
-fn render_music_playback_mode_popup(ui: &mut Ui, state: &mut AppState) {
-    const POPUP_WIDTH: f32 = 172.0;
-    const ROW_HEIGHT: f32 = 28.0;
-
-    ui.set_width(POPUP_WIDTH);
-    let (popup_rect, _) = ui.allocate_exact_size(
-        egui::vec2(
-            POPUP_WIDTH,
-            ROW_HEIGHT * MusicPlaybackMode::ALL.len() as f32,
-        ),
-        egui::Sense::hover(),
-    );
-    let template = rows(MusicPlaybackMode::ALL.map(|mode| fill(block(mode))));
-    show_rect_template(
-        popup_rect,
-        template,
-        &mut |_, _: TemplateAxis, _| 0.0,
-        &mut |mode, row_rect| render_music_playback_mode_choice(ui, state, row_rect, mode),
-    );
-}
-
-fn render_music_playback_mode_choice(
-    ui: &mut Ui,
-    state: &mut AppState,
-    rect: egui::Rect,
-    mode: MusicPlaybackMode,
-) {
-    let selected = state.music_playback_mode_kind() == mode;
-    let visible = state.ui_i18n_text_for_key(mode.label_key());
-    let label = if selected {
-        format!("✓  {visible}")
-    } else {
-        format!("   {visible}")
-    };
-    let mut button = egui::Button::new(RichText::new(label).size(11.0)).small();
-    if selected {
-        button = button.fill(ui.visuals().selection.bg_fill);
-    }
-    if ui.put(rect, button).clicked() {
-        state.set_music_playback_mode(mode);
-        ui.close();
-    }
-}
-
 impl MusicContentRole {
     fn auto_width(self, row_height: f32) -> f32 {
         match self {
@@ -250,28 +104,8 @@ impl MusicContentRole {
             Self::Volume => row_height.max(1.0),
         }
     }
-
-    fn show_at(
-        self,
-        ui: &mut Ui,
-        state: &mut AppState,
-        aura_display: MusicPlayerAuraDisplay,
-        rect: egui::Rect,
-    ) {
-        match self {
-            Self::Bpm => render_music_bpm_at(ui, state, rect),
-            Self::AnalysisPearls => render_music_analysis_pearls_at(ui, aura_display, rect),
-            Self::Spacer => {}
-            Self::Time => render_music_time_at(ui, rect, &state.music_playback_time_text()),
-            Self::StageControls => render_music_stage_control_at(ui, state, rect),
-            Self::Volume => render_music_volume_control(ui, state, rect),
-        }
-    }
 }
-
-fn music_player_template(ui: &Ui) -> MusicPlayerTemplate {
-    let control_gap =
-        semantic_ui_metrics::main_music_player_control_spacing_from_current_spacing(ui);
+fn player_columns(control_gap: f32) -> MusicPlayerTemplate {
     cols([
         auto(block(MusicPlayerNode::button(MusicButtonRole::Previous))),
         gap(control_gap),
@@ -309,52 +143,12 @@ fn music_player_template(ui: &Ui) -> MusicPlayerTemplate {
         ))),
     ])
 }
-
-fn render_music_bpm_at(ui: &mut Ui, state: &mut AppState, rect: egui::Rect) {
-    let (text, animating) = music_stage_bpm_display(state);
-    let color = if animating {
-        accent_blue_for_ui(ui)
-    } else {
-        ui.visuals().weak_text_color()
-    };
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        text,
-        egui::TextStyle::Body.resolve(ui.style()),
-        color,
-    );
-    if animating {
-        ui.ctx().request_repaint_after(Duration::from_millis(16));
-    }
-}
-
-fn show_music_player_template(
-    ui: &mut Ui,
-    state: &mut AppState,
-    aura_display: MusicPlayerAuraDisplay,
-    template: MusicPlayerTemplate,
-    row_rect: egui::Rect,
-    control_row_height: f32,
-) {
-    let mut auto_main_size = |node: &MusicPlayerNode, axis: TemplateAxis, cross_size: f32| {
-        debug_assert_eq!(axis, TemplateAxis::Cols);
-        node.auto_width(control_row_height.min(cross_size).max(1.0))
-    };
-    let mut show_block = |node: MusicPlayerNode, rect: egui::Rect| {
-        node.show_at(ui, state, aura_display, rect);
-    };
-
-    show_rect_template(row_rect, template, &mut auto_main_size, &mut show_block);
-}
-
 #[derive(Clone, Copy, Debug, Default)]
 struct MusicAnalysisPearlEnvelope {
     item_id: Option<u64>,
     fast: [f32; 4],
     slow: [f32; 4],
 }
-
 impl MusicAnalysisPearlEnvelope {
     fn advance(&mut self, targets: [f32; 4], dt: f32) {
         for index in 0..4 {
@@ -378,7 +172,6 @@ impl MusicAnalysisPearlEnvelope {
         ((self.fast[index] - self.slow[index]) * 3.0).clamp(-1.0, 1.0)
     }
 }
-
 fn envelope_alpha(dt: f32, time_constant: f32) -> f32 {
     if dt > 0.0 {
         1.0 - (-dt / time_constant).exp()
@@ -386,72 +179,6 @@ fn envelope_alpha(dt: f32, time_constant: f32) -> f32 {
         0.0
     }
 }
-
-fn render_music_analysis_pearls_at(ui: &mut Ui, display: MusicPlayerAuraDisplay, rect: egui::Rect) {
-    let targets = music_analysis_pearl_targets(display);
-    let item_id = display.primary_item_id;
-    let dt = ui.input(|input| input.stable_dt).clamp(0.0, 0.05);
-    let memory_id = ui.make_persistent_id("music-analysis-pearl-envelope");
-    let mut envelope = ui.ctx().data_mut(|data| {
-        data.get_temp::<MusicAnalysisPearlEnvelope>(memory_id)
-            .unwrap_or_default()
-    });
-    if envelope.item_id != item_id {
-        envelope = MusicAnalysisPearlEnvelope {
-            item_id,
-            fast: [0.0; 4],
-            slow: [0.0; 4],
-        };
-    }
-    envelope.advance(targets, dt);
-    ui.ctx()
-        .data_mut(|data| data.insert_temp(memory_id, envelope));
-
-    let beat_phase = display
-        .primary
-        .map(|field| field.beat_phase)
-        .unwrap_or(1.0)
-        .clamp(0.0, 1.0);
-    let beat_glint = (1.0 - beat_phase).powf(7.0) * 0.14;
-    let max_lift = semantic_ui_metrics::main_music_player_analysis_pearl_max_lift();
-    let baseline_y = rect.center().y;
-    let accent = accent_blue_for_ui(ui);
-    let template = cols([
-        star(1.0, block(0_usize)),
-        gap(2.0),
-        star(1.0, block(1_usize)),
-        gap(2.0),
-        star(1.0, block(2_usize)),
-        gap(2.0),
-        star(1.0, block(3_usize)),
-    ]);
-    show_rect_template(
-        rect,
-        template,
-        &mut |_, _: TemplateAxis, _| 0.0,
-        &mut |index, dot_rect| {
-            let value = envelope.fast[index].clamp(0.0, 1.0);
-            let center = egui::pos2(
-                dot_rect.center().x,
-                baseline_y - max_lift * envelope.signed_motion(index),
-            );
-            let radius =
-                semantic_ui_metrics::main_music_player_analysis_pearl_radius(value + beat_glint);
-            ui.painter().circle_filled(
-                center,
-                radius * 2.15,
-                accent.gamma_multiply(0.10 + value * 0.10),
-            );
-            ui.painter()
-                .circle_filled(center, radius, accent.gamma_multiply(0.48 + value * 0.52));
-        },
-    );
-
-    if display.animating {
-        ui.ctx().request_repaint_after(Duration::from_millis(16));
-    }
-}
-
 fn music_analysis_pearl_targets(display: MusicPlayerAuraDisplay) -> [f32; 4] {
     fn bands(field: MusicPlayerAuraTrackField) -> [f32; 4] {
         [
@@ -483,102 +210,6 @@ fn music_analysis_pearl_targets(display: MusicPlayerAuraDisplay) -> [f32; 4] {
             .powf(0.62)
     })
 }
-
-fn render_music_seek_or_error(ui: &mut Ui, state: &mut AppState, rect: egui::Rect) {
-    if rect.width() <= 1.0 {
-        return;
-    }
-
-    if let Some(error) = state.music_player_error_text() {
-        render_music_player_error_at(ui, rect, error);
-    } else {
-        render_music_seek_bar_at(ui, state, rect);
-    }
-}
-
-fn render_music_volume_control(ui: &mut Ui, state: &mut AppState, rect: egui::Rect) {
-    let response = music_icon_button_at(ui, rect, AppIcon::VolumeHigh, "music-volume-popup", None);
-    response
-        .clone()
-        .on_hover_text(state.ui_i18n_text_for_key("music.volume"));
-    egui::Popup::menu(&response)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| {
-            let width = semantic_ui_metrics::main_music_player_volume_popup_width();
-            let height = ui.spacing().interact_size.y.max(1.0);
-            ui.set_width(width);
-            let (slider_rect, _) =
-                ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-            let mut volume = state.music_volume();
-            let volume_response = slider_at(ui, slider_rect, &mut volume);
-            if volume_response.changed() {
-                state.set_music_volume(volume);
-            }
-        });
-}
-
-fn slider_at(ui: &mut Ui, rect: egui::Rect, value: &mut f32) -> egui::Response {
-    let slider = egui::Slider::new(value, 0.0..=1.0).show_value(false);
-    show_ui_at_rect(ui, rect, |ui| {
-        ui.spacing_mut().slider_width = rect.width().max(1.0);
-        ui.add_sized(rect.size(), slider)
-    })
-}
-
-fn render_music_time_at(ui: &Ui, rect: egui::Rect, text: &str) {
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        text,
-        egui::TextStyle::Body.resolve(ui.style()),
-        ui.visuals().text_color(),
-    );
-}
-
-fn render_music_player_error_at(ui: &Ui, rect: egui::Rect, error: &str) {
-    let color = accent_red_for_ui(ui);
-    let galley = egui::WidgetText::from(RichText::new(error).color(color)).into_galley(
-        ui,
-        Some(egui::TextWrapMode::Truncate),
-        rect.width(),
-        egui::TextStyle::Body,
-    );
-    let pos = egui::pos2(rect.left(), rect.center().y - galley.size().y * 0.5);
-    ui.painter().galley(pos, galley, color);
-}
-
-fn music_icon_button_at(
-    ui: &mut Ui,
-    rect: egui::Rect,
-    icon: AppIcon,
-    id_salt: &str,
-    active_color: Option<egui::Color32>,
-) -> egui::Response {
-    let id = ui.make_persistent_id(("music-icon-button", id_salt));
-    let response = ui.interact(rect, id, egui::Sense::click());
-    let radius = semantic_ui_metrics::main_music_round_button_radius_for_rect(rect);
-    ui.painter().circle_filled(
-        rect.center(),
-        radius,
-        semantic_ui_metrics::main_music_button_fill(ui, &response, active_color),
-    );
-    ui.painter().circle_stroke(
-        rect.center(),
-        radius,
-        semantic_ui_metrics::main_music_button_stroke(ui, &response, active_color),
-    );
-
-    let icon_size = semantic_ui_metrics::main_music_playback_icon_size_for_rect(rect);
-    let icon_rect = egui::Rect::from_center_size(rect.center(), egui::vec2(icon_size, icon_size));
-    icon_image(
-        icon,
-        icon_size,
-        semantic_ui_metrics::main_music_button_foreground(ui, &response, active_color),
-    )
-    .paint_at(ui, icon_rect);
-    response
-}
-
 fn music_playback_mode_icon(mode: MusicPlaybackMode) -> AppIcon {
     match mode {
         MusicPlaybackMode::Sequential => AppIcon::ArrowRight,
@@ -587,121 +218,6 @@ fn music_playback_mode_icon(mode: MusicPlaybackMode) -> AppIcon {
         MusicPlaybackMode::RepeatOne => AppIcon::RepeatOnce,
     }
 }
-
-fn render_music_seek_bar_at(ui: &mut Ui, state: &mut AppState, rect: egui::Rect) {
-    let rect = semantic_ui_metrics::main_music_seek_bar_inner_rect(rect);
-    if rect.width() <= 1.0 {
-        return;
-    }
-
-    let duration_seconds = state.music_current_duration_seconds();
-    let seek_ranges = current_music_seek_ranges(state);
-
-    let mut value = state.music_seek_display_ratio().clamp(0.0, 1.0);
-    let response = ui.interact(
-        rect,
-        ui.make_persistent_id("music-painted-seek-bar"),
-        egui::Sense::click_and_drag(),
-    );
-    if response.hovered() && !seek_ranges.is_empty() {
-        response.clone().on_hover_text(seek_range_hover_text(
-            &seek_ranges,
-            duration_seconds.unwrap_or_default(),
-        ));
-    }
-
-    if (response.clicked() || response.dragged())
-        && let Some(pointer) = response.interact_pointer_pos()
-    {
-        value = music_seek_ratio_for_pointer(rect, pointer.x);
-        state.set_music_seek_drag_ratio(Some(value));
-        ui.ctx().request_repaint();
-    }
-
-    if response.has_focus() {
-        let keyboard_delta = ui.input(|input| {
-            if input.key_pressed(egui::Key::ArrowLeft) {
-                -0.01
-            } else if input.key_pressed(egui::Key::ArrowRight) {
-                0.01
-            } else {
-                0.0
-            }
-        });
-        if keyboard_delta != 0.0 {
-            value = (value + keyboard_delta).clamp(0.0, 1.0);
-            state.set_music_seek_drag_ratio(Some(value));
-            state.finish_music_seek_drag(value);
-        }
-    }
-
-    let pointer_down = ui.input(|input| input.pointer.primary_down());
-    if state.music_seek_drag_ratio().is_some() && !pointer_down {
-        let final_ratio = state
-            .music_seek_drag_ratio()
-            .unwrap_or(value)
-            .clamp(0.0, 1.0);
-        state.finish_music_seek_drag(final_ratio);
-    }
-
-    let track_rect = egui::Rect::from_center_size(
-        rect.center(),
-        egui::vec2(rect.width(), if response.hovered() { 5.0 } else { 4.0 }),
-    );
-    let playable_range_ratios = seek_range_ratios(
-        &seek_ranges,
-        duration_seconds.unwrap_or_default(),
-        MusicSeekRangeKind::Playable,
-    );
-    let played_fill_ratios = played_seek_fill_ratios(value, playable_range_ratios);
-    let accent = accent_blue_for_ui(ui);
-    let track_color = ui.visuals().widgets.inactive.bg_fill;
-    let knob_radius = if response.dragged() {
-        6.0
-    } else if response.hovered() {
-        5.5
-    } else {
-        4.5
-    };
-
-    ui.painter()
-        .rect_filled(track_rect, track_rect.height() * 0.5, track_color);
-    render_music_seek_range(
-        ui,
-        track_rect,
-        &seek_ranges,
-        duration_seconds.unwrap_or_default(),
-        MusicSeekRangeKind::Playable,
-    );
-    if let Some((fill_start_ratio, fill_end_ratio)) = played_fill_ratios {
-        let fill_rect = egui::Rect::from_min_max(
-            egui::pos2(
-                track_rect.left() + track_rect.width() * fill_start_ratio,
-                track_rect.top(),
-            ),
-            egui::pos2(
-                track_rect.left() + track_rect.width() * fill_end_ratio,
-                track_rect.bottom(),
-            ),
-        );
-        ui.painter()
-            .rect_filled(fill_rect, fill_rect.height() * 0.5, accent);
-    }
-    render_music_seek_range(
-        ui,
-        track_rect,
-        &seek_ranges,
-        duration_seconds.unwrap_or_default(),
-        MusicSeekRangeKind::Mix,
-    );
-    let knob_x = track_rect.left() + track_rect.width() * value;
-    ui.painter().circle_filled(
-        egui::pos2(knob_x, track_rect.center().y),
-        knob_radius,
-        accent,
-    );
-}
-
 fn current_music_seek_ranges(state: &AppState) -> Vec<MusicSeekRange> {
     let mut ranges = Vec::with_capacity(2);
     if (state.music_automix_enabled()
@@ -725,37 +241,6 @@ fn current_music_seek_ranges(state: &AppState) -> Vec<MusicSeekRange> {
     }
     ranges
 }
-
-fn render_music_seek_range(
-    ui: &Ui,
-    track_rect: egui::Rect,
-    ranges: &[MusicSeekRange],
-    duration_seconds: f64,
-    kind: MusicSeekRangeKind,
-) {
-    let Some((start_ratio, end_ratio)) = seek_range_ratios(ranges, duration_seconds, kind) else {
-        return;
-    };
-    let left = track_rect.left() + track_rect.width() * start_ratio;
-    let right = track_rect.left() + track_rect.width() * end_ratio;
-    let color = music_seek_range_color(ui, kind);
-    let band = egui::Rect::from_min_max(
-        egui::pos2(left, track_rect.top()),
-        egui::pos2(right.max(left + 1.0), track_rect.bottom()),
-    );
-    ui.painter()
-        .rect_filled(band, track_rect.height() * 0.5, color);
-    for x in [left, right] {
-        ui.painter().line_segment(
-            [
-                egui::pos2(x, track_rect.top() - 2.0),
-                egui::pos2(x, track_rect.bottom() + 2.0),
-            ],
-            Stroke::new(1.0, color),
-        );
-    }
-}
-
 fn seek_range_ratios(
     ranges: &[MusicSeekRange],
     duration_seconds: f64,
@@ -764,7 +249,6 @@ fn seek_range_ratios(
     let range = ranges.iter().find(|range| range.kind == kind)?;
     normalized_seek_range_ratios(range.start_seconds, range.end_seconds, duration_seconds)
 }
-
 fn played_seek_fill_ratios(
     playback_ratio: f32,
     playable_range: Option<(f32, f32)>,
@@ -774,7 +258,6 @@ fn played_seek_fill_ratios(
     let end = playback_ratio.clamp(start, limit.clamp(start, 1.0));
     (end > start).then_some((start, end))
 }
-
 fn normalized_seek_range_ratios(
     start_seconds: f64,
     end_seconds: f64,
@@ -792,17 +275,6 @@ fn normalized_seek_range_ratios(
     let end = (end_seconds / duration_seconds).clamp(0.0, 1.0) as f32;
     (end > start).then_some((start, end))
 }
-
-fn music_seek_range_color(ui: &Ui, kind: MusicSeekRangeKind) -> egui::Color32 {
-    match kind {
-        MusicSeekRangeKind::Playable => {
-            let accent = accent_blue_for_ui(ui);
-            egui::Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 84)
-        }
-        MusicSeekRangeKind::Mix => egui::Color32::from_rgb(242, 168, 58),
-    }
-}
-
 fn seek_range_hover_text(ranges: &[MusicSeekRange], duration_seconds: f64) -> String {
     ranges
         .iter()
@@ -821,22 +293,25 @@ fn seek_range_hover_text(ranges: &[MusicSeekRange], duration_seconds: f64) -> St
         .collect::<Vec<_>>()
         .join("\n")
 }
-
 fn music_seek_range_label(kind: MusicSeekRangeKind) -> &'static str {
     match kind {
         MusicSeekRangeKind::Playable => "Playback range",
         MusicSeekRangeKind::Mix => "Mix range",
     }
 }
-
 fn format_marker_time(seconds: f64) -> String {
     let total = seconds.max(0.0).round() as u64;
     format!("{}:{:02}", total / 60, total % 60)
 }
-
-fn music_seek_ratio_for_pointer(rect: egui::Rect, pointer_x: f32) -> f32 {
-    if rect.width() <= 0.0 {
-        return 0.0;
-    }
-    ((pointer_x - rect.left()) / rect.width()).clamp(0.0, 1.0)
+fn player_rows() -> TemplateNode<MusicPlayerRowNode> {
+    rows([
+        fixed_px(
+            semantic_ui_metrics::main_music_player_seek_row_height(),
+            block(MusicPlayerRowNode::Seek),
+        ),
+        gap(semantic_ui_metrics::main_music_player_seek_to_controls_spacing()),
+        fill(block(MusicPlayerRowNode::Controls)),
+    ])
 }
+#[path = "gpui_music_controls.rs"]
+pub(super) mod gpui_controls;

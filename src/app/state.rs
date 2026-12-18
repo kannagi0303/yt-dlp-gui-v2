@@ -136,6 +136,7 @@ mod queue_worker_actions;
 mod queue_workflow_actions;
 mod state_helpers;
 mod thumbnail_actions;
+pub(crate) mod thumbnail_surface;
 mod ui_types;
 mod ui_view_state_actions;
 mod workflow_download_actions;

@@ -2,7 +2,7 @@
 name = "yt-dlp-gui-v2"
 edition = "2024"
 authors = ["かんなぎ (Kannagi) / Shirase Hiyori"]
-description = "Rust and egui rewrite of a portable GUI for yt-dlp."
+description = "Rust and GPUI rewrite of a portable GUI for yt-dlp."
 readme = ".github/README.md"
 license = "MIT"
 publish = false
@@ -14,16 +14,15 @@ path = "src/main.rs"
 [features]
 default = ["desktop"]
 desktop = [
-    "dep:arboard", "dep:cpal", "dep:eframe", "dep:egui_extras", "dep:egui_rell",
-    "dep:naga", "dep:pcre2", "dep:pollster", "dep:raw-window-handle", "dep:symphonia",
+    "dep:gpui_renderer_d3d11", "dep:gpui", "dep:gpui_platform_windows", "dep:gpui-component", "dep:gpui-base",
+    "dep:gpui-kit-assets", "dep:smol", "dep:localeyaml",
+    "dep:arboard", "dep:cpal",
+ "dep:pcre2", "dep:raw-window-handle", "dep:symphonia",
     "dep:symphonia-adapter-libopus", "dep:timestretch", "dep:win32_notif",
 ]
 
 [dependencies]
 arboard = { version = "3.7.0", optional = true }
-eframe = { optional = true, version = "0.37.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "wgpu"] }
-egui_extras = { optional = true, version = "0.37.0", default-features = false, features = ["image", "svg", "webp"] }
-egui_rell = { version = "0.1.2", optional = true }
 cpal = { version = "0.18.2", optional = true }
 image = { version = "0.25.10", default-features = false, features = ["ico", "jpeg", "png", "webp"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "http2", "system-proxy", "socks", "json"] }
@@ -35,7 +34,6 @@ serde_json = "1.0.154"
 serde_yaml = { package = "yaml_serde", version = "0.10.7" }
 sqids = "0.4"
 getrandom = "0.4.3"
-pollster = { version = "1.0.3", optional = true }
 pcre2 = { version = "0.2.11", optional = true }
 symphonia = { optional = true, version = "0.6.1", default-features = false, features = ["aac", "isomp4", "mkv", "ogg", "vorbis", "mp3", "flac", "pcm"] }
 symphonia-adapter-libopus = { optional = true, version = "0.3.0", features = ["bundled"] }
@@ -53,11 +51,18 @@ debug = false
 incremental = false
 
 [build-dependencies]
-naga = { optional = true, version = "30.0.2", features = ["glsl-in", "wgsl-in", "wgsl-out"] }
 
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = { version = "0.6.2", optional = true }
-shared-yaml = "0.3.2"
+shared-yaml = "0.4.1"
+gpui_renderer_d3d11 = { version = "=0.3.0", optional = true }
+gpui = { version = "=0.3.0", optional = true }
+gpui_platform_windows = { version = "=0.3.0", optional = true }
+gpui-component = { version = "1.0.0", optional = true }
+gpui-base = { version = "1.0.0", optional = true, default-features = false, features = ["gpui-pre"] }
+gpui-kit-assets = { version = "1.0.0", optional = true }
+smol = { version = "2", optional = true }
+localeyaml = { optional = true, git = "https://github.com/kannagi0303/LocaleYAML.git", rev = "99cb842429e901d553a9327a7f9db853d916a625" }
 winreg = "0.56.0"
 win32_notif = { version = "0.15.3", optional = true, features = ["registration"] }
 windows = { version = "0.101.0", features = ["Foundation", "Media", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage", "Win32_Storage_EnhancedStorage", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_WinRT", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
@@ -65,3 +70,6 @@ windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Grap
 
 [target.'cfg(windows)'.build-dependencies]
 winres = "0.1.12"
+
+[patch.crates-io]
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }

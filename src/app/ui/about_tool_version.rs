@@ -7,8 +7,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
-use eframe::egui::Context;
-
 use crate::infrastructure::runtime_paths::application_root;
 use crate::infrastructure::{DependencyTool, probe_dependency_tool_version};
 
@@ -25,7 +23,7 @@ type VersionCache = HashMap<ProbeKey, Option<Option<String>>>;
 static VERSIONS: OnceLock<Mutex<VersionCache>> = OnceLock::new();
 
 pub(super) fn selected_version(
-    ctx: &Context,
+    ctx: &smol::channel::Sender<()>,
     tool: DependencyTool,
     configured_path: &str,
     cache_root: &Path,
@@ -76,7 +74,7 @@ pub(super) fn selected_version(
                 cache.insert(key, Some(version));
             }
         }
-        context.request_repaint();
+        let _ = context.try_send(());
     });
     None
 }

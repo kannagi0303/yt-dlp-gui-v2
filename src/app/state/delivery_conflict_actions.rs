@@ -87,13 +87,13 @@ impl AppState {
         self.delivery_conflicts.front().map(|prompt| (prompt.pairs.as_slice(), prompt.can_replace))
     }
 
-    pub(crate) fn start_delivery_conflict_preview(&mut self, ctx: &eframe::egui::Context) {
+    pub(crate) fn start_delivery_conflict_preview(&mut self, ctx: &impl super::thumbnail_surface::PreviewSurface) {
         if let Some(prompt) = self.delivery_conflicts.front_mut() {
             prompt.preview.start(&prompt.pairs, ctx);
         }
     }
 
-    pub(crate) fn poll_delivery_conflict_preview(&mut self, ctx: &eframe::egui::Context) {
+    pub(crate) fn poll_delivery_conflict_preview(&mut self, ctx: &impl super::thumbnail_surface::PreviewSurface) {
         let decision = self.delivery_conflicts.front_mut().and_then(|prompt| {
             prompt.preview.poll(ctx);
             if prompt.preview.running() { None } else { prompt.preview.decision.take() }

@@ -62,7 +62,7 @@ impl AppState {
 
     /// One bounded worker for the current rendered set, not one thread per
     /// card or per edit. Filesystem and config inspection stay off the GUI.
-    pub(crate) fn finish_delivery_name_prediction_frame(&mut self, ctx: &eframe::egui::Context) {
+    pub(crate) fn finish_delivery_name_prediction_frame(&mut self, ctx: &impl super::thumbnail_surface::PreviewSurface) {
         let prediction = &mut self.delivery_name_prediction;
         if let Some(rx) = &prediction.running {
             match rx.try_recv() {
@@ -114,7 +114,7 @@ impl AppState {
         prediction.last_request = Some(request.clone());
         prediction.last_activity = Some(Instant::now());
         let (tx, rx) = mpsc::channel();
-        let repaint = ctx.clone();
+        let repaint = ctx.wake();
         let worker = thread::Builder::new().name("delivery-name-prediction".to_owned()).spawn(move || {
             let mut conflicts = HashMap::new();
             if tools.snapshot_managed_download_config().is_ok() {
@@ -127,7 +127,7 @@ impl AppState {
                 }
             }
             let _ = tx.send(PredictionResult { checked_at: Instant::now(), config_key: request.config_key, conflicts });
-            repaint.request_repaint();
+            repaint();
         });
         if worker.is_ok() {
             prediction.running = Some(rx);

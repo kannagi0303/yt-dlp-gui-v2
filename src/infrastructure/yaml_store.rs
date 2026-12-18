@@ -93,7 +93,7 @@ pub(crate) fn read_yaml_text(path: &Path) -> Result<Option<String>, String> {
 
 #[cfg(windows)]
 pub(crate) fn read_yaml_text(path: &Path) -> Result<Option<String>, String> {
-    match shared_yaml::open(path).and_then(|reader| reader.read_text()) {
+    match shared_yaml::open(path).and_then(|reader| reader.read()) {
         Err(shared_yaml::Error::Io(error)) if error.kind() == ErrorKind::NotFound => Ok(None),
         result => result.map_err(|error| format!("Could not read {}: {error}", path.display())),
     }
@@ -124,7 +124,7 @@ impl YamlWriteGuard {
     #[cfg(windows)]
     fn acquire(path: &Path, nonblocking: bool) -> Result<Option<Self>, String> {
         Self::open_transaction(path, |reader| {
-            if nonblocking { reader.try_lock_text() } else { reader.lock_text().map(Some) }
+            if nonblocking { reader.try_edit() } else { reader.edit().map(Some) }
         })
     }
 
@@ -155,7 +155,7 @@ impl YamlWriteGuard {
 
     #[cfg(windows)]
     pub(crate) fn read_text(&self) -> Result<Option<String>, String> {
-        self.transaction.borrow().text().map(|text| text.map(str::to_owned))
+        self.transaction.borrow().read().map(|text| text.map(str::to_owned))
             .map_err(|error| format!("Could not read {}: {error}", self.path.display()))
     }
 
@@ -176,7 +176,7 @@ impl YamlWriteGuard {
     }
     #[cfg(windows)]
     pub(crate) fn write_text(&self, text: &str) -> Result<(), String> {
-        self.transaction.borrow_mut().replace(text)
+        self.transaction.borrow_mut().write(text)
             .map_err(|error| format!("Could not write {}: {error}", self.path.display()))
     }
 
@@ -267,7 +267,12 @@ pub(super) fn lock_yaml_until(
     deadline: std::time::Instant,
     stop: &StopEvent,
 ) -> Result<Option<YamlWriteGuard>, String> {
-    YamlWriteGuard::open_transaction(path, |reader| reader.lock_text_until(deadline, stop))
+    YamlWriteGuard::open_transaction(path, |reader| {
+        // A zero timeout would still attempt admission after the deadline.
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() { return Ok(None); }
+        reader.edit_for(remaining, stop)
+    })
 }
 
 #[cfg(windows)]

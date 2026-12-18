@@ -34,7 +34,9 @@ impl ThumbnailPixels {
         // a full-resolution RGBA allocation. Small images are never enlarged.
         let [width, height] = bounds.map(|value| value.max(1));
         let rgba = if image.width() > width || image.height() > height {
-            image.resize(width, height, imageops::FilterType::Triangle).into_rgba8()
+            image
+                .resize(width, height, imageops::FilterType::Triangle)
+                .into_rgba8()
         } else {
             image.to_rgba8()
         };
@@ -45,14 +47,11 @@ impl ThumbnailPixels {
         &self.rgba
     }
 
-    pub(super) fn foreground(&self) -> eframe::egui::ColorImage {
-        eframe::egui::ColorImage::from_rgba_unmultiplied(
-            [self.rgba.width() as usize, self.rgba.height() as usize],
-            self.rgba.as_flat_samples().as_slice(),
-        )
+    pub(super) fn foreground(&self) -> RgbaImage {
+        self.rgba.clone()
     }
 
-    pub(super) fn blurred_background(&self) -> eframe::egui::ColorImage {
+    pub(super) fn blurred_background(&self) -> RgbaImage {
         // imageops::thumbnail uses exact dimensions, unlike DynamicImage::thumbnail.
         // Calculate the bounded aspect-preserving dimensions before invoking it.
         let denominator = self
@@ -63,10 +62,6 @@ impl ThumbnailPixels {
         let width = (self.rgba.width() * BACKGROUND_MAX_EDGE / denominator).max(1);
         let height = (self.rgba.height() * BACKGROUND_MAX_EDGE / denominator).max(1);
         let reduced = imageops::thumbnail(&self.rgba, width, height);
-        let blurred = imageops::blur(&reduced, 3.0);
-        eframe::egui::ColorImage::from_rgba_unmultiplied(
-            [blurred.width() as usize, blurred.height() as usize],
-            blurred.as_flat_samples().as_slice(),
-        )
+        imageops::blur(&reduced, 3.0)
     }
 }

@@ -14,7 +14,7 @@ pub struct ThumbnailFetchEvent {
     pub attempt: u8,
     pub retryable: bool,
     pub stage: ThumbnailFetchStage,
-    pub result: Result<eframe::egui::ColorImage, String>,
+    pub result: Result<image::RgbaImage, String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

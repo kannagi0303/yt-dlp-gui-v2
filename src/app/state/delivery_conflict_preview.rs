@@ -2,13 +2,13 @@
 use super::*;
 use crate::infrastructure::delivery_file_preview::{DeliveryFilePreview, DeliveryMediaProperties, read_delivery_file_preview};
 use crate::infrastructure::download_workspace::{DeliveryConflictDecision, DeliveryConflictPair};
-use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
+use super::thumbnail_surface::ThumbnailTexture;
 
 pub(crate) const DELIVERY_THUMBNAIL_POINTS: f32 = 64.0;
 
 #[derive(Default)]
 pub(crate) struct DeliveryConflictPreview {
-    pub(crate) texture: Option<TextureHandle>,
+    pub(crate) texture: Option<ThumbnailTexture>,
     pub(crate) properties: DeliveryMediaProperties,
 }
 
@@ -23,7 +23,7 @@ pub(super) struct DeliveryConflictPreviewState {
 }
 
 impl DeliveryConflictPreviewState {
-    pub(super) fn start(&mut self, pairs: &[DeliveryConflictPair], ctx: &egui::Context) {
+    pub(super) fn start(&mut self, pairs: &[DeliveryConflictPair], ctx: &impl super::thumbnail_surface::PreviewSurface) {
         if self.started { return; }
         self.started = true;
         self.files = (0..pairs.len()).map(|_| Default::default()).collect();
@@ -33,7 +33,7 @@ impl DeliveryConflictPreviewState {
         ]).collect();
         let pixels = (DELIVERY_THUMBNAIL_POINTS * ctx.pixels_per_point()).ceil().clamp(32.0, 512.0) as u32;
         let stop = Arc::clone(&self.stop);
-        let ctx = ctx.clone();
+        let wake = ctx.wake();
         let (tx, rx) = mpsc::channel();
         if let Ok(worker) = thread::Builder::new().name("delivery-file-preview".into()).spawn(move || {
             let mut pending = Vec::new();
@@ -44,7 +44,7 @@ impl DeliveryConflictPreviewState {
                     let result = read_delivery_file_preview(&path, pixels, side == 0, &stop);
                     if side == 0 && result.needs_retry() { pending.push((index, path)); }
                     if stop.load(Ordering::Acquire) || tx.send((index, side, result)).is_err() { break 'files; }
-                    ctx.request_repaint();
+                    wake();
                 }
             }
             // Shell providers may populate metadata or thumbnails later for
@@ -57,20 +57,20 @@ impl DeliveryConflictPreviewState {
                     let result = read_delivery_file_preview(path, pixels, true, &stop);
                     let retry = result.needs_retry();
                     if stop.load(Ordering::Acquire) || tx.send((*index, 0, result)).is_err() { return false; }
-                    ctx.request_repaint();
+                    wake();
                     retry
                 });
             }
             // All Shell objects are released before channel disconnection; wake even if stopped.
             drop(tx);
-            ctx.request_repaint();
+            wake();
         }) {
             self.worker_thread = Some(worker.thread().clone());
             self.worker = Some(rx);
         }
     }
 
-    pub(super) fn poll(&mut self, ctx: &egui::Context) {
+    pub(super) fn poll(&mut self, ctx: &impl super::thumbnail_surface::PreviewSurface) {
         let Some(worker) = self.worker.as_ref() else { return; };
         loop {
             match worker.try_recv() {
@@ -81,11 +81,7 @@ impl DeliveryConflictPreviewState {
                     let Some(file) = pair.get_mut(side) else { continue; };
                     file.properties.merge_missing(result.properties);
                     if let Some(pixels) = result.thumbnail {
-                        file.texture = Some(ctx.load_texture(
-                            format!("delivery-conflict-{index}-{side}"),
-                            ColorImage::from_rgba_premultiplied([pixels.width, pixels.height], &pixels.rgba),
-                            TextureOptions::LINEAR,
-                        ));
+                        file.texture = ctx.upload_preview(format!("delivery-conflict-{index}-{side}"),pixels.width,pixels.height,&pixels.rgba);
                     }
                 }
                 Err(TryRecvError::Empty) => break,

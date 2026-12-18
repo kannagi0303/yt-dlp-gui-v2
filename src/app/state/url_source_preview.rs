@@ -6,7 +6,6 @@ use crate::infrastructure::extractor_index::{
     YtSourceScope, matching_gallery_extractor, matching_yt_extractor_metadata,
     matching_yt_source_scope,
 };
-use eframe::egui::Context;
 
 #[derive(Clone, Default, PartialEq, Eq)]
 struct PreviewRequest {
@@ -33,7 +32,12 @@ pub(crate) struct UrlSourcePreview {
 }
 
 impl UrlSourcePreview {
-    pub(crate) fn update(&mut self, input: &str, gallery_enabled: bool, ctx: &Context) {
+    pub(crate) fn update(
+        &mut self,
+        input: &str,
+        gallery_enabled: bool,
+        wake: impl Fn() + Send + 'static,
+    ) {
         let request = PreviewRequest {
             input: input.trim().to_owned(),
             gallery_enabled,
@@ -52,7 +56,6 @@ impl UrlSourcePreview {
                 let (requests, _) = self.worker.get_or_insert_with(|| {
                     let (tx, rx) = mpsc::channel::<PreviewRequest>();
                     let (results, responses) = mpsc::channel();
-                    let ctx = ctx.clone();
                     std::thread::spawn(move || {
                         while let Ok(mut request) = rx.recv() {
                             // Coalesce typing/paste bursts; compile/match only off UI.
@@ -83,7 +86,7 @@ impl UrlSourcePreview {
                             {
                                 break;
                             }
-                            ctx.request_repaint();
+                            wake();
                         }
                     });
                     (tx, responses)
@@ -105,7 +108,9 @@ impl UrlSourcePreview {
 
 impl super::AppState {
     /// Cached dependency presence only: no filesystem probe or process launch while typing.
-    pub(crate) fn refresh_url_source_preview(&mut self, ctx: &Context) {
+
+
+    pub(crate) fn refresh_url_preview_with(&mut self, wake: impl Fn() + Send + 'static) {
         let gallery_enabled = matches!(
             self.app_mode(),
             super::AppMode::Standard | super::AppMode::Origin
@@ -115,6 +120,6 @@ impl super::AppState {
                     && requirement.status.is_ok()
             });
         self.url_source_preview
-            .update(&self.url_input, gallery_enabled, ctx);
+            .update(&self.url_input, gallery_enabled, wake);
     }
 }

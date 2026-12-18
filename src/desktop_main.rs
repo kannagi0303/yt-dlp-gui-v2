@@ -1,14 +1,16 @@
 use crate::infrastructure;
-use crate::app::{NgDlpApp, app_icon::app_window_icon};
-use eframe::egui::{self, ViewportBuilder};
-use crate::infrastructure::{AppConfig, ThemeMode, WindowPosition, WindowSize};
+use gpui::{AppContext, Application, Bounds, WindowBounds, WindowOptions, point, px, size};
+use gpui_component::{Root, TitleBar};
 
-pub(super) fn run() -> eframe::Result<()> {
+use crate::infrastructure::{AppConfig, WindowPosition, WindowSize};
+
+pub(super) fn run() -> Result<(), String> {
     if let Err(error) = infrastructure::runtime_paths::set_application_current_dir() {
         eprintln!("[runtime-paths] {error}");
     }
 
-    let startup_diagnostics = infrastructure::startup_diagnostics::enable_startup_diagnostics_if_requested();
+    let startup_diagnostics =
+        infrastructure::startup_diagnostics::enable_startup_diagnostics_if_requested();
     infrastructure::record_startup_checkpoint("main entered");
     infrastructure::record_startup_event("build", env!("YT_DLP_GUI_BUILD_DATE"));
     if startup_diagnostics.is_some() {
@@ -46,7 +48,9 @@ pub(super) fn run() -> eframe::Result<()> {
             }
             rfd::MessageDialog::new()
                 .set_title("yt-dlp-gui")
-                .set_description(format!("Could not register this application instance: {error}"))
+                .set_description(format!(
+                    "Could not register this application instance: {error}"
+                ))
                 .set_level(rfd::MessageLevel::Error)
                 .show();
             return Ok(());
@@ -69,7 +73,7 @@ pub(super) fn run() -> eframe::Result<()> {
         eprintln!("[app-identity] Windows process identity unavailable: {error}");
     }
 
-    let (mut config, tool_paths) = match AppConfig::load_runtime_with_cache() {
+    let (config, tool_paths) = match AppConfig::load_runtime_with_cache() {
         Ok(runtime) => runtime,
         Err(error) => {
             infrastructure::record_startup_error("cache-initialization", &error);
@@ -95,77 +99,55 @@ pub(super) fn run() -> eframe::Result<()> {
             eprintln!("[browser-integration] {error}");
         }
     }
-    let saved_backend = config.render_backend;
-    let saved_wgpu_api = config.wgpu_api;
-    let graphics = match infrastructure::render_backend::startup_graphics_selection(
-        config.render_backend,
-        config.wgpu_api,
-        std::env::args().skip(1),
-    ) {
-        Ok(graphics) => graphics,
-        Err(error) => {
-            infrastructure::record_startup_error("renderer", &error);
-            eprintln!("[renderer] {error}");
-            std::process::exit(2);
-        }
-    };
-    let preference_status =
-        if graphics.backend == saved_backend && graphics.wgpu_api == saved_wgpu_api {
-            "unchanged"
-        } else {
-            config.render_backend = graphics.backend;
-            config.wgpu_api = graphics.wgpu_api;
-            match config.save() {
-                Ok(()) => "updated",
-                Err(error) => {
-                    infrastructure::record_startup_error("graphics-preference", &error);
-                    eprintln!("[renderer] Could not save graphics preference: {error}");
-                    "save-failed"
+    let startup =
+        StartupWindowOptions::from_config(&config, infrastructure::runtime_window_title());
+    let platform = gpui_platform_windows::WindowsPlatform::new(false).map_err(|e| e.to_string())?;
+    let failure = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let error = failure.clone();
+    Application::with_platform(std::rc::Rc::new(platform))
+        .with_assets(gpui_kit_assets::AllAssets)
+        .run(move |cx| {
+            gpui_component::init(cx);
+            let preferred = startup
+                .window_size
+                .map(|s| size(px(s.width), px(s.height)))
+                .unwrap_or_else(|| {
+                    let factor = ui_scale_factor(startup.ui_scale_percent);
+                    size(px(480. * factor), px(280. * factor))
+                });
+            let bounds = match startup.window_position {
+                Some(p) => Bounds::new(point(px(p.x), px(p.y)), preferred),
+                None => Bounds::centered(None, preferred, cx),
+            };
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..TitleBar::window_options()
+            };
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit()
                 }
-            }
-        };
-    infrastructure::record_startup_event(
-        "renderer",
-        format!(
-            "selected={:?}/{:?} previous_saved={saved_backend:?}/{saved_wgpu_api:?} preference={preference_status}",
-            graphics.backend, graphics.wgpu_api
-        ),
-    );
-    let window_title = infrastructure::runtime_window_title();
-    let window_options = StartupWindowOptions::from_config(&config, window_title.clone());
-    let centered = window_options.window_position.is_none();
-    let mut native_options = eframe::NativeOptions {
-        renderer: graphics.backend.renderer(),
-        viewport: window_options.viewport_builder(),
-        centered,
-        persist_window: false,
-        ..Default::default()
-    };
-    infrastructure::record_startup_checkpoint("native options built");
-    config.wgpu_api.configure(&mut native_options.wgpu_options);
-    infrastructure::record_startup_checkpoint("before run_native");
-
-    let result = eframe::run_native(
-        &window_title,
-        native_options,
-        Box::new(move |cc| {
-            infrastructure::record_startup_checkpoint("app creator entered");
-            infrastructure::record_startup_event(
-                "renderer-runtime",
-                format!(
-                    "glow_context={} wgpu_state={}",
-                    cc.gl.is_some(),
-                    cc.wgpu_render_state.is_some()
-                ),
-            );
-            let app = NgDlpApp::new_with_runtime(cc, config.clone(), tool_paths.clone());
-            infrastructure::record_startup_checkpoint("app creator finished");
-            Ok(Box::new(app))
-        }),
-    );
-    if let Err(error) = &result {
-        infrastructure::record_startup_error("run_native", format!("{error:?}"));
-    }
+            })
+            .detach();
+            let open = cx.open_window(options, move |window, cx| {
+                window.set_window_title(&startup.window_title);
+                let view = cx.new(|cx| {
+                    crate::app::ui::desktop::Desktop::new(config, tool_paths, window, cx)
+                });
+                cx.new(|cx| Root::new(view, window, cx))
+            });
+            cx.spawn(async move |cx| {
+                if let Err(e) = open.await {
+                    infrastructure::record_startup_error("gpui", e.to_string());
+                    *error.borrow_mut() = Some(e.to_string());
+                    cx.update(|cx| cx.quit());
+                } else {
+                    cx.update(|cx| cx.activate(true));
+                }
+            })
+            .detach();
+        });
+    let result = failure.take().map_or(Ok(()), Err);
     infrastructure::cleanup_applied_update();
     if let Ok((config, tools)) = AppConfig::load_runtime() {
         infrastructure::run_startup_transient_cleanup(&config, &tools);
@@ -175,10 +157,8 @@ pub(super) fn run() -> eframe::Result<()> {
 
 #[derive(Clone, Debug)]
 struct StartupWindowOptions {
-    keep_window_on_top: bool,
     window_position: Option<WindowPosition>,
     window_size: Option<WindowSize>,
-    theme_mode: ThemeMode,
     ui_scale_percent: u16,
     window_title: String,
 }
@@ -188,7 +168,7 @@ impl StartupWindowOptions {
         let restored_size = config.window_size.filter(|_| config.remember_window_size);
         let window_size = sanitize_startup_window_size(restored_size);
         let effective_size = window_size
-            .map(|size| egui::vec2(size.width, size.height))
+            .map(|size| (size.width, size.height))
             .unwrap_or_else(|| default_window_size(ui_scale_factor(config.ui_scale_percent)));
 
         let restored_position = config
@@ -197,53 +177,20 @@ impl StartupWindowOptions {
         let window_position = sanitize_startup_window_position(restored_position, effective_size);
 
         Self {
-            keep_window_on_top: config.keep_window_on_top,
             // Issue #10 guardrail: saved YAML from older monitor layouts can restore the
-            // window outside the current visible desktop. Sanitize before NativeOptions are
-            // built so eframe can fall back to a centered startup window instead of appearing
+            // window outside the current visible desktop. Sanitize before window bounds are
+            // built so GPUI can fall back to a centered startup window instead of appearing
             // to flash and disappear.
             window_position,
             window_size,
-            theme_mode: config.theme_mode,
             ui_scale_percent: config.ui_scale_percent,
             window_title,
         }
     }
-
-    fn viewport_builder(self) -> ViewportBuilder {
-        let size = self
-            .window_size
-            .map(|size| egui::vec2(size.width, size.height))
-            .unwrap_or_else(|| default_window_size(ui_scale_factor(self.ui_scale_percent)));
-
-        let mut viewport = ViewportBuilder::default()
-            // Establish the client-area contract before creating any renderer surface.
-            // winit owns non-client sizing; custom_chrome only adds native hit testing.
-            .with_decorations(false)
-            .with_inner_size(size)
-            .with_title(self.window_title)
-            .with_icon(app_window_icon(startup_icon_theme(self.theme_mode)));
-
-        if let Some(position) = self.window_position {
-            viewport = viewport.with_position(egui::pos2(position.x, position.y));
-        }
-        if self.keep_window_on_top {
-            viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnTop);
-        }
-
-        viewport
-    }
 }
 
-fn startup_icon_theme(theme_mode: ThemeMode) -> egui::Theme {
-    match theme_mode {
-        ThemeMode::Light => egui::Theme::Light,
-        ThemeMode::System | ThemeMode::Dark => egui::Theme::Dark,
-    }
-}
-
-fn default_window_size(ui_scale_factor: f32) -> egui::Vec2 {
-    egui::vec2(480.0, 280.0) * ui_scale_factor
+fn default_window_size(scale: f32) -> (f32, f32) {
+    (480. * scale, 280. * scale)
 }
 
 fn ui_scale_factor(percent: u16) -> f32 {
@@ -283,7 +230,7 @@ fn sanitize_startup_window_size(size: Option<WindowSize>) -> Option<WindowSize> 
 
 fn sanitize_startup_window_position(
     position: Option<WindowPosition>,
-    effective_size: egui::Vec2,
+    effective_size: (f32, f32),
 ) -> Option<WindowPosition> {
     let Some(position) = position else {
         return None;
@@ -302,8 +249,8 @@ fn sanitize_startup_window_position(
     let window_rect = StartupRect {
         x: position.x,
         y: position.y,
-        width: effective_size.x,
-        height: effective_size.y,
+        width: effective_size.0,
+        height: effective_size.1,
     };
     if let Some(screen) = startup_visible_screen_rect() {
         if !window_rect.has_safe_visible_area_within(screen) {
@@ -313,8 +260,8 @@ fn sanitize_startup_window_position(
                     "ignored off-screen saved position x={} y={} size={}x{} screen=({}, {}) {}x{}",
                     position.x,
                     position.y,
-                    effective_size.x,
-                    effective_size.y,
+                    effective_size.0,
+                    effective_size.1,
                     screen.x,
                     screen.y,
                     screen.width,

@@ -37,7 +37,7 @@ fn apply_update_if_requested() -> bool {
 }
 
 #[cfg(feature = "desktop")]
-fn main() -> eframe::Result<()> {
+fn main() -> Result<(),String> {
     if apply_update_if_requested() || infrastructure::browser_native_messaging::run_native_host_if_requested() {
         return Ok(());
     }
