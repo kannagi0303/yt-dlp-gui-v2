@@ -1,7 +1,6 @@
 #![allow(clippy::disallowed_methods, reason = "build scripts are exempt")]
 // Modified for v2: build the Dev Aura pixel shader with the same Windows SDK.
 #[cfg(windows)]
-#[path="../../build_support/aura_d3d.rs"]
 mod aura_d3d;
 
 use std::{

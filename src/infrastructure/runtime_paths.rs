@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 pub(crate) fn application_root() -> PathBuf {
     #[cfg(debug_assertions)]
     {
-        return PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        return PathBuf::from(env!("YT_DLP_GUI_WORKSPACE_ROOT"));
     }
 
     #[cfg(not(debug_assertions))]

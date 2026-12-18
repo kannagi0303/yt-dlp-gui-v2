@@ -17,13 +17,11 @@ echo Invalid option. Enter 1, 2, or 3.
 goto failed
 
 :dev
-call :refresh_source_timestamps || goto failed
-cargo run
+cargo run --locked -p yt-dlp-gui-v2 --bin yt-dlp-gui
 goto complete
 
 :dev_host
-call :refresh_source_timestamps || goto failed
-cargo run --no-default-features --target-dir target/host
+cargo run --locked -p yt-dlp-host --bin yt-dlp-host
 goto complete
 
 :release
@@ -35,14 +33,12 @@ if not defined release_date goto failed
 set "YT_DLP_GUI_BUILD_DATE=!release_date!"
 echo Release date: !YT_DLP_GUI_BUILD_DATE!
 node extension\scripts\build-chromium.mjs || goto failed
-call :refresh_source_timestamps || goto failed
-cargo build --release --locked --target-dir target || goto failed
-cargo build --release --locked --no-default-features --target-dir target/host || goto failed
+cargo build --workspace --bins --release --locked --target-dir target || goto failed
 if not exist dist mkdir dist
 if not exist dist\NUL goto failed
 node extension\scripts\package-chromium.mjs dist\extension.zip "!YT_DLP_GUI_BUILD_DATE!" "!YT_DLP_GUI_RELEASE_REVISION!" || goto failed
 copy /y "target\release\yt-dlp-gui.exe" "dist\yt-dlp-gui.exe" >nul || goto failed
-copy /y "target\host\release\yt-dlp-gui.exe" "dist\yt-dlp-host.exe" >nul || goto failed
+copy /y "target\release\yt-dlp-host.exe" "dist\yt-dlp-host.exe" >nul || goto failed
 echo Release artifacts: "%CD%\dist"
 goto done
 
@@ -56,8 +52,3 @@ exit /b 0
 echo Build workflow failed.
 popd
 exit /b 1
-
-:refresh_source_timestamps
-echo Refreshing src file timestamps...
-powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference = 'Stop'; $now = Get-Date; Get-ChildItem -LiteralPath '.\src' -Recurse -File | ForEach-Object { $_.LastWriteTime = $now }"
-exit /b %errorlevel%

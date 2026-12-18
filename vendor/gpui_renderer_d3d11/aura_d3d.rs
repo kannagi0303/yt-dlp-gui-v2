@@ -1,12 +1,11 @@
-//! Windows GPUI renderer build hook. Only adapt the GLSL entry point and
-//! coordinate space. The same Dev effect body is compiled by aura_shader.rs.
+//! Adapt the Aura GLSL entry point and coordinate space for the D3D11 renderer.
 use naga::back::hlsl;
 use std::{path::Path, process::Command};
 
 pub fn compile(out: &Path, fxc: &Path) {
     const SOURCE: &str = "../../src/app/ui/main_tab_music_aura_fragment.glsl";
     println!("cargo:rerun-if-changed={SOURCE}");
-    println!("cargo:rerun-if-changed=../../build_support/aura_d3d.rs");
+    println!("cargo:rerun-if-changed=aura_d3d.rs");
     let original = std::fs::read_to_string(SOURCE).expect("read Dev Aura");
     let (_, rest) = original.split_once("uniform vec3 u_size_radius;").unwrap();
     let (uniforms, body) = rest.split_once("const float PI").unwrap();

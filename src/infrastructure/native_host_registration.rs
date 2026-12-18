@@ -16,7 +16,9 @@ pub struct BrowserIntegrationStatus {
 }
 
 #[cfg(all(windows, not(feature = "desktop")))]
-pub(crate) use windows::show_registration_result;
+pub(crate) use super::config::BrowserIntegrationOwner;
+#[cfg(all(windows, not(feature = "desktop")))]
+pub(crate) use windows::{MenuRegistration, menu_registration, register_standalone_host};
 #[cfg(windows)]
 pub use windows::{
     browser_integration_status, select_gui_owner, set_browser_integration_enabled,
@@ -308,11 +310,16 @@ mod windows {
         left.as_os_str().eq_ignore_ascii_case(right.as_os_str())
     }
 
-    // Cargo keeps one binary name for both feature selections. The dev-host
-    // command gives it a separate target directory so a GUI rebuild is safe.
+    #[cfg(debug_assertions)]
+    const DEV_HOST: &str = r"target\debug\yt-dlp-host.exe";
+    #[cfg(debug_assertions)]
+    const LEGACY_DEV_HOST: &str = r"target\host\debug\yt-dlp-host.exe";
+    #[cfg(debug_assertions)]
+    const LEGACY_CARGO_HOST: &str = r"target\host\debug\yt-dlp-gui.exe";
+
     fn host_executable(root: &Path) -> PathBuf {
         #[cfg(debug_assertions)]
-        let relative_path = r"target\host\debug\yt-dlp-gui.exe";
+        let relative_path = DEV_HOST;
         #[cfg(not(debug_assertions))]
         let relative_path = HOST_EXE;
         root.join(relative_path)
@@ -327,7 +334,10 @@ mod windows {
         // an executable from outside this workspace.
         [
             r"target\debug\yt-dlp-gui.exe",
-            r"target\host\debug\yt-dlp-gui.exe",
+            LEGACY_CARGO_HOST,
+            DEV_HOST,
+            LEGACY_DEV_HOST,
+            r"target\release\yt-dlp-host.exe",
             r"target\release\yt-dlp-gui.exe",
             r"target\host\release\yt-dlp-host.exe",
             r"dist\yt-dlp-gui.exe",
@@ -355,7 +365,14 @@ mod windows {
 
     fn owner_executable(owner: BrowserIntegrationOwner, root: &Path) -> Result<PathBuf, String> {
         match owner {
+            #[cfg(feature = "desktop")]
             BrowserIntegrationOwner::Gui => std::env::current_exe().map_err(|e| e.to_string()),
+            #[cfg(not(feature = "desktop"))]
+            BrowserIntegrationOwner::Gui => Ok(root.join(if cfg!(debug_assertions) {
+                r"target\debug\yt-dlp-gui.exe"
+            } else {
+                "yt-dlp-gui.exe"
+            })),
             BrowserIntegrationOwner::Host => Ok(host_executable(root)),
         }
     }
@@ -431,7 +448,7 @@ mod windows {
     }
 
     #[cfg(not(feature = "desktop"))]
-    fn register_standalone_host() -> Result<(), String> {
+    pub(crate) fn register_standalone_host() -> Result<(), String> {
         let root = application_root();
         let exe = host_executable(&root);
         let current = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -446,7 +463,7 @@ mod windows {
                 .map_err(|error| error.to_string())?
         {
             #[cfg(debug_assertions)]
-            return Err("Run build.cmd 2 or cargo run --no-default-features --target-dir target/host to register the development Host.".into());
+            return Err("Run build.cmd 2 to register the development Host.".into());
             #[cfg(not(debug_assertions))]
             return Err(format!("Run the packaged {HOST_EXE} to register it."));
         }
@@ -455,30 +472,42 @@ mod windows {
     }
 
     #[cfg(not(feature = "desktop"))]
-    pub(crate) fn show_registration_result() -> bool {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{
-            MB_ICONERROR, MB_ICONINFORMATION, MB_OK, MessageBoxW,
+    pub(crate) struct MenuRegistration {
+        pub owner: Option<BrowserIntegrationOwner>,
+        pub registered: bool,
+        pub host_available: bool,
+        pub gui_available: bool,
+    }
+
+    // Opening the menu is observational. Only explicit actions call reconcile.
+    #[cfg(not(feature = "desktop"))]
+    pub(crate) fn menu_registration() -> Result<MenuRegistration, String> {
+        let root = application_root();
+        let registration = Registration::current()?;
+        let snapshot = registration.snapshot()?;
+        registration.ensure_owned(&snapshot, &root.canonicalize().map_err(|e| e.to_string())?)?;
+        let host = host_executable(&root);
+        let gui = owner_executable(BrowserIntegrationOwner::Gui, &root)?;
+        let current_host_registered = registration.status(&snapshot, &host).enabled;
+        let host_registered = current_host_registered;
+        #[cfg(debug_assertions)]
+        let host_registered = host_registered || [LEGACY_CARGO_HOST, LEGACY_DEV_HOST]
+            .iter()
+            .any(|path| registration.status(&snapshot, &root.join(path)).enabled);
+        let owner = if host_registered {
+            Some(BrowserIntegrationOwner::Host)
+        } else if registration.status(&snapshot, &gui).enabled {
+            Some(BrowserIntegrationOwner::Gui)
+        } else {
+            None
         };
-        let (ok, message) = match register_standalone_host() {
-            Ok(()) => (
-                true,
-                "Native Host registered. Reconnect the browser extension to use it.".to_owned(),
-            ),
-            Err(error) => (
-                false,
-                format!("Native Host registration failed.\n\n{error}"),
-            ),
-        };
-        let text: Vec<u16> = message.encode_utf16().chain(Some(0)).collect();
-        let title: Vec<u16> = "yt-dlp-host".encode_utf16().chain(Some(0)).collect();
-        unsafe {
-            MessageBoxW(
-                std::ptr::null_mut(),
-                text.as_ptr(),
-                title.as_ptr(),
-                MB_OK | if ok { MB_ICONINFORMATION } else { MB_ICONERROR },
-            );
-        }
-        ok
+        let current = std::env::current_exe().map_err(|e| e.to_string())?;
+        Ok(MenuRegistration {
+            owner,
+            registered: snapshot.registered.iter().any(Option::is_some) || snapshot.manifest.is_some(),
+            // Allow replacing a legacy registration without unregistering first.
+            host_available: !current_host_registered && same_path(&current, &host) && plain_file_exists(&host)?,
+            gui_available: !same_path(&current, &gui) && plain_file_exists(&gui).unwrap_or(false),
+        })
     }
 }

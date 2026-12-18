@@ -1,22 +1,29 @@
 use std::time::{SystemTime as StdSystemTime, UNIX_EPOCH};
 
-
-
 fn main() {
-
-    let build_date = build_date_string();
-    emit_build_date(&build_date);
-
-    #[cfg(target_os = "windows")]
-    embed_windows_resources(&build_date);
-}
-
-fn emit_build_date(build_date: &str) {
+    let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = if env!("CARGO_PKG_NAME") == "yt-dlp-host" {
+        manifest
+            .parent()
+            .expect("Host package must be inside the workspace")
+    } else {
+        manifest.as_path()
+    };
+    // Host shares modules with the GUI but never enables desktop.
+    println!("cargo:rustc-check-cfg=cfg(feature, values(\"desktop\"))");
+    println!(
+        "cargo:rustc-env=YT_DLP_GUI_WORKSPACE_ROOT={}",
+        root.display()
+    );
     println!("cargo:rerun-if-env-changed=YT_DLP_GUI_BUILD_DATE");
-    println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=Cargo.toml");
-    println!("cargo:rerun-if-changed=src");
+    for path in ["build.rs", "Cargo.toml", "src", "assets/logo.ico"] {
+        println!("cargo:rerun-if-changed={}", root.join(path).display());
+    }
+    let build_date = build_date_string();
     println!("cargo:rustc-env=YT_DLP_GUI_BUILD_DATE={build_date}");
+    #[cfg(target_os = "windows")]
+    embed_windows_resources(root, &build_date);
 }
 
 fn build_date_string() -> String {
@@ -104,12 +111,17 @@ unsafe extern "system" {
 }
 
 #[cfg(target_os = "windows")]
-fn embed_windows_resources(build_date: &str) {
+fn embed_windows_resources(root: &std::path::Path, build_date: &str) {
     let windows_version = windows_version_from_build_date(build_date);
     let display_version = format!("{build_date}.0");
     let mut resource = winres::WindowsResource::new();
     resource
-        .set_icon("assets/logo.ico")
+        .set_icon(
+            &root
+                .join("assets/logo.ico")
+                .to_string_lossy()
+                .replace("\\", "/"),
+        )
         .set("FileVersion", &display_version)
         .set("ProductVersion", &display_version)
         .set_version_info(winres::VersionInfo::FILEVERSION, windows_version)

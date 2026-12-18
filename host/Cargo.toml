@@ -1,0 +1,35 @@
+[package]
+name = "yt-dlp-host"
+edition = "2024"
+license = "MIT"
+publish = false
+build = "../build.rs"
+
+[[bin]]
+name = "yt-dlp-host"
+path = "../src/host_main.rs"
+
+[dependencies]
+image.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+tokio.workspace = true
+rfd.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+sqids.workspace = true
+getrandom.workspace = true
+pcre2.workspace = true
+zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+crossterm = { version = "0.29", default-features = false, features = ["windows", "events"] }
+shared-yaml.workspace = true
+localeyaml.workspace = true
+winreg.workspace = true
+windows.workspace = true
+windows-sys = { workspace = true, features = ["Win32_System_Console"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winres.workspace = true
