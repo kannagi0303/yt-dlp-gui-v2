@@ -13,6 +13,9 @@ pub(crate) fn add_export_filters(dialog: rfd::FileDialog, kind: DownloadTargetKi
         DownloadTargetKind::Audio => {
             add_audio_export_filters(dialog, preferred_extension)
         }
+        DownloadTargetKind::Subtitle if preferred_extension == Some("json") => {
+            dialog.add_filter(".json", &["json"])
+        }
         DownloadTargetKind::Subtitle => dialog
             .add_filter(".srt", &["srt"])
             .add_filter(".vtt", &["vtt"])
@@ -90,6 +93,22 @@ pub(crate) fn normalized_export_extension(value: &str) -> Option<String> {
     } else {
         Some(trimmed)
     }
+}
+
+// Chat replay is a JSON stream, never a convertible caption track.
+pub(crate) fn subtitle_default_extension(language: &str) -> &'static str {
+    if language.eq_ignore_ascii_case("live_chat") { "json" } else { "srt" }
+}
+
+pub(crate) fn validate_subtitle_extension(language: Option<&str>, extension: &str) -> Result<(), String> {
+    if language.map(subtitle_default_extension) == Some("json") {
+        return if extension == "json" {
+            Ok(())
+        } else {
+            Err("Live chat requires a .json file.".to_owned())
+        };
+    }
+    validate_export_extension(DownloadTargetKind::Subtitle, extension)
 }
 
 pub(crate) fn validate_export_extension(

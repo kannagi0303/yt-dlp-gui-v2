@@ -227,15 +227,25 @@ pub(super) fn dialog(
             content
                 .child(v.t("options.music_download_format", cx))
                 .child(
-                    row()
+                    row().flex_wrap()
                         .child(v.t("options.music_download_audio_label", cx))
                         .children(Audio::ALL.into_iter().enumerate().map(|(i, a)| {
-                            v.action_button(format!("audio-{i}"), a.label(s), true, move |s| {
+                            let warn = matches!(a, Audio::Unified(target) if s.music_output_may_reencode(target));
+                            let mut label = a.label(s);
+                            if warn {
+                                label.push_str(" *");
+                            }
+                            let button = v.action_button(format!("audio-{i}"), label, true, move |s| {
                                 a.apply(s);
                                 s.set_music_download_embed_cover(true);
                                 s.set_music_download_write_tags(true);
                             })
-                            .selected(a.is_selected(choice))
+                            .selected(a.is_selected(choice));
+                            if warn {
+                                button.tooltip(v.t("options.music_download_may_reencode", cx))
+                            } else {
+                                button
+                            }
                         })),
                 )
                 .child(

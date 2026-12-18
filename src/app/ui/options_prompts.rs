@@ -21,11 +21,12 @@ pub(super) enum MusicDownloadPromptOption {
     Unified(MusicDownloadFormat),
 }
 impl MusicDownloadPromptOption {
-    pub(super) const ALL: [Self; 4] = [
+    pub(super) const ALL: [Self; 5] = [
         Self::OriginalBest,
         Self::Unified(MusicDownloadFormat::Opus),
         Self::Unified(MusicDownloadFormat::M4aAac),
         Self::Unified(MusicDownloadFormat::Mp3),
+        Self::Unified(MusicDownloadFormat::Wav),
     ];
 
     pub(super) fn label(self, state: &AppState) -> String {

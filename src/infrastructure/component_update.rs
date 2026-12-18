@@ -2556,7 +2556,7 @@ fn local_component_version(id: ManagedComponentId, cache_root: &Path) -> Option<
 }
 
 /// Shared version probe for the managed release worker and an explicitly
-/// selected executable. Call from a worker thread, never inside egui paint.
+/// selected executable. Call from a worker thread, never during UI rendering.
 pub fn probe_dependency_tool_version(
     tool: DependencyTool,
     configured_path: &str,

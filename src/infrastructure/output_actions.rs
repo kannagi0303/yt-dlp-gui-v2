@@ -2,12 +2,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Open a web URL using the operating system's default browser.
-///
-/// The current eframe build disables its default features (including `links`),
-/// so `egui::Context::open_url` only records an output request; there is no
-/// enabled egui-winit browser handler to consume it. Reuse the existing native
-/// shell opener instead of adding another browser dependency or changing the
-/// locked Cargo dependency graph.
 pub fn open_external_url(url: &str) -> Result<(), String> {
     let url = url.trim();
     if !(url.starts_with("https://") || url.starts_with("http://")) || url.contains('\0') {

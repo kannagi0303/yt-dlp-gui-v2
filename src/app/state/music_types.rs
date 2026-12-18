@@ -89,8 +89,6 @@ pub enum MusicDownloadFormat {
 }
 
 impl MusicDownloadFormat {
-    pub const SIMPLE_OUTPUTS: [Self; 3] = [Self::Mp3, Self::M4aAac, Self::Opus];
-
     pub fn extension(self) -> &'static str {
         match self {
             Self::Mp3 => "mp3",
@@ -104,7 +102,7 @@ impl MusicDownloadFormat {
     pub fn label(self) -> &'static str {
         match self {
             Self::Mp3 => "MP3",
-            Self::M4aAac => "AAC",
+            Self::M4aAac => "M4A (AAC)",
             Self::Opus => "Opus",
             Self::Flac => "FLAC",
             Self::Wav => "WAV",

@@ -905,8 +905,8 @@ impl ToolPaths {
         }
         let tool_path = self.validate_yt_dlp_available()?;
         let extension = normalized_extension(&request.subtitle_ext)
-            .filter(|ext| matches!(ext.as_str(), "srt" | "vtt" | "ass" | "ssa" | "lrc" | "ttml" | "dfxp" | "srv1" | "srv2" | "srv3" | "json3"))
             .ok_or_else(|| "Invalid subtitle output extension.".to_owned())?;
+        super::export_dialog::validate_subtitle_extension(request.subtitle_lang.as_deref(), &extension)?;
         let file_name = format!("{}.{extension}", workspace.id());
         let plan = OutputPlan {
             output_argument: format!("subtitle:{file_name}"),

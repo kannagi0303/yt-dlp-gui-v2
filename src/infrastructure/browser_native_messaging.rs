@@ -1633,16 +1633,12 @@ fn stream_download(
     let subtitle_mode = browser_subtitle_mode(request, subtitle_language.is_some())?;
     let chapter_mode_is_explicit = !matches!(request.get("chapterMode"), None | Some(Value::Null));
     let chapter_mode = browser_chapter_mode(request)?;
-    // Match the desktop's explicit merge-container contract for range downloads.
-    // The selected compatible A/V pair must be merged directly into the chosen
-    // container, not replaced with an arbitrary muxed stream then remuxed.
-    let section_merge_container = if !download_section_args.is_empty()
-        && target_kind == DownloadTargetKind::Normal
-        && !video_muxed && !video_id.is_empty() && !audio_id.is_empty()
-        && format_selector == format!("{video_id}+{audio_id}")
-    {
-        output_format.clone()
-    } else { None };
+    // Browser output uses a dynamic suffix. Set the container at merge time
+    // for both full downloads and ranges, including recommended A/V pairs.
+    let video_container = (target_kind == DownloadTargetKind::Normal)
+        .then_some(output_format.as_deref()).flatten();
+    let explicit_pair = !video_muxed && !video_id.is_empty() && !audio_id.is_empty()
+        && format_selector == format!("{video_id}+{audio_id}");
     let download = DownloadRequest {
         target_kind,
         url,
@@ -1659,10 +1655,8 @@ fn stream_download(
         } else {
             string_field(request, "audioExt")
         },
-        merge_output_container: section_merge_container,
-        output_extension_override: (target_kind == DownloadTargetKind::Normal)
-            .then_some(output_format)
-            .flatten(),
+        merge_output_container: video_container.map(str::to_owned),
+        output_extension_override: video_container.map(str::to_owned),
         upload_date: String::new(),
         subtitle_lang: subtitle_language.clone(),
         subtitle_ext: "srt".to_owned(),
@@ -1694,6 +1688,11 @@ fn stream_download(
     let mut prepared = tools.prepare_media_workspace_download(&download, &workspace, false)?;
     // Browser format choices still take precedence over config defaults.
     prepared.command.arg("--format").arg(&download.format_selector);
+    // A muxed stream or recommended single-stream fallback skips the merger.
+    // Remux only when needed (yt-dlp skips an already matching container).
+    if let Some(container) = video_container.filter(|_| !explicit_pair) {
+        prepared.command.arg("--remux-video").arg(container);
+    }
     // Do not expand a user name as a yt-dlp template. The browser name
     // has already been sanitized; apply it only at final publication.
     prepared.command.arg("--output").arg(browser_workspace_output_template(

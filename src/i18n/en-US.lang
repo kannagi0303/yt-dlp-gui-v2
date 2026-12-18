@@ -547,6 +547,7 @@ options:
   music_download_format: "Music audio"
   music_download_audio_label: "Audio output"
   music_download_preference_best: "Best"
+  music_download_may_reencode: "Some tracks may need audio conversion if no matching stream is available."
   music_download_save_label: "Save as"
   music_download_full_audio: "Full audio"
   music_download_split_chapters: "Split by chapter"

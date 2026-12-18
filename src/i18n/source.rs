@@ -627,6 +627,7 @@ pub(super) fn source(id: &str) -> Option<&'static str> {
         "options.music_download_format" => "Music audio",
         "options.music_download_audio_label" => "Audio output",
         "options.music_download_preference_best" => "Best",
+        "options.music_download_may_reencode" => "Some tracks may need audio conversion if no matching stream is available.",
         "options.music_download_save_label" => "Save as",
         "options.music_download_full_audio" => "Full audio",
         "options.music_download_split_chapters" => "Split by chapter",

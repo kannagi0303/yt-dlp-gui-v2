@@ -582,7 +582,13 @@ impl AppState {
                     })
                     .or_else(|| Some("m4a".to_owned()))
             }
-            DownloadTargetKind::Subtitle => Some("srt".to_owned()),
+            DownloadTargetKind::Subtitle => {
+                let track = self.subtitle_track_by_id(&item.selection.subtitle_selector, Some(metadata))?;
+                let ext = crate::infrastructure::export_dialog::subtitle_default_extension(
+                    &track.download_language_code,
+                );
+                Some(ext.to_owned())
+            }
             DownloadTargetKind::Normal => self.item_main_download_default_extension(item_index),
         }
     }
@@ -682,7 +688,11 @@ impl AppState {
             .and_then(|value| value.to_str())
             .and_then(normalized_export_extension)
             .ok_or_else(|| "Specify a file extension.".to_owned())?;
-        validate_export_extension(kind, &export_ext)?;
+        if kind == DownloadTargetKind::Subtitle {
+            crate::infrastructure::export_dialog::validate_subtitle_extension(subtitle_lang.as_deref(), &export_ext)?;
+        } else {
+            validate_export_extension(kind, &export_ext)?;
+        }
 
         let (audio_selector, _) = self.resolve_download_format_selection(
             &selected_video,

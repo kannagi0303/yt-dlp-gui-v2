@@ -154,22 +154,55 @@ fn split_default_output(value: &str) -> Option<(Option<PathBuf>, String)> {
         Some((dir, name)) => (Some(literal_output_directory(&format!("{dir}/"))?), name),
         None => (None, normalized.as_str()),
     };
-    // Require an actual dynamic extension. Hard-coded extensions, typed
-    // outputs, arbitrary printf conversions and field traversal are not
-    // approximated. yt-dlp sanitizes the selected scalar metadata fields.
-    let mut stem = name.strip_suffix(".%(ext)s")?;
+    let stem = name.strip_suffix(".%(ext)s")?;
     if stem.trim().is_empty() || stem.starts_with(['.', ' ']) || stem.ends_with(['.', ' '])
-        || stem.contains([':', '$', '~', '*', '?', '"', '<', '>', '|'])
-        || stem.chars().any(char::is_control) { return None; }
-    while let Some(percent) = stem.find('%') {
-        let field_start = stem[percent..].strip_prefix("%(")?;
-        let (field, tail) = field_start.split_once(")s")?;
-        if !matches!(field, "title" | "id" | "uploader" | "uploader_id" | "channel" | "channel_id"
-            | "artist" | "album" | "track" | "upload_date" | "release_date" | "playlist_title"
-            | "playlist_index" | "extractor" | "extractor_key") { return None; }
-        stem = tail;
+        || stem.contains(['$', '~']) || stem.chars().any(char::is_control) {
+        return None;
     }
+    validate_filename_template(stem)?;
     Some((directory, name.to_owned()))
+}
+
+// The directory has already been stripped and checked. Leave field lookup,
+// alternatives, slicing and date evaluation to yt-dlp. Only literal filename
+// text is subject to Windows punctuation rules (e.g. '>' starts a date format).
+fn validate_filename_template(mut rest: &str) -> Option<()> {
+    while !rest.is_empty() {
+        let (literal, token) = rest.split_at(rest.find('%').unwrap_or(rest.len()));
+        if literal.contains([':', '*', '?', '"', '<', '>', '|']) { return None; }
+        if token.is_empty() { break; }
+        if let Some(tail) = token.strip_prefix("%%") {
+            rest = tail;
+            continue;
+        }
+        let (field, tail) = token.strip_prefix("%(")?.split_once(')')?;
+        reject_path_expansion(field)?;
+        let mut format = tail.trim_start_matches(['#', '0', '-', '+', ' '])
+            .trim_start_matches(|c: char| c.is_ascii_digit());
+        if let Some(precision) = format.strip_prefix('.') {
+            if !precision.starts_with(|c: char| c.is_ascii_digit()) { return None; }
+            format = precision.trim_start_matches(|c: char| c.is_ascii_digit());
+        }
+        let mut chars = format.chars();
+        let conversion = chars.next()?;
+        if !"diouxXeEfFgGcrsaljhqBUDS".contains(conversion) { return None; }
+        rest = chars.as_str();
+    }
+    Some(())
+}
+
+// Windows expands %NAME% before evaluating fields. Adjacent date directives
+// such as %Y%m%d must survive unless they actually expand in this process.
+fn reject_path_expansion(field: &str) -> Option<()> {
+    let (key, date) = field.split_once('>').unwrap_or((field, ""));
+    if key.contains('%') { return None; }
+    for (index, _) in date.match_indices('%') {
+        let tail = &date[index + 1..];
+        if let Some((name, _)) = tail.split_once('%') {
+            if !name.is_empty() && std::env::var_os(name).is_some() { return None; }
+        }
+    }
+    Some(())
 }
 
 // Restricted POSIX-style quoting, as used by yt-dlp configurations. Reject

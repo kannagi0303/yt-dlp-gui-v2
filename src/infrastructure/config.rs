@@ -1157,7 +1157,7 @@ impl AppConfig {
         Ok(())
     }
 
-    /// Refresh on entry to Settings, not on every egui frame. The maintenance
+    /// Refresh on entry to Settings, not on every UI frame. The maintenance
     /// core independently reads the live persisted preference on every admission.
     pub(crate) fn refresh_auto_update_dependencies(&mut self) -> Result<(), String> {
         let path = self.config_path.as_ref().ok_or("Settings path is unavailable")?;

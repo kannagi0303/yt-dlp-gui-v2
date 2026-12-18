@@ -153,6 +153,23 @@ impl AppState {
         }
     }
 
+    // The worker can still find a matching online stream. Preview only
+    // known codecs here, without probing URLs or opening cache files.
+    pub(crate) fn music_output_may_reencode(&self, target: MusicDownloadFormat) -> bool {
+        self.queue_items.iter().any(|item| {
+            if !item_can_enter_download_queue(item) {
+                return false;
+            }
+            !music_source_codec_matches_target_format(target, &item.music_stream_acodec)
+                && !item.metadata().is_some_and(|metadata| {
+                    metadata.formats.iter().any(|stream| {
+                        stream.kind == MediaKind::Audio
+                            && music_source_codec_matches_target_format(target, &stream.codec)
+                    })
+                })
+        })
+    }
+
     pub fn music_download_prompt_choice(&self) -> MusicDownloadChoice {
         self.music.music_download_prompt_choice
     }
