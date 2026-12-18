@@ -155,6 +155,17 @@ pub(super) fn run_download_worker(
     cancel_requested: Arc<AtomicBool>,
     native_use: bool,
 ) -> Option<crate::infrastructure::passive_use_events::CompletedUse> {
+    use crate::infrastructure::operation_diagnostics as journal;
+    let _trace = journal::enter(&journal::current_trace());
+    let mut diagnostic = journal::OperationSpan::start("desktop.download", serde_json::json!({}));
+    let mut finish = |error: Option<&str>| {
+        let status = match error {
+            None => "completed",
+            Some(DOWNLOAD_CANCELLED_MESSAGE) => "cancelled",
+            Some(_) => "failed",
+        };
+        diagnostic.finish(status, serde_json::json!({"reason":error.and_then(journal::failure_reason)}));
+    };
     let passive = crate::infrastructure::passive_use_events::UseScope::begin();
     let replay_only = queue_owner.as_ref().is_some_and(|owner| owner.replay_only);
     let mut retained_record = queue_owner.as_ref().and_then(|owner| owner.record.clone());
@@ -213,6 +224,7 @@ pub(super) fn run_download_worker(
     let (mut workspace, replay) = match workspace_result {
         Ok(workspace) => workspace,
         Err(error) => {
+            finish(Some(&error));
             let _ = tx.send(DownloadEvent::Finished(DownloadResult {
                 item_id, workflow_id, workflow_kind,
                 target_kind: request.target_kind, result: Err(error), delivery_committed: false,
@@ -231,6 +243,7 @@ pub(super) fn run_download_worker(
             |source| pending.name(source, &tool_paths, &request), delivery_batch.as_deref(), Some(original_intent.as_ref().unwrap_or(intent)),
             |pairs, can_replace, can_retain| request_delivery_conflict_decision(item_id, workflow_id, &tx, &cancel_requested, pairs, can_replace, can_retain));
         let pending_delivery = workspace.pending_record(&intent.owner);
+        finish(result.as_ref().err().map(String::as_str));
         let delivery_committed = result.is_ok();
         drop(workspace);
         let _ = tx.send(DownloadEvent::Finished(DownloadResult {
@@ -385,6 +398,7 @@ pub(super) fn run_download_worker(
         }
     };
     let pending_delivery = pending_intent.as_ref().and_then(|intent| workspace.pending_record(&intent.owner));
+    finish(result.as_ref().err().map(String::as_str));
     let delivery_committed = result.is_ok();
     let success = result.is_ok();
     drop(workspace);
@@ -783,6 +797,7 @@ fn run_download_attempt(
                 .find(|line| !line.trim().is_empty())
                 .cloned()
                 .unwrap_or_else(|| format!("exit code {:?}", status.code()));
+            crate::infrastructure::operation_diagnostics::download_failure("yt-dlp download", &detail, status.code());
             let detail = humanize_download_error(request, &detail);
             let message = format!("yt-dlp download failed: {detail}");
             emit_download_tool_finished(

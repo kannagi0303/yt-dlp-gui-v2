@@ -2781,7 +2781,7 @@ unsafe extern "system" {
 }
 
 #[cfg(target_os = "windows")]
-fn resolve_windows_special_dir(path: &str) -> Option<PathBuf> {
+pub(super) fn resolve_windows_special_dir(path: &str) -> Option<PathBuf> {
     windows_known_folders()
         .iter()
         .find(|folder| windows_known_folder_name_matches(folder, path))

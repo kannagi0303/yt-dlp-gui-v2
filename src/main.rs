@@ -38,7 +38,7 @@ fn apply_update_if_requested() -> bool {
 
 #[cfg(feature = "desktop")]
 fn main() -> Result<(),String> {
-    if apply_update_if_requested() || infrastructure::browser_native_messaging::run_native_host_if_requested() {
+    if run_headless_entry() {
         return Ok(());
     }
     desktop_main::run()
@@ -46,7 +46,7 @@ fn main() -> Result<(),String> {
 
 #[cfg(not(feature = "desktop"))]
 fn main() {
-    if apply_update_if_requested() || infrastructure::browser_native_messaging::run_native_host_if_requested() {
+    if run_headless_entry() {
         return;
     }
     #[cfg(windows)]
@@ -63,6 +63,17 @@ fn main() {
         }
         return;
     }
-    eprintln!("yt-dlp-host requires a Native Messaging connection from the browser extension.");
+    eprintln!("yt-dlp-host requires a Native Messaging connection or --mcp.");
     std::process::exit(2);
+}
+
+fn run_headless_entry() -> bool {
+    if std::env::args_os().skip(1).eq([std::ffi::OsStr::new("--mcp")]) {
+        if let Err(error) = infrastructure::mcp::serve() {
+            eprintln!("[mcp] {error}");
+            std::process::exit(1);
+        }
+        return true;
+    }
+    apply_update_if_requested() || infrastructure::browser_native_messaging::run_native_host_if_requested()
 }

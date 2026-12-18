@@ -1502,7 +1502,7 @@ fn run_gallery_download(
         } else {
             "failed"
         },
-        serde_json::json!({}),
+        serde_json::json!({"reason":result.as_ref().err().and_then(|error|crate::infrastructure::operation_diagnostics::failure_reason(error))}),
     );
     let _ = tx.send(DownloadEvent::ToolCommandFinished {
         item_id,

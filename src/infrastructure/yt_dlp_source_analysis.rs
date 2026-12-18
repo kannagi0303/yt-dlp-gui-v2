@@ -5,7 +5,7 @@ use super::extractor_index::matching_yt_source_scope;
 use super::{AnalyzeError, AnalyzeOutput, ToolPaths, run_tracked_command_output};
 use serde_json::Value;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum YtSourceScope {
     Single,

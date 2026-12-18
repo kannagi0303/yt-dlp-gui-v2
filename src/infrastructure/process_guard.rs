@@ -274,7 +274,7 @@ fn run_tracked_command_output_inner<T>(
     let tree_clean = true;
     let result = if tree_complete && tree_clean { result } else { Err(io::Error::other("Could not confirm clean tool process tree exit")) };
     match &result {
-        Ok(output) => diagnostic.finish(if output.status.success() { "success" } else { "failed" }, serde_json::json!({"exitCode": output.status.code(), "stdoutBytes": output.stdout.len(), "stderrBytes": output.stderr.len()})),
+        Ok(output) => diagnostic.finish(if output.status.success() { "success" } else { "failed" }, serde_json::json!({"exitCode": output.status.code(), "stdoutBytes": output.stdout.len(), "stderrBytes": output.stderr.len(), "reason": if output.status.success() {None} else {super::operation_diagnostics::failure_reason(&String::from_utf8_lossy(&output.stderr))}})),
         Err(error) => diagnostic.finish("io-error", serde_json::json!({"errorKind": format!("{:?}", error.kind())})),
     }
     match &result {

@@ -212,3 +212,110 @@ pub(crate) fn command_context(command: &Command) -> Value {
         .collect::<serde_json::Map<String, Value>>();
     json!({"flags": flags, "bounds": bounds, "argumentCount": args.len(), "cookieSource": cookies})
 }
+
+// Store fixed categories only. Extractor output may contain credentials and URLs.
+const CAUSES: &[(&str, &[&str])] = &[
+    ("http_403", &["http error 403", "403 forbidden"]),
+    ("http_404", &["http error 404", "404 not found"]),
+    ("http_429", &["http error 429", "429 too many"]),
+    ("no_video", &["no video could be found in this tweet"]),
+    (
+        "authentication_required",
+        &["sign in", "login required", "private video"],
+    ),
+    ("timeout", &["timed out", "timeout expired"]),
+    (
+        "network",
+        &[
+            "connection refused",
+            "failed to resolve",
+            "getaddrinfo failed",
+            "network is unreachable",
+        ],
+    ),
+    (
+        "format_unavailable",
+        &[
+            "requested format is not available",
+            "no matching video",
+            "unknown video_id",
+            "unknown audio_id",
+            "no video within resolution",
+            "no audio available",
+        ],
+    ),
+    ("disk_full", &["no space left", "disk full"]),
+    (
+        "destination_unavailable",
+        &[
+            "download folder does not exist",
+            "desktop folder unavailable",
+        ],
+    ),
+    ("unsupported_url", &["unsupported url"]),
+    (
+        "postprocessing",
+        &["conversion failed", "postprocessing:", "ffmpeg exited"],
+    ),
+    ("missing_dependency", &["not installed"]),
+    ("cookie_configuration", &["check configured cookie source"]),
+];
+
+pub(crate) fn failure_reason(detail: &str) -> Option<&'static str> {
+    let lower = detail.to_ascii_lowercase();
+    CAUSES
+        .iter()
+        .find(|(_, patterns)| patterns.iter().any(|p| lower.contains(p)))
+        .map(|(name, _)| *name)
+}
+pub(super) fn known_reason(value: &str) -> Option<&'static str> {
+    CAUSES
+        .iter()
+        .find(|(name, _)| *name == value)
+        .map(|(name, _)| *name)
+}
+
+pub(crate) fn download_failure(stage: &'static str, detail: &str, code: Option<i32>) {
+    record(
+        "download.failed",
+        json!({"toolStage":stage,"exitCode":code,"reason":failure_reason(detail)}),
+    );
+}
+
+// Copy bounded snapshots under the same lock as rotation. Parse after unlocking.
+pub(super) fn snapshots() -> std::io::Result<Vec<Vec<u8>>> {
+    use super::runtime_paths::{
+        cache_metadata_is_link, diagnostic_cache_directory, verify_cache_file_entry,
+    };
+    use std::io::Read;
+    let _access = super::app_instance_registry::try_child_cache_access()?;
+    let dir = diagnostic_cache_directory().map_err(std::io::Error::other)?;
+    let lock = super::cache_lock::open_for_path("operations", &dir)?;
+    lock.lock_shared()?;
+    let mut files = Vec::new();
+    for name in ["operations.previous.jsonl", "operations.jsonl"] {
+        let path = dir.join(name);
+        verify_cache_file_entry(&path).map_err(std::io::Error::other)?;
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.share_mode(0x1 | 0x2).custom_flags(0x00200000);
+        }
+        let file = match options.open(path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        };
+        let meta = file.metadata()?;
+        let cap = MAX_BYTES + 65536;
+        if !meta.is_file() || cache_metadata_is_link(&meta) || meta.len() > cap {
+            return Err(std::io::Error::other("Invalid journal"));
+        }
+        let mut data = Vec::new();
+        file.take(cap).read_to_end(&mut data)?;
+        files.push(data);
+    }
+    Ok(files)
+}

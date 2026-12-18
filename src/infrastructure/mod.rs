@@ -14,6 +14,7 @@ mod browser_gallery_timeline;
 mod browser_native_cookies;
 pub(crate) mod native_host_registration;
 pub(crate) mod browser_native_messaging;
+pub(crate) mod mcp;
 mod browser_shared_settings;
 pub(crate) mod cache_lock;
 mod app_update_target;
@@ -34,7 +35,6 @@ pub(crate) mod download_progress_format;
 pub(crate) mod download_transfer_progress;
 mod download_section_encoding;
 pub(crate) mod download_workspace_recovery;
-#[cfg(feature = "desktop")]
 pub(crate) mod extractor_index;
 mod gallery_browser_stream;
 pub(crate) mod gallery_canonical_metadata;

@@ -231,6 +231,7 @@ fn run_gallery_download(
         } else {
             stderr_detail.chars().take(4096).collect()
         };
+        diagnostic.finish("failed", serde_json::json!({"exitCode":status.code(),"reason":crate::infrastructure::operation_diagnostics::failure_reason(&detail)}));
         return Err(format!("gallery-dl download failed: {detail}"));
     }
     stdout_result.map_err(|_| "gallery-dl output reader stopped unexpectedly.".to_owned())??;

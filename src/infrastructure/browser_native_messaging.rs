@@ -31,6 +31,7 @@ use super::passive_use_events::UseScope;
 mod browser_gallery_zip;
 #[path = "browser_native_analysis_unified.rs"]
 mod browser_native_analysis_unified;
+pub(super) use browser_native_analysis_unified::stream_unified_analysis;
 #[path = "browser_native_gallery_download.rs"]
 mod browser_native_gallery_download;
 #[path = "browser_native_track_export.rs"]
@@ -125,7 +126,7 @@ fn host_protocol_info() -> Value {
     })
 }
 
-fn validated_url(value: &Value) -> Result<&str, String> {
+pub(super) fn validated_url(value: &Value) -> Result<&str, String> {
     let url = value
         .as_str()
         .map(str::trim)
@@ -146,7 +147,7 @@ fn validated_url(value: &Value) -> Result<&str, String> {
     Ok(url)
 }
 
-fn apply_browser_youtube_format_coverage(
+pub(super) fn apply_browser_youtube_format_coverage(
     tools: &mut ToolPaths,
     url: &str,
     allow_anonymous_clients: bool,
@@ -383,7 +384,7 @@ fn compact_chapters(value: &Value) -> Vec<Value> {
         .collect()
 }
 
-fn compact_item(value: &Value, fallback_url: &str) -> Value {
+pub(super) fn compact_item(value: &Value, fallback_url: &str) -> Value {
     let formats = compact_formats(value);
     let subtitles = compact_subtitles(value);
     let chapters = compact_chapters(value);
@@ -1095,7 +1096,28 @@ pub(super) fn configured_output_directory_display(config: &AppConfig) -> String 
 }
 
 fn configured_download_directory(config: &AppConfig) -> Result<PathBuf, String> {
-    let path = resolve_output_dir(&config.download_dir)?
+    DownloadDestination::Configured.resolve(config)
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum DownloadDestination {
+    Configured,
+    Desktop,
+}
+
+impl DownloadDestination {
+    pub(super) fn resolve(self, config: &AppConfig) -> Result<PathBuf, String> {
+        let path = match self {
+            Self::Configured => resolve_output_dir(&config.download_dir)?,
+            Self::Desktop => super::tools::resolve_windows_special_dir("Desktop")
+                .ok_or("Windows Desktop folder unavailable")?,
+        };
+        validate_download_directory(path)
+    }
+}
+
+fn validate_download_directory(directory: PathBuf) -> Result<PathBuf, String> {
+    let path = directory
         .components()
         .collect::<PathBuf>();
     if !path.is_absolute() || !path.is_dir() {
@@ -1416,16 +1438,17 @@ fn browser_format_selector(request: &Value) -> Result<String, String> {
 /// A popup item is one gallery post, not one CDN image. Use gallery-dl's
 /// normal post download command so V2's configured directory, site cookies,
 /// archive and metadata handling apply exactly as in the desktop GUI.
-fn stream_gallery_post_download(
+pub(super) fn stream_gallery_post_download(
     request: &Value,
     writer: &mut impl Write,
     cancelled: &AtomicBool,
+    destination: DownloadDestination,
 ) -> Result<Value, String> {
     use super::gallery_dl::GalleryDlBackend;
     let url = validated_url(request.get("url").unwrap_or(&Value::Null))?;
     let recognition = super::browser_extractor::gallery_hint(request, url)?;
     let (config, tools) = AppConfig::load_runtime_with_cache()?;
-    let destination = configured_download_directory(&config)?;
+    let destination = destination.resolve(&config)?;
     let archive_mode = request
         .get("archiveMode")
         .and_then(Value::as_str)
@@ -1561,8 +1584,18 @@ fn stream_download(
     cancelled: &Arc<AtomicBool>,
 ) -> Result<Value, String> {
     if request.get("backend").and_then(Value::as_str) == Some("g") {
-        return stream_gallery_post_download(request, writer, cancelled);
+        return stream_gallery_post_download(request, writer, cancelled, DownloadDestination::Configured);
     }
+    stream_media_download(request, writer, cancelled, false, DownloadDestination::Configured)
+}
+
+pub(super) fn stream_media_download(
+    request: &Value,
+    writer: &mut impl Write,
+    cancelled: &Arc<AtomicBool>,
+    mcp_audio: bool,
+    destination: DownloadDestination,
+) -> Result<Value, String> {
     let url = validated_url(request.get("url").unwrap_or(&Value::Null))?.to_owned();
     let video_id = string_field(request, "videoFormatId");
     let audio_id = string_field(request, "audioFormatId");
@@ -1579,7 +1612,7 @@ fn stream_download(
     let (config, mut tools) = AppConfig::load_runtime_with_cache()?;
     let conversion = (config.post_download_conversion_enabled
         && config.transcode_intent.requires_output_conversion()).then_some(&config.transcode_intent);
-    let output_dir = configured_download_directory(&config)?;
+    let output_dir = destination.resolve(&config)?;
     let allow_anonymous_clients =
         super::browser_native_cookies::shared_source_allows_anonymous_youtube_clients(
             &tools,
@@ -1600,7 +1633,14 @@ fn stream_download(
     } else {
         DownloadTargetKind::Normal
     };
-    let output_format = browser_output_format(request, target_kind)?;
+    // The MCP audio schema additionally exposes PCM WAV and original audio.
+    // Never infer this permission from a field in a browser request.
+    let output_format = if mcp_audio && target_kind == DownloadTargetKind::Audio
+        && request["outputFormat"] == "wav" {
+        Some("wav".to_owned())
+    } else {
+        browser_output_format(request, target_kind)?
+    };
     let thumbnail_mode_is_explicit =
         !matches!(request.get("thumbnailMode"), None | Some(Value::Null));
     let thumbnail_mode = browser_thumbnail_mode(request, config.thumbnail_mode)?;
@@ -1887,6 +1927,7 @@ fn stream_download(
         } else {
             last_error.chars().take(4096).collect()
         };
+        super::operation_diagnostics::download_failure("yt-dlp browser download", &detail, status.code());
         if section_attempt {
             super::operation_diagnostics::record("download.section.failed", json!({
                 "sectionCount": download.download_section_args.len(),
@@ -2100,7 +2141,7 @@ fn write_response(mut writer: impl Write, response: &NativeResponse<'_>) -> Resu
 }
 
 #[cfg(windows)]
-fn configure_binary_stdio() -> Result<(), String> {
+pub(super) fn configure_binary_stdio() -> Result<(), String> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Foundation::{
         HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation,

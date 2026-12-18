@@ -110,7 +110,7 @@ fn allowed_tools(request: &Value) -> Result<MatchedTools, String> {
     })
 }
 
-pub(super) fn stream_unified_analysis(
+pub(in crate::infrastructure) fn stream_unified_analysis(
     request: &Value,
     writer: &mut impl Write,
     cancelled: &Arc<AtomicBool>,
