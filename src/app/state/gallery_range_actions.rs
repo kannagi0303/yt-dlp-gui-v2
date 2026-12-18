@@ -7,7 +7,7 @@ pub struct GalleryRangePicker {
     pub item_id: Option<QueueItemId>,
     pub section: Option<GalleryRangeSection>,
     pub custom: String,
-    pub error: Option<String>,
+    pub error: Option<&'static str>,
     pub selected: Option<GalleryDownloadRange>,
     pub custom_selected: bool,
 }
@@ -86,8 +86,7 @@ impl AppState {
                 .as_secs(),
         );
         if validated.post_filter().is_err() {
-            self.gallery_range_picker.error =
-                Some(crate::i18n::text(self.language(), "gallery.range.invalid").to_owned());
+            self.gallery_range_picker.error = Some("gallery.range.invalid");
             return;
         }
         if let QueueBackend::GalleryDl(gallery) = &mut self.queue_items[index].backend {

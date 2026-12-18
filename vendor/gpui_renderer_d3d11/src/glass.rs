@@ -17,16 +17,33 @@ pub enum Glass {
     Primary,
     Title,
     Field,
+    CardFrost,
 }
 
 const BRUSH: f32 = 0.296875;
 const BORDER: f32 = 0.734375;
+const LIGHT_BORDER: f32 = 0.75;
+const LIGHT_FLAG: u32 = 1 << 24;
 impl Glass {
+    pub fn light_popover_color() -> gpui::Hsla {
+        hsla(0.59375, 0.234375, 0.953125, 178. / 255.)
+    }
+
     pub fn popover_color() -> gpui::Hsla {
         hsla(0.59375, 0.234375, 0.08984375, 178. / 255.)
     }
 
     pub fn paint(self, bounds: Bounds<Pixels>, radius: f32, window: &mut Window) {
+        self.paint_themed(bounds, radius, window, false);
+    }
+
+    pub fn paint_themed(
+        self,
+        bounds: Bounds<Pixels>,
+        radius: f32,
+        window: &mut Window,
+        light: bool,
+    ) {
         // A borderless rectangular PaintQuad stays a single ordered command.
         // Rounded GPUI fills are otherwise split into strips before batching.
         let pos = window.mouse_position() - bounds.origin;
@@ -42,7 +59,12 @@ impl Glass {
                 window.scale_factor() / 16.,
             ),
         );
-        packet.border_color = hsla(BORDER, self as u8 as f32 / 16., radius / 256., 1.);
+        packet.border_color = hsla(
+            if light { LIGHT_BORDER } else { BORDER },
+            self as u8 as f32 / 16.,
+            radius / 256.,
+            1.,
+        );
         window.paint_quad(packet);
     }
 }
@@ -83,13 +105,15 @@ impl Frame {
         let mut dpi = 1.;
         let mut popup = None;
         let popover = Glass::popover_color();
+        let day = Glass::light_popover_color();
         for (index, q) in quads.iter().enumerate() {
             let Some(color) = q.background.as_solid() else {
                 continue;
             };
-            let (kind, radius, layer) = if q.border_color.h == BORDER
+            let (kind, radius, layer) = if (q.border_color.h == BORDER
+                || q.border_color.h == LIGHT_BORDER)
                 && color.h == BRUSH
-                && (1.0..=Glass::Field as u8 as f32).contains(&(q.border_color.s * 16.))
+                && (1.0..=Glass::CardFrost as u8 as f32).contains(&(q.border_color.s * 16.))
             {
                 dpi = (color.a * 16. / q.border_color.a.max(0.00001)).clamp(0.25, 16.);
                 let kind = (q.border_color.s * 16.).round() as u32;
@@ -102,11 +126,24 @@ impl Frame {
                 if kind == Glass::Control as u32 || kind == Glass::Primary as u32 {
                     controls.push(index);
                 }
-                (kind, q.border_color.l * 256., layer)
-            } else if color.h == popover.h && color.s == popover.s && color.l == popover.l {
-                // Component menus and notifications use the semantic popover token.
-                // Their inner fill and rounded perimeter share the same bounds.
-                (Glass::Popup as u32, 12., Layer::Popup)
+                let flags = if q.border_color.h == LIGHT_BORDER {
+                    LIGHT_FLAG
+                } else {
+                    0
+                };
+                (kind | flags, q.border_color.l * 256., layer)
+            } else if color.h == popover.h
+                && color.s == popover.s
+                && (color.l == popover.l || color.l == day.l)
+            {
+                let flags = if color.l == day.l { LIGHT_FLAG } else { 0 };
+                // GPUI clears the radius on the rectangular interior. The
+                // masked edge strips retain the radius used by its shadow ring.
+                (
+                    Glass::Popup as u32 | flags,
+                    q.corner_radii.top_left.0 / dpi,
+                    Layer::Popup,
+                )
             } else {
                 continue;
             };
@@ -124,6 +161,20 @@ impl Frame {
                 },
             });
         }
+        // GPUI can submit the interior before the rounded strips. Resolve the
+        // radius once per popup snapshot, without scanning frames with no menus.
+        if popup.is_some() {
+            for group in surfaces.chunk_by_mut(|a, b| a.layer == Layer::Popup && b.reuse_popup) {
+                if group.len() < 2 {
+                    continue;
+                }
+                if let Some(radius) = group.iter().map(|s| s.params._padding[1]).find(|r| *r != 0) {
+                    for surface in group {
+                        surface.params._padding[1] = radius;
+                    }
+                }
+            }
+        }
         // Evaluate both directions from the same layout, never a recursive
         // framebuffer read. One byte of reflected light per horizontal edge.
         for surface in &mut surfaces {
@@ -131,6 +182,7 @@ impl Frame {
                 continue;
             }
             let [kind, _, scale] = surface.params._padding;
+            let kind = kind & 255;
             if kind != Glass::Control as u32 && kind != Glass::Primary as u32 {
                 continue;
             }

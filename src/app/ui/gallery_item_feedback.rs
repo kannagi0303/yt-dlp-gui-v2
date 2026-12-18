@@ -50,9 +50,12 @@ impl GalleryFeedback {
                 .as_ref()
                 .is_some_and(|analysis| !analysis.supports_single_feed_post_range())
         {
-            crate::i18n::text(state.language(), "gallery.range.time_or_all").to_owned()
+            state.ui_i18n_text_for_key("gallery.range.time_or_all")
         } else {
-            super::super::gallery_range_text::summary(&gallery.download_range, state.language())
+            super::super::gallery_range_text::summary(
+                &gallery.download_range,
+                &state.languages.current(),
+            )
         };
         let completed = gallery.download_artifacts.len();
         let posts = gallery.processed_posts;
@@ -91,7 +94,7 @@ impl GalleryFeedback {
             "gallery.status.analyzing"
         };
         let finished = status_key == "item.status.finished";
-        let status = crate::i18n::text(state.language(), status_key);
+        let status = state.ui_i18n_text_for_key(status_key);
         let has_download = item
             .workflows
             .iter()
@@ -108,10 +111,9 @@ impl GalleryFeedback {
         } else if timeline {
             match known_post_limit.filter(|_| !finished) {
                 Some(limit) => format!("{posts}/{limit}"),
-                None => crate::i18n::format_text(
-                    state.language(),
+                None => state.ui_i18n_text_with_replacements(
                     "gallery.posts_count",
-                    &[("{count}", &posts.to_string())],
+                    &[("count", &posts.to_string())],
                 ),
             }
         } else {
@@ -128,7 +130,7 @@ impl GalleryFeedback {
         let folder_text = fields::folder_display(
             folder.as_deref(),
             &item.selection.output_dir,
-            state.language(),
+            &state.languages.current(),
         );
         let latest_file = gallery
             .download_artifacts

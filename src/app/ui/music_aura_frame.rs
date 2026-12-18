@@ -44,6 +44,7 @@ impl MusicAuraPresentation {
 pub(super) enum MusicAuraLayer {
     Player,
     WindowAmbient,
+    IdleWindow,
 }
 
 impl MusicAuraLayer {
@@ -51,6 +52,7 @@ impl MusicAuraLayer {
         match self {
             Self::Player => 0.0,
             Self::WindowAmbient => 1.0,
+            Self::IdleWindow => 2.0,
         }
     }
 }

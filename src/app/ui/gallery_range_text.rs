@@ -1,25 +1,21 @@
 //! UI wording belongs here; the domain range holds only intent and validation.
 use crate::domain::GalleryDownloadRange;
-use crate::i18n::{Language, format_text, text};
+use crate::i18n::Messages;
 
-pub(super) fn summary(range: &GalleryDownloadRange, language: Language) -> String {
+pub(super) fn summary(range: &GalleryDownloadRange, language: &Messages) -> String {
     match range {
-        GalleryDownloadRange::Posts { count } => format_text(
-            language,
-            "gallery.range.latest",
-            &[("{count}", &count.to_string())],
-        ),
+        GalleryDownloadRange::Posts { count } => {
+            language.format("gallery.range.latest", &[("count", &count.to_string())])
+        }
         GalleryDownloadRange::Recent { days: 1, .. } => {
-            text(language, "gallery.range.recent24h").to_owned()
+            language.text("gallery.range.recent24h").to_owned()
         }
-        GalleryDownloadRange::Recent { days, .. } => format_text(
-            language,
-            "gallery.range.days",
-            &[("{days}", &days.to_string())],
-        ),
+        GalleryDownloadRange::Recent { days, .. } => {
+            language.format("gallery.range.days", &[("days", &days.to_string())])
+        }
         GalleryDownloadRange::Since { date } => {
-            format_text(language, "gallery.range.since", &[("{date}", date)])
+            language.format("gallery.range.since", &[("date", date)])
         }
-        GalleryDownloadRange::All => text(language, "item.all").to_owned(),
+        GalleryDownloadRange::All => language.text("item.all").to_owned(),
     }
 }

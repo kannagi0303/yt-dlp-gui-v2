@@ -46,17 +46,9 @@ pub(super) fn tool_status_text(
     }
 
     match item.status {
-        PrepareStatus::Ok => state
-            .ui_i18n_text_for_key("prepare.status.ready")
-            .to_owned(),
-        PrepareStatus::Missing => state
-            .ui_i18n_text_for_key("prepare.status.missing")
-            .to_owned(),
-        PrepareStatus::Warning => state
-            .ui_i18n_text_for_key("prepare.status.warning")
-            .to_owned(),
-        PrepareStatus::Failed => state
-            .ui_i18n_text_for_key("prepare.status.failed")
-            .to_owned(),
+        PrepareStatus::Ok => state.ui_i18n_text_for_key("prepare.status.ready"),
+        PrepareStatus::Missing => state.ui_i18n_text_for_key("prepare.status.missing"),
+        PrepareStatus::Warning => state.ui_i18n_text_for_key("prepare.status.warning"),
+        PrepareStatus::Failed => state.ui_i18n_text_for_key("prepare.status.failed"),
     }
 }

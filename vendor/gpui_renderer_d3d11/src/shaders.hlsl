@@ -1388,6 +1388,7 @@ struct PolychromeSpriteFragmentInput {
     float4 position: SV_Position;
     float2 tile_position: POSITION;
     nointerpolation float opacity: TEXCOORD1;
+    nointerpolation float4 tile_limits: TEXCOORD2;
 };
 
 StructuredBuffer<PolychromeSprite> poly_sprites: register(t1);
@@ -1398,11 +1399,17 @@ PolychromeSpriteFragmentInput polychrome_sprite_vertex(uint vertex_id: SV_Vertex
     PolychromeSprite sprite = poly_sprites[sprite_id];
     ClippedVertex vertex = clip_to_mask(unit_vertex, sprite.bounds, sprite.content_mask);
     float4 device_position = to_device_position_impl(vertex.position);
-    float2 tile_position = to_tile_position(vertex.unit_vertex, sprite.tile);
+    float2 atlas_size;
+    t_sprite.GetDimensions(atlas_size.x, atlas_size.y);
+    float2 origin = float2(sprite.tile.bounds.origin);
+    float2 extent = float2(sprite.tile.bounds.size);
 
     PolychromeSpriteFragmentInput output;
     output.position = device_position;
-    output.tile_position = tile_position;
+    output.tile_position = (origin + vertex.unit_vertex * extent) / atlas_size;
+    // Packed images have no gutter. Clamp after interpolation so linear filtering
+    // never blends with a neighboring image, even when magnifying a small tile.
+    output.tile_limits = float4(origin + 0.5, origin + extent - 0.5) / atlas_size.xyxy;
     bool simple = !has_rounded_corners(sprite.corner_radii) && sprite.grayscale == 0u;
     output.sprite_id = sprite_id | (simple ? SIMPLE_PRIMITIVE_FLAG : 0u);
     output.opacity = sprite.opacity;
@@ -1410,7 +1417,8 @@ PolychromeSpriteFragmentInput polychrome_sprite_vertex(uint vertex_id: SV_Vertex
 }
 
 float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Target {
-    float4 color = t_sprite.Sample(s_sprite, input.tile_position);
+    float2 uv = clamp(input.tile_position, input.tile_limits.xy, input.tile_limits.zw);
+    float4 color = t_sprite.Sample(s_sprite, uv);
     if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
         return float4(color.rgb, color.a * input.opacity);
     }

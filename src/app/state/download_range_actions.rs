@@ -102,7 +102,7 @@ impl AppState {
         };
         let selection = &item.selection.download_range;
         if selection.is_full_video() {
-            return self.ui_i18n_text_for_key("picker.full_video").to_owned();
+            return self.ui_i18n_text_for_key("picker.full_video");
         }
 
         self.download_range_selection_summary(selection, item.metadata())
@@ -136,7 +136,7 @@ impl AppState {
         metadata: Option<&VideoMetadata>,
     ) -> String {
         if selection.is_full_video() {
-            return self.ui_i18n_text_for_key("picker.full_video").to_owned();
+            return self.ui_i18n_text_for_key("picker.full_video");
         }
 
         let chapter_count = metadata
@@ -149,7 +149,7 @@ impl AppState {
             .count();
         let custom_range_count = selection.custom_time_ranges().len();
         if selected_chapter_count == 0 && custom_range_count == 0 {
-            return self.ui_i18n_text_for_key("picker.full_video").to_owned();
+            return self.ui_i18n_text_for_key("picker.full_video");
         }
         let output_count = resolved_download_output_count(selection, metadata);
         let chapter_count_text = selected_chapter_count.to_string();
@@ -161,23 +161,23 @@ impl AppState {
                 (0, _) => (
                     "picker.section_summary.custom",
                     vec![
-                        ("{ranges}", custom_count_text.as_str()),
-                        ("{outputs}", output_count_text.as_str()),
+                        ("ranges", custom_count_text.as_str()),
+                        ("outputs", output_count_text.as_str()),
                     ],
                 ),
                 (_, 0) => (
                     "picker.section_summary.chapters",
                     vec![
-                        ("{chapters}", chapter_count_text.as_str()),
-                        ("{outputs}", output_count_text.as_str()),
+                        ("chapters", chapter_count_text.as_str()),
+                        ("outputs", output_count_text.as_str()),
                     ],
                 ),
                 _ => (
                     "picker.section_summary.combined",
                     vec![
-                        ("{chapters}", chapter_count_text.as_str()),
-                        ("{ranges}", custom_count_text.as_str()),
-                        ("{outputs}", output_count_text.as_str()),
+                        ("chapters", chapter_count_text.as_str()),
+                        ("ranges", custom_count_text.as_str()),
+                        ("outputs", output_count_text.as_str()),
                     ],
                 ),
             };

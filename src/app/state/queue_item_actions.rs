@@ -72,10 +72,10 @@ impl AppState {
     pub fn localized_thumbnail_hint<'a>(&self, hint: &'a str) -> std::borrow::Cow<'a, str> {
         match hint {
             "item.thumbnail" => {
-                std::borrow::Cow::Borrowed(self.ui_i18n_text_for_key("item.thumbnail"))
+                std::borrow::Cow::Owned(self.ui_i18n_text_for_key("item.thumbnail"))
             }
             "Thumbnail preview" => {
-                std::borrow::Cow::Borrowed(self.ui_i18n_text_for_key("item.thumbnail_preview"))
+                std::borrow::Cow::Owned(self.ui_i18n_text_for_key("item.thumbnail_preview"))
             }
             _ => std::borrow::Cow::Borrowed(hint),
         }

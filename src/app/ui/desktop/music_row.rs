@@ -38,13 +38,11 @@ pub(super) fn presentation(state: &AppState, index: usize) -> (CompactRowVisualS
         status_text = compact_cache_activity_status_text(state, cache_activity, cache_progress);
     }
     if cue_pending {
-        status_text = compact_mix_next_status_text(cache_activity, cache_progress);
+        status_text = compact_mix_next_status_text(state, cache_activity, cache_progress);
     }
     if state.item_title_visual_state(index) == ItemTitleVisualState::Completed {
         visual_state = CompactRowVisualState::Downloaded;
-        status_text = state
-            .ui_i18n_text_for_key("music.status.completed")
-            .to_owned();
+        status_text = state.ui_i18n_text_for_key("music.status.completed");
     } else if has_complete_cache {
         visual_state = CompactRowVisualState::Finished;
     }
@@ -57,35 +55,33 @@ fn compact_cache_activity_status_text(
     cache_progress: f32,
 ) -> String {
     match activity {
-        MusicItemCacheActivity::Preparing => state
-            .ui_i18n_text_for_key("music.status.resolving")
-            .to_owned(),
+        MusicItemCacheActivity::Preparing => state.ui_i18n_text_for_key("music.status.resolving"),
         MusicItemCacheActivity::Caching if cache_progress > 0.0 && cache_progress < 0.999 => {
             format!(
                 "{}%",
                 (cache_progress * 100.0).round().clamp(1.0, 99.0) as u32
             )
         }
-        MusicItemCacheActivity::Caching => state
-            .ui_i18n_text_for_key("music.status.caching")
-            .to_owned(),
+        MusicItemCacheActivity::Caching => state.ui_i18n_text_for_key("music.status.caching"),
     }
 }
 
 fn compact_mix_next_status_text(
+    state: &AppState,
     cache_activity: Option<MusicItemCacheActivity>,
     cache_progress: f32,
 ) -> String {
+    let label = state.languages.current().scope("music").text("Mix next");
     if cache_activity == Some(MusicItemCacheActivity::Caching)
         && cache_progress > 0.0
         && cache_progress < 0.999
     {
         return format!(
-            "Mix next · {}%",
+            "{label} · {}%",
             (cache_progress * 100.0).round().clamp(1.0, 99.0) as u32
         );
     }
-    "Mix next".to_owned()
+    label
 }
 
 fn compact_music_visual_state(
@@ -98,8 +94,7 @@ fn compact_music_visual_state(
     match state {
         CompactMusicState::Resolving => (
             CompactRowVisualState::Resolving,
-            app.ui_i18n_text_for_key("music.status.resolving")
-                .to_owned(),
+            app.ui_i18n_text_for_key("music.status.resolving"),
         ),
         CompactMusicState::Buffering => {
             let label = if cache_progress > 0.0 {
@@ -109,7 +104,6 @@ fn compact_music_visual_state(
                 )
             } else {
                 app.ui_i18n_text_for_key("music.status.buffering")
-                    .to_owned()
             };
             (CompactRowVisualState::Resolving, label)
         }
@@ -120,7 +114,7 @@ fn compact_music_visual_state(
                 CompactRowVisualState::Idle
             },
             if duration_text.trim().is_empty() {
-                app.ui_i18n_text_for_key("music.status.ready").to_owned()
+                app.ui_i18n_text_for_key("music.status.ready")
             } else {
                 duration_text.to_owned()
             },
@@ -134,9 +128,9 @@ fn compact_music_visual_state(
                 }
             },
             if cache_progress < 1.0 {
-                app.ui_i18n_text_for_key("music.status.caching").to_owned()
+                app.ui_i18n_text_for_key("music.status.caching")
             } else {
-                app.ui_i18n_text_for_key("music.status.playing").to_owned()
+                app.ui_i18n_text_for_key("music.status.playing")
             },
         ),
         CompactMusicState::Paused => (
@@ -147,11 +141,11 @@ fn compact_music_visual_state(
                     progress: playback_progress,
                 }
             },
-            app.ui_i18n_text_for_key("music.status.paused").to_owned(),
+            app.ui_i18n_text_for_key("music.status.paused"),
         ),
         CompactMusicState::Failed => (
             CompactRowVisualState::Failed,
-            app.ui_i18n_text_for_key("music.status.failed").to_owned(),
+            app.ui_i18n_text_for_key("music.status.failed"),
         ),
     }
 }
@@ -182,6 +176,7 @@ pub(super) fn render(
     let scale = v.scale;
     let unit = |n: f32| px(n * scale);
     let dark = cx.theme().is_dark();
+    let glass = crate::app::ui::material::glass_enabled(cx);
     let [r, g, b] = accent_blue_rgb(dark);
     let blue = rgb(u32::from_be_bytes([0, r, g, b]));
     let green = rgb(if dark { 0x9acd32 } else { 0x008020 });
@@ -304,6 +299,7 @@ pub(super) fn render(
         } else {
             ("Play", AppIcon::Play)
         };
+        let label = s.languages.current().scope("music").text(label);
         let radius = cover_size * 0.32;
         cover = cover
             .cursor_pointer()
@@ -313,7 +309,7 @@ pub(super) fn render(
                     cx.notify()
                 })
             })
-            .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(label).build(w, cx))
+            .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(label.clone()).build(w, cx))
             .child(
                 div()
                     .absolute()
@@ -330,7 +326,7 @@ pub(super) fn render(
                             .rounded_full()
                             .bg(rgba(if dark { 0x00000091 } else { 0xffffffbe }))
                             .relative()
-                            .when(dark, |d| d.glass(Glass::Play))
+                            .when(glass, |d| d.glass(Glass::Play))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -338,7 +334,7 @@ pub(super) fn render(
                     ),
             );
     }
-    let radius = if dark {
+    let radius = if glass {
         px(11.)
     } else {
         unit(metrics::music_compact_row_corner_radius())
@@ -361,15 +357,15 @@ pub(super) fn render(
         .pl(unit(metrics::music_compact_row_horizontal_padding()))
         .pr(unit(6.))
         .rounded(radius)
-        .bg(if dark { fill.opacity(0.45) } else { fill })
-        .when(dark, |d| d.glass(Glass::Card))
+        .bg(if glass { fill.opacity(0.45) } else { fill })
+        .when(glass, |d| d.glass(Glass::Card))
         .children(progress)
         .child(
             div()
                 .absolute()
                 .inset_0()
                 .rounded(radius)
-                .when(!dark, |d| d.border_1().border_color(cx.theme().border))
+                .when(!glass, |d| d.border_1().border_color(cx.theme().border))
                 .when(active, |d| {
                     if pending {
                         d.bg(glow(20., 30.))

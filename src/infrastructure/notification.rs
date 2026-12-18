@@ -1,6 +1,6 @@
 #[cfg(target_os = "windows")]
 pub fn send_download_finished_windows_toast(
-    language: crate::i18n::Language,
+    language: &crate::i18n::Messages,
     title: &str,
     output_path: Option<&str>,
 ) -> Result<(), String> {
@@ -9,7 +9,7 @@ pub fn send_download_finished_windows_toast(
 
 #[cfg(not(target_os = "windows"))]
 pub fn send_download_finished_windows_toast(
-    _language: crate::i18n::Language,
+    _language: &crate::i18n::Messages,
     _title: &str,
     _output_path: Option<&str>,
 ) -> Result<(), String> {
@@ -18,7 +18,7 @@ pub fn send_download_finished_windows_toast(
 
 #[cfg(target_os = "windows")]
 pub fn send_download_failed_windows_toast(
-    language: crate::i18n::Language,
+    language: &crate::i18n::Messages,
     title: &str,
     error: &str,
 ) -> Result<(), String> {
@@ -27,7 +27,7 @@ pub fn send_download_failed_windows_toast(
 
 #[cfg(not(target_os = "windows"))]
 pub fn send_download_failed_windows_toast(
-    _language: crate::i18n::Language,
+    _language: &crate::i18n::Messages,
     _title: &str,
     _error: &str,
 ) -> Result<(), String> {
@@ -38,7 +38,7 @@ pub fn send_download_failed_windows_toast(
 mod windows_toast {
     use std::path::Path;
 
-    use crate::i18n::{self, Language};
+    use crate::i18n::Messages;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use crate::infrastructure::app_identity;
@@ -53,35 +53,34 @@ mod windows_toast {
     const DOWNLOAD_FAILED_TAG: &str = "download-failed";
 
     pub fn send_download_finished_windows_toast(
-        language: Language,
+        language: &Messages,
         title: &str,
         output_path: Option<&str>,
     ) -> Result<(), String> {
         let detail = output_path
             .and_then(file_name_from_path)
             .map(|file_name| {
-                i18n::format_text(
-                    language,
+                language.format(
                     "notification.completed_file",
-                    &[("{file}", file_name.as_str())],
+                    &[("file", file_name.as_str())],
                 )
             })
-            .unwrap_or_else(|| i18n::text(language, "notification.download_completed").to_owned());
-        let toast_title = i18n::text(language, "notification.download_complete");
+            .unwrap_or_else(|| language.text("notification.download_completed"));
+        let toast_title = language.text("notification.download_complete");
 
-        show_notification(DOWNLOAD_FINISHED_TAG, toast_title, title, &detail)
+        show_notification(DOWNLOAD_FINISHED_TAG, &toast_title, title, &detail)
     }
 
     pub fn send_download_failed_windows_toast(
-        language: Language,
+        language: &Messages,
         title: &str,
         error: &str,
     ) -> Result<(), String> {
-        let detail = i18n::localize_message(language, error);
-        let toast_title = i18n::text(language, "notification.download_failed");
+        let detail = language.text(error);
+        let toast_title = language.text("notification.download_failed");
         show_notification(
             DOWNLOAD_FAILED_TAG,
-            toast_title,
+            &toast_title,
             title,
             &truncate_to_chars(detail.trim(), 180),
         )

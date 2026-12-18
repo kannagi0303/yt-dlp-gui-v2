@@ -11,7 +11,7 @@ impl AppState {
     }
     pub fn resolved_output_dir_display(&self) -> String {
         if self.output_dir_locked_by_config() {
-            return "Controlled by config".to_owned();
+            return self.ui_i18n_text_for_key("main.controlled_by_config_2");
         }
         let path = self.item_defaults.output_dir.as_str();
         resolve_output_dir(path)
@@ -20,7 +20,7 @@ impl AppState {
     }
     pub fn output_dir_display(&self) -> String {
         if self.output_dir_locked_by_config() {
-            return "Controlled by config".to_owned();
+            return self.ui_i18n_text_for_key("main.controlled_by_config_2");
         }
         let path = self.item_defaults.output_dir.as_str();
         display_output_dir(path)
@@ -41,29 +41,30 @@ impl AppState {
         match self.language_selection() {
             LanguageSelection::Auto => format!(
                 "{} ({})",
-                LanguageSelection::Auto.native_name(),
+                self.ui_i18n_text_for_key("options.auto_detect"),
                 self.language().native_name()
             ),
             language => language.native_name().to_owned(),
         }
     }
-    pub fn ui_i18n_text_for_key(&self, key: &'static str) -> &'static str {
-        i18n::text(self.language(), key)
+    pub fn ui_i18n_text_for_key(&self, key: &'static str) -> String {
+        self.languages.current().text(key)
     }
     pub fn ui_i18n_text_with_replacements(
         &self,
         key: &'static str,
         replacements: &[(&str, &str)],
     ) -> String {
-        i18n::format_text(self.language(), key, replacements)
+        self.languages.current().format(key, replacements)
     }
     pub fn localize_message(&self, value: &str) -> String {
-        i18n::localize_message(self.language(), value)
+        self.languages.current().text(value)
     }
     pub fn set_language_selection(&mut self, language: LanguageSelection) {
         if self.config.language == language {
             return;
         }
+        self.languages.select(language);
         self.config.language = language;
         let _ = self.config.save();
     }
@@ -95,21 +96,25 @@ impl AppState {
     pub fn set_browser_integration_enabled(&mut self, enabled: bool) {
         let result = crate::infrastructure::native_host_registration::set_browser_integration_enabled(enabled);
         self.set_last_action_message(match result {
-            Ok(_) if enabled => self
-                .ui_i18n_text_for_key("advance.browser_connection_enabled_message")
-                .to_owned(),
-            Ok(_) => self
-                .ui_i18n_text_for_key("advance.browser_connection_disabled_message")
-                .to_owned(),
+            Ok(_) if enabled => "advance.browser_connection_enabled_message".to_owned(),
+            Ok(_) => "advance.browser_connection_disabled_message".to_owned(),
             Err(error) => error,
         });
     }
     pub fn select_gui_browser_integration(&mut self) {
         let result = crate::infrastructure::native_host_registration::select_gui_owner();
         self.set_last_action_message(match result {
-            Ok(_) => self.ui_i18n_text_for_key("advance.browser_connection_enabled_message").to_owned(),
+            Ok(_) => "advance.browser_connection_enabled_message".to_owned(),
             Err(error) => error,
         });
+    }
+    pub fn set_interface_style(&mut self, style: crate::infrastructure::InterfaceStyle) {
+        self.config.interface_style = style;
+        let _ = self.config.save();
+    }
+    pub fn set_ambient_light(&mut self, mode: crate::infrastructure::BackgroundLight) {
+        self.config.ambient_light = mode;
+        let _ = self.config.save();
     }
     pub fn set_theme_mode(&mut self, mode: ThemeMode) {
         if self.config.theme_mode == mode {
@@ -185,12 +190,12 @@ impl AppState {
         if !self.config.windows_toast_enabled {
             return;
         }
-        let language = self.language();
+        let language = std::sync::Arc::clone(&self.languages.current());
 
         thread::spawn(move || {
             let result = match result {
                 Ok(output_path) => send_download_finished_windows_toast(
-                    language,
+                    &language,
                     title.as_str(),
                     (!output_path.trim().is_empty()).then_some(output_path.as_str()),
                 ),
@@ -198,7 +203,7 @@ impl AppState {
                     if error == DOWNLOAD_CANCELLED_MESSAGE {
                         Ok(())
                     } else {
-                        send_download_failed_windows_toast(language, title.as_str(), error.as_str())
+                        send_download_failed_windows_toast(&language, title.as_str(), error.as_str())
                     }
                 }
             };

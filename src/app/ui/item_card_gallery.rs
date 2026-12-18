@@ -34,10 +34,10 @@ mod fields {
     pub(in crate::app::ui) fn folder_display(
         folder: Option<&Path>,
         destination: &str,
-        language: crate::i18n::Language,
+        language: &crate::i18n::Messages,
     ) -> String {
         let Some(folder) = folder else {
-            return crate::i18n::text(language, "gallery.folder_pending").to_owned();
+            return language.text("gallery.folder_pending").to_owned();
         };
         let root = resolve_output_dir(destination).ok();
         let relative = root
@@ -45,7 +45,7 @@ mod fields {
             .and_then(|root| folder.strip_prefix(root).ok());
         match relative {
             Some(path) if path.as_os_str().is_empty() => {
-                crate::i18n::text(language, "main.target_folder").to_owned()
+                language.text("main.target_folder").to_owned()
             }
             Some(path) => format!(
                 "{}{}",

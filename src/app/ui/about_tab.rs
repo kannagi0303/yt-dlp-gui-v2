@@ -19,14 +19,10 @@ pub(super) fn about_header_status_text(state: &AppState, id: ManagedComponentId)
     // as dependency Items. Action/status messages belong to the footer.
     let tool = id.as_dependency_tool()?;
     match about_availability_badge(tool, state.dependency_tool_is_installed(tool))? {
-        AboutAvailabilityBadge::Ready => Some(
-            state
-                .ui_i18n_text_for_key("about.availability.ready")
-                .to_owned(),
-        ),
-        AboutAvailabilityBadge::Required => {
-            Some(state.ui_i18n_text_for_key("about.required").to_owned())
+        AboutAvailabilityBadge::Ready => {
+            Some(state.ui_i18n_text_for_key("about.availability.ready"))
         }
+        AboutAvailabilityBadge::Required => Some(state.ui_i18n_text_for_key("about.required")),
     }
 }
 pub(super) fn component_project_url(id: ManagedComponentId) -> &'static str {
@@ -199,7 +195,7 @@ fn shows_component_action_button(entry: &ComponentUpdateEntry) -> bool {
     (entry.id == ManagedComponentId::App && entry.status == ComponentUpdateStatus::PendingRestart)
         || should_show_update_button(entry)
 }
-pub(super) fn action_label<'a>(state: &'a AppState, entry: &ComponentUpdateEntry) -> &'a str {
+pub(super) fn action_label(state: &AppState, entry: &ComponentUpdateEntry) -> String {
     if entry.status == ComponentUpdateStatus::Missing {
         state.ui_i18n_text_for_key("about.install")
     } else {
@@ -208,7 +204,7 @@ pub(super) fn action_label<'a>(state: &'a AppState, entry: &ComponentUpdateEntry
 }
 pub(super) fn last_check_line(state: &AppState) -> String {
     if state.component_update_snapshot.running {
-        return state.ui_i18n_text_for_key("about.running").to_owned();
+        return state.ui_i18n_text_for_key("about.running");
     }
     if let Some(time) = state.component_update_snapshot.checked_at_unix {
         format!(
@@ -217,7 +213,7 @@ pub(super) fn last_check_line(state: &AppState) -> String {
             format_last_check_value(state, time)
         )
     } else {
-        state.ui_i18n_text_for_key("about.never_checked").to_owned()
+        state.ui_i18n_text_for_key("about.never_checked")
     }
 }
 fn format_last_check_value(state: &AppState, checked_at_unix: u64) -> String {
@@ -231,31 +227,28 @@ fn format_last_check_value(state: &AppState, checked_at_unix: u64) -> String {
         let minutes = (age / minute).max(1).to_string();
         return state.ui_i18n_text_with_replacements(
             "about.relative.minutes",
-            &[("{count}", minutes.as_str())],
+            &[("count", minutes.as_str())],
         );
     }
     if age < day {
         let hours = (age / hour).max(1);
         return if hours == 1 {
-            state.ui_i18n_text_for_key("about.relative.hour").to_owned()
+            state.ui_i18n_text_for_key("about.relative.hour")
         } else {
             let hours = hours.to_string();
             state.ui_i18n_text_with_replacements(
                 "about.relative.hours",
-                &[("{count}", hours.as_str())],
+                &[("count", hours.as_str())],
             )
         };
     }
     if age < 7 * day {
         let days = (age / day).max(1);
         return if days == 1 {
-            state.ui_i18n_text_for_key("about.relative.day").to_owned()
+            state.ui_i18n_text_for_key("about.relative.day")
         } else {
             let days = days.to_string();
-            state.ui_i18n_text_with_replacements(
-                "about.relative.days",
-                &[("{count}", days.as_str())],
-            )
+            state.ui_i18n_text_with_replacements("about.relative.days", &[("count", days.as_str())])
         };
     }
 
@@ -289,56 +282,34 @@ fn civil_from_days_utc(days_since_unix_epoch: i64) -> (i32, u32, u32) {
 }
 pub(super) fn status_text(state: &AppState, entry: &ComponentUpdateEntry) -> String {
     match entry.status {
-        ComponentUpdateStatus::Unknown => state
-            .ui_i18n_text_for_key("about.status.unknown")
-            .to_owned(),
-        ComponentUpdateStatus::Checking => state
-            .ui_i18n_text_for_key("about.status.checking")
-            .to_owned(),
-        ComponentUpdateStatus::UpToDate => state
-            .ui_i18n_text_for_key("about.status.up_to_date")
-            .to_owned(),
-        ComponentUpdateStatus::UpdateAvailable => state
-            .ui_i18n_text_for_key("about.status.update_available")
-            .to_owned(),
-        ComponentUpdateStatus::Missing => state
-            .ui_i18n_text_for_key("about.status.missing")
-            .to_owned(),
+        ComponentUpdateStatus::Unknown => state.ui_i18n_text_for_key("about.status.unknown"),
+        ComponentUpdateStatus::Checking => state.ui_i18n_text_for_key("about.status.checking"),
+        ComponentUpdateStatus::UpToDate => state.ui_i18n_text_for_key("about.status.up_to_date"),
+        ComponentUpdateStatus::UpdateAvailable => {
+            state.ui_i18n_text_for_key("about.status.update_available")
+        }
+        ComponentUpdateStatus::Missing => state.ui_i18n_text_for_key("about.status.missing"),
         ComponentUpdateStatus::Downloading => entry
             .progress
             .map(|percent| {
                 let percent = percent.to_string();
                 state.ui_i18n_text_with_replacements(
                     "about.status.downloading_percent",
-                    &[("{percent}", percent.as_str())],
+                    &[("percent", percent.as_str())],
                 )
             })
-            .unwrap_or_else(|| {
-                state
-                    .ui_i18n_text_for_key("about.status.downloading")
-                    .to_owned()
-            }),
-        ComponentUpdateStatus::Staged => {
-            state.ui_i18n_text_for_key("about.status.staged").to_owned()
+            .unwrap_or_else(|| state.ui_i18n_text_for_key("about.status.downloading")),
+        ComponentUpdateStatus::Staged => state.ui_i18n_text_for_key("about.status.staged"),
+        ComponentUpdateStatus::PendingRestart => {
+            state.ui_i18n_text_for_key("about.status.pending_restart")
         }
-        ComponentUpdateStatus::PendingRestart => state
-            .ui_i18n_text_for_key("about.status.pending_restart")
-            .to_owned(),
         ComponentUpdateStatus::Applying if !entry.message.trim().is_empty() => {
             state.localize_message(&entry.message)
         }
-        ComponentUpdateStatus::Applying => state
-            .ui_i18n_text_for_key("about.status.applying")
-            .to_owned(),
-        ComponentUpdateStatus::Installed => state
-            .ui_i18n_text_for_key("about.status.installed")
-            .to_owned(),
-        ComponentUpdateStatus::Skipped => state
-            .ui_i18n_text_for_key("about.status.skipped")
-            .to_owned(),
-        ComponentUpdateStatus::Failed => {
-            state.ui_i18n_text_for_key("about.status.failed").to_owned()
-        }
+        ComponentUpdateStatus::Applying => state.ui_i18n_text_for_key("about.status.applying"),
+        ComponentUpdateStatus::Installed => state.ui_i18n_text_for_key("about.status.installed"),
+        ComponentUpdateStatus::Skipped => state.ui_i18n_text_for_key("about.status.skipped"),
+        ComponentUpdateStatus::Failed => state.ui_i18n_text_for_key("about.status.failed"),
     }
 }
 /// An absent optional dependency deliberately has no badge (and no status cell).

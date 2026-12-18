@@ -96,7 +96,7 @@ impl Disc {
                 div()
                     .relative()
                     .size_full()
-                    .when(dark && enabled, |d| d.glass(Glass::Play))
+                    .when(material::glass_enabled(cx) && enabled, |d| d.glass(Glass::Play))
                     .child(face),
             )
     }

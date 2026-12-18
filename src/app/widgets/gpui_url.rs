@@ -2,7 +2,7 @@
 use super::url_syntax::{SegmentKind, collect_segments, collect_tag_segments};
 
 use crate::app::{
-    gpui_preferences,
+    language,
     state::{AppMode, AppState},
 };
 use gpui::{
@@ -84,7 +84,7 @@ impl UrlField {
         cx: &mut App,
     ) -> Input {
         self.preview(state);
-        let hint = gpui_preferences::text("main.url_hint", state, cx);
+        let hint = language::text("main.url_hint", cx);
         self.input.update(cx, |input, cx| {
             if self.hint != hint {
                 input.set_placeholder(hint.clone(), window, cx);

@@ -86,15 +86,14 @@ impl SingleModeView {
                 return Self {
                     title: mapped.title,
                     description: mapped.description,
-                    title_hint: state.ui_i18n_text_for_key("single.title").to_owned(),
-                    description_hint: state.ui_i18n_text_for_key("single.description").to_owned(),
-                    thumbnail_hint: state.ui_i18n_text_for_key("item.thumbnail").to_owned(),
+                    title_hint: state.ui_i18n_text_for_key("single.title"),
+                    description_hint: state.ui_i18n_text_for_key("single.description"),
+                    thumbnail_hint: state.ui_i18n_text_for_key("item.thumbnail"),
                     // Match the gallery card's first-media preview.
                     thumbnail_url,
-                    duration_text: crate::i18n::format_text(
-                        state.language(),
+                    duration_text: state.ui_i18n_text_with_replacements(
                         "gallery.media_count",
-                        &[("{count}", &mapped.media_count.to_string())],
+                        &[("count", &mapped.media_count.to_string())],
                     ),
                     webpage_url: mapped.source.url,
                     creator_name: mapped.author,
@@ -110,8 +109,8 @@ impl SingleModeView {
             return Self {
                 title: metadata.title.clone(),
                 description: metadata.description.clone(),
-                title_hint: state.ui_i18n_text_for_key("single.title").to_owned(),
-                description_hint: state.ui_i18n_text_for_key("single.description").to_owned(),
+                title_hint: state.ui_i18n_text_for_key("single.title"),
+                description_hint: state.ui_i18n_text_for_key("single.description"),
                 thumbnail_hint: state
                     .localized_thumbnail_hint(&metadata.thumbnail_hint)
                     .into_owned(),
@@ -129,8 +128,8 @@ impl SingleModeView {
         Self {
             title: item.title.clone(),
             description: String::new(),
-            title_hint: state.ui_i18n_text_for_key("single.title").to_owned(),
-            description_hint: state.ui_i18n_text_for_key("single.description").to_owned(),
+            title_hint: state.ui_i18n_text_for_key("single.title"),
+            description_hint: state.ui_i18n_text_for_key("single.description"),
             thumbnail_hint: state
                 .localized_thumbnail_hint(&item.thumbnail_hint)
                 .into_owned(),
@@ -149,9 +148,9 @@ impl SingleModeView {
         Self {
             title: String::new(),
             description: String::new(),
-            title_hint: state.ui_i18n_text_for_key("single.title").to_owned(),
-            description_hint: state.ui_i18n_text_for_key("single.description").to_owned(),
-            thumbnail_hint: state.ui_i18n_text_for_key("item.thumbnail").to_owned(),
+            title_hint: state.ui_i18n_text_for_key("single.title"),
+            description_hint: state.ui_i18n_text_for_key("single.description"),
+            thumbnail_hint: state.ui_i18n_text_for_key("item.thumbnail"),
             thumbnail_url: String::new(),
             duration_text: String::new(),
             webpage_url: String::new(),

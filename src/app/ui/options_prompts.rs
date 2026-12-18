@@ -5,7 +5,7 @@ use crate::app::state::{
 pub(super) fn music_download_save_mode_label(
     state: &AppState,
     mode: MusicDownloadSaveMode,
-) -> &str {
+) -> String {
     match mode {
         MusicDownloadSaveMode::FullAudio => {
             state.ui_i18n_text_for_key("options.music_download_full_audio")
@@ -28,12 +28,12 @@ impl MusicDownloadPromptOption {
         Self::Unified(MusicDownloadFormat::Mp3),
     ];
 
-    pub(super) fn label(self, state: &AppState) -> &str {
+    pub(super) fn label(self, state: &AppState) -> String {
         match self {
             Self::OriginalBest => {
                 state.ui_i18n_text_for_key("options.music_download_preference_best")
             }
-            Self::Unified(format) => format.label(),
+            Self::Unified(format) => format.label().to_owned(),
         }
     }
 

@@ -1,6 +1,7 @@
 use super::*;
 
 pub struct AppState {
+    pub(crate) languages: crate::app::language::Languages,
     pub active_tab: AppTab,
     pub url_input: String,
     pub(crate) url_source_preview: super::url_source_preview::UrlSourcePreview,
@@ -91,7 +92,11 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn from_runtime(mut config: AppConfig, tool_paths: ToolPaths) -> Self {
+    pub fn from_runtime(
+        mut config: AppConfig,
+        tool_paths: ToolPaths,
+        languages: crate::app::language::Languages,
+    ) -> Self {
         let (analyze_result_tx, analyze_result_rx) = mpsc::channel();
         let (queue_refresh_tx, queue_refresh_rx) = mpsc::channel();
         let (gallery_route_tx, gallery_route_rx) = mpsc::channel();
@@ -111,6 +116,7 @@ impl AppState {
         config.app_mode = app_mode.config_value().to_owned();
         config.queue_display_mode = queue_display_mode.config_value().to_owned();
         let mut state = Self {
+            languages,
             runtime_renderer: None,
             active_tab: AppTab::Main,
             url_input: String::new(),

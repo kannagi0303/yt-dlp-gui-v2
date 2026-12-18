@@ -92,10 +92,7 @@ pub(super) fn monotonic_progress(current: f32, next: f32) -> f32 {
     }
 }
 
-pub(super) fn format_download_progress_detail(
-    _language: Language,
-    detail: &DownloadProgressDetail,
-) -> String {
+pub(super) fn format_download_progress_detail(detail: &DownloadProgressDetail) -> String {
     let mut lines = Vec::new();
 
     push_detail_line(&mut lines, "Downloaded", detail.downloaded.as_deref());

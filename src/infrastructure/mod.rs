@@ -94,8 +94,8 @@ pub use component_update::{
     run_component_update_action,
 };
 pub use config::{
-    AppConfig, AudioPolicy, CompatibilityTarget, ConfigFileOption, ContainerPolicy,
-    FormatPickerViewPreference, FrameRatePolicy, OutputFileActionMode, PostProcessMode,
+    AppConfig, AudioPolicy, BackgroundLight, CompatibilityTarget, ConfigFileOption, ContainerPolicy,
+    FormatPickerViewPreference, FrameRatePolicy, InterfaceStyle, OutputFileActionMode, PostProcessMode,
     ResolutionPolicy, SerializableCacheLocationMode, SubtitlePolicy, ThemeAccentColor, ThemeMode,
     TranscodeIntentMode, TranscodeIntentSettings, TranscodeSettingKey, UnknownFilesizeFormatPolicy,
     VideoCodecPolicy, WindowPosition, WindowSize, YoutubeVideoPlaylistMode,

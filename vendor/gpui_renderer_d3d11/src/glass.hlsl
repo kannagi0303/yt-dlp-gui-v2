@@ -37,6 +37,7 @@ float frost_weight(int offset) {
 
 float4 glass_fragment(Quad q,float2 pos) {
     uint kind=batch_pad.x & 255u;
+    bool day=(batch_pad.x & (1u<<24))!=0;
     float dpi=asfloat(batch_pad.z);
     float2 extent=q.bounds.size/dpi;
     float span=min(extent.x,extent.y);
@@ -46,13 +47,17 @@ float4 glass_fragment(Quad q,float2 pos) {
     float2 external=max(v,0.0);
     float depth=radius-length(external)-min(0.0,max(v.x,v.y));
     float coverage=saturate(depth*dpi+0.5);
-    bool field=kind==10;
-    bool thin=kind==1 || kind==6 || kind==7 || kind==9 || field;
+    bool field=kind==10 || kind==11;
+    bool inset=kind==3;
+    bool thin=kind==1 || inset || kind==6 || kind==7 || kind==9 || field;
     bool floating=kind==5 || kind==6 || kind==9;
     // Material sets the lens width. Only opposing edges limit its reach.
     float bezel=min(thin ? 5.0 : 8.0,span*0.5);
+    if(kind==6) bezel=min(2.0,bezel);
+    bool crystal=day && (kind==2 || kind==4 || kind==8);
+    if(crystal) bezel=min(4.0,bezel);
     // The clear center already contains the correct scene.
-    if(coverage==0 || (!floating && !field && depth>=bezel)) discard;
+    if(coverage==0 || (!floating && !field && !inset && depth>=bezel)) discard;
     // Past the corner arc the nearest straight edge supplies the normal.
     float2 edgeNormal=v.x>v.y ? float2(sign(p.x),0) : float2(0,sign(p.y));
     float2 normal=any(v>0.0) ? sign(p)*external/max(length(external),0.0001) : edgeNormal;
@@ -62,7 +67,10 @@ float4 glass_fragment(Quad q,float2 pos) {
         float edge=extent.y*0.5-abs(p.y);
         normal=float2(0,sign(p.y));
         if(edge<5.0) ray=glass_optics(saturate(edge/5.0),5.0,4.0,true);
-    } else if(depth<bezel) ray=glass_optics(depth/bezel,bezel,thin ? 4.0 : span*0.60,thin);
+    } else if(depth<bezel) {
+        float limit=kind==6 ? 1.5 : (thin || crystal ? 4.0 : span*0.60);
+        ray=glass_optics(depth/bezel,bezel,limit,thin);
+    }
     float2 origin=max(0.0,floor(floating ? q.bounds.origin : max(q.bounds.origin,q.content_mask.origin)));
     float2 end=min(global_viewport_size,ceil(floating ? q.bounds.origin+q.bounds.size : min(q.bounds.origin+q.bounds.size,q.content_mask.origin+q.content_mask.size)));
     uint w,h;
@@ -75,7 +83,45 @@ float4 glass_fragment(Quad q,float2 pos) {
         float frost=lerp(1.5,4.0,smoothstep(0.0,bezel,depth));
         lod=clamp(log2(frost*dpi),0,5);
     }
+    float glint=0.0;
+    if((inset || field || kind==9) && depth<1.6) {
+        float2 pointer=float2(q.background.solid.s,q.background.solid.l)*(extent+64.0)-32.0;
+        if(all(pointer>-32.0) && all(pointer<extent+32.0))
+            glint=1.0-smoothstep(0.0,96.0,length(pos/dpi-q.bounds.origin/dpi-pointer));
+    }
+    if(inset) {
+        // Fixed recessed tray. Sample only its backdrop, before any items.
+        float2 texSize=float2(w,h);
+        float2 hi=max(0.5,end-origin-0.5)/texSize;
+        float3 haze=t_sprite.SampleLevel(s_sprite,uv,0).rgb*4.0;
+        [unroll] for(int i=0;i<4;++i) {
+            float2 delta=float2((i&1) ? 1.0 : -1.0,(i&2) ? 1.0 : -1.0);
+            float2 tap=clamp(uv+delta*2.0*dpi/texSize,0.5/texSize,hi);
+            haze+=t_sprite.SampleLevel(s_sprite,tap,0).rgb;
+        }
+        float lip=1.0-smoothstep(0.0,1.6,depth);
+        float shadow=saturate(-normal.y)*(1.0-smoothstep(0.0,bezel,depth));
+        float3 tray=haze*0.125*ray.y*(0.84-0.38*shadow);
+        tray+=lip*(0.045+0.035*abs(normal.x)+0.095*saturate(normal.y)+0.08*glint);
+        if(day) tray=lerp(haze*0.125*ray.y,0.86,0.38)-0.12*shadow-lip*(0.13-0.08*glint);
+        return float4(tray,coverage*q.border_color.a);
+    }
     if(field) {
+        // Match GPUI border_1 snapping (half toward zero).
+        float stroke=max(1.0,ceil(dpi-0.5));
+        if(depth*dpi<stroke) {
+            float facing=dot(normal,float2(-0.56,-0.83));
+            float3 scene=t_sprite.SampleLevel(s_sprite,uv,0).rgb;
+            float glintStrength=kind==11 ? 0.16 : 0.08;
+            float shine=0.19+0.048*facing+glintStrength*glint;
+            if(day && kind==10) {
+                // Recessed lip: the upper wall is shaded, the lower one catches light.
+                float3 lip=lerp(scene,float3(0.34,0.42,0.52),0.28+0.12*facing);
+                return float4(lip+glintStrength*glint,coverage*q.border_color.a);
+            }
+            if(day) return float4(scene*ray.y*(0.74+0.05*facing+glintStrength*glint),coverage*q.border_color.a);
+            return float4(lerp(scene*ray.y,1.0,shine),coverage*q.border_color.a);
+        }
         // Gaussian approximation over the pre-text snapshot. Each axis uses
         // a 9 logical pixel radius at every DPI.
         float2 texSize=float2(w,h);
@@ -92,28 +138,53 @@ float4 glass_fragment(Quad q,float2 pos) {
         // Dev's neutral background and field measured 27 and 18 in UNORM8.
         // Preserve the gap in shadows and the transmission ratio on bright waves.
         frost/=1024.0;
+        if(day && kind==10) {
+            float3 ice=lerp(frost,float3(0.975,0.988,1.0),0.64);
+            float inner=max(depth-stroke/dpi,0.0);
+            float shadeTop=1.0-smoothstep(0.0,3.5,inner);
+            float bounce=1.0-smoothstep(0.0,1.8,inner);
+            ice-=float3(0.065,0.055,0.042)*saturate(-normal.y)*shadeTop;
+            ice=lerp(ice,1.0,saturate(normal.y)*bounce*0.92);
+            return float4(ice,coverage*q.border_color.a);
+        }
         float3 shade=min(max(frost-9.0/255.0,0.0),frost*(18.0/27.0));
+        if(day) shade=lerp(frost,1.0,0.62);
         return float4(shade*ray.y,coverage*q.border_color.a);
     }
-    float3 color=t_sprite.SampleLevel(s_sprite,uv,lod).rgb*ray.y;
+    float4 backdrop=t_sprite.SampleLevel(s_sprite,uv,lod);
+    float3 color=backdrop.rgb*ray.y;
     if(kind==9) {
         float top=pos.y/dpi-q.bounds.origin.y/dpi;
         float bottom=extent.y-top;
         float sheen=1.0-smoothstep(0.0,extent.y*0.65,top);
-        float lip=1.0-smoothstep(0.0,1.5,bottom);
-        color=lerp(color,3.0/255.0,0.44+0.06*sheen);
-        color+=0.022*sheen+0.10*lip+0.06*saturate(1.3-top);
+        float upperLip=saturate(1.3-top);
+        float lowerLip=1.0-smoothstep(0.0,1.5,bottom);
+        float tint=0.44+0.06*sheen;
+        color=lerp(color,3.0/255.0,tint);
+        color+=0.022*sheen+0.12*lowerLip+0.06*upperLip;
+        if(day) color=lerp(backdrop.rgb*ray.y,1.0,tint)+0.025*sheen-0.10*lowerLip+0.06*upperLip;
+        color+=0.08*glint*max(upperLip,lowerLip);
         return float4(color,coverage*q.border_color.a);
     }
     if(kind==5) {
         // Keep the wallpaper transmission and roll off bright covers and text.
         float peak=max(color.r,max(color.g,color.b));
         float transmission=0.82/(1.0+1.65*max(peak-0.11,0.0));
-        color=lerp(float3(12,12,12)/255.0,color,transmission);
+        color=day ? lerp(color,1.0,0.64) : lerp(float3(12,12,12)/255.0,color,transmission);
     }
-    if(kind==6) color=lerp(color,float3(17,21,28)/255.0,178.0/255.0);
-    bool inset=kind==3;
-    float strength=inset ? 0.85 : kind==1 ? 1.14 : 1.0;
+    // Component already draws the popup outline. Leave only a directional
+    // reflection on its inner edge instead of stacking a second button rim.
+    if(kind==6) {
+        float neutral=day ? 0.98 : 21.0/255.0;
+        color=lerp(color,neutral.xxx,178.0/255.0);
+        float edge=saturate(1.25-depth*dpi);
+        float facing=dot(normal,float2(-0.56,-0.83));
+        color=lerp(color,1.0,edge*saturate(facing)*(day ? 0.34 : 0.10));
+        if(day) color*=1.0-0.06*edge*saturate(-facing);
+        float opacity=q.background.solid.h!=0.296875 ? saturate(q.background.solid.a*255.0/178.0) : q.border_color.a;
+        return float4(color,coverage*opacity);
+    }
+    float strength=kind==1 ? 1.14 : 1.0;
     float d=max(0.0,depth)/strength;
     float intensity=d<0.8 ? lerp(0.2,1.0,d/0.8) : d<1.7 ? lerp(1.0,0.22,(d-0.8)/0.9) : 0.22*saturate((3.0-d)/1.3);
     float lightDir=dot(normal,float2(-0.56,-0.83));
@@ -121,12 +192,22 @@ float4 glass_fragment(Quad q,float2 pos) {
     float2 cursor=float2(q.background.solid.s,q.background.solid.l)*(extent+64.0)-32.0;
     float2 rimPoint=p+extent*0.5+normal*depth;
     float proximity=0;
-    if(kind!=6 && all(cursor>-32.0) && all(cursor<extent+32.0))
+    if(all(cursor>-32.0) && all(cursor<extent+32.0))
         proximity=saturate(1.0-length(cursor-rimPoint)/110.0)*60.0;
     float reflected=(float)((batch_pad.x >> (normal.x<0 ? 8 : 16)) & 255u)/255.0;
-    color=lerp(color,float3(0.84,0.84,0.84),reflected*abs(normal.x)*intensity*0.12);
-    bool dark=inset && lightDir>0;
-    color=lerp(color,dark ? 0.0 : 1.0,intensity*(dark ? light+40.0 : (light+proximity+9.0)*strength)/255.0);
-    float opacity=kind==6 && q.background.solid.h!=0.296875 ? saturate(q.background.solid.a*255.0/178.0) : q.border_color.a;
-    return float4(color,coverage*opacity);
+    if(day) {
+        // Reduce uniform lens darkening. Keep the contact shade inside the rim.
+        if(crystal) color=lerp(backdrop.rgb,color,0.20);
+        float lit=saturate(lightDir);
+        float lower=saturate(-lightDir);
+        float contact=lower*(1.0-smoothstep(0.0,2.5,d));
+        float3 cool=float3(0.27,0.36,0.48);
+        color=lerp(color,cool,0.13*contact+intensity*(0.07+0.17*lower));
+        float gleam=0.68*lit+0.14*reflected*abs(normal.x)+proximity/100.0;
+        color=lerp(color,1.0,saturate(intensity*gleam));
+    } else {
+        color=lerp(color,float3(0.84,0.84,0.84),reflected*abs(normal.x)*intensity*0.12);
+        color=lerp(color,1.0,intensity*(light+proximity+9.0)*strength/255.0);
+    }
+    return float4(color,coverage*q.border_color.a);
 }

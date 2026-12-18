@@ -35,7 +35,9 @@ pub(super) fn render(
         (Some(start), Some(end)) if end > start
     );
 
-    let action = |button, enabled| super::pickers::action(button, enabled, cx.theme().is_dark());
+    let action = |button, enabled| {
+        super::pickers::action(button, enabled, crate::app::ui::material::glass_enabled(cx))
+    };
     let actions = row()
         .flex_wrap()
         .child(action(
@@ -126,7 +128,7 @@ pub(super) fn render(
     let chapters = state.current_download_range_chapters();
     let fraction = |ms: u64| ms.min(duration) as f32 / duration as f32;
     let accent = cx.theme().primary;
-    let dark = cx.theme().is_dark();
+    let glass = crate::app::ui::material::glass_enabled(cx);
     let band = |start: u64, end: u64, color: gpui::Hsla| {
         div()
             .absolute()
@@ -134,7 +136,7 @@ pub(super) fn render(
             .w(relative(fraction(end) - fraction(start)))
             .h(px(8.))
             .rounded(px(2.))
-            .bg(progress::segment(dark, color.to_rgb()))
+            .bg(progress::segment(glass, color.to_rgb()))
     };
     let mut track = SliderIndicator::new(&slider)
         .relative()
@@ -143,7 +145,7 @@ pub(super) fn render(
         .flex()
         .items_center()
         .rounded_full()
-        .bg(progress::rail(dark, cx.theme().border.to_rgb()));
+        .bg(progress::rail(glass, cx.theme().border.to_rgb()));
     for (a, b) in draft
         .selection
         .grouped_selected_chapter_spans(chapters.len())
@@ -234,7 +236,7 @@ pub(super) fn render(
                 .flex_none()
                 .rounded_full()
                 .size(px(12.))
-                .bg(progress::segment(dark, accent.to_rgb())),
+                .bg(progress::segment(glass, accent.to_rgb())),
         ),
     );
     Some(

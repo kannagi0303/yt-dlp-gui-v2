@@ -15,7 +15,7 @@ path = "src/main.rs"
 default = ["desktop"]
 desktop = [
     "dep:gpui_renderer_d3d11", "dep:gpui", "dep:gpui_platform_windows", "dep:gpui-component", "dep:gpui-base",
-    "dep:gpui-kit-assets", "dep:smol", "dep:localeyaml",
+    "dep:gpui-kit-assets", "dep:smol",
     "dep:arboard", "dep:cpal",
  "dep:pcre2", "dep:raw-window-handle", "dep:symphonia",
     "dep:symphonia-adapter-libopus", "dep:timestretch", "dep:win32_notif",
@@ -62,7 +62,7 @@ gpui-component = { version = "1.0.0", optional = true }
 gpui-base = { version = "1.0.0", optional = true, default-features = false, features = ["gpui-pre"] }
 gpui-kit-assets = { version = "1.0.0", optional = true }
 smol = { version = "2", optional = true }
-localeyaml = { optional = true, git = "https://github.com/kannagi0303/LocaleYAML.git", rev = "99cb842429e901d553a9327a7f9db853d916a625" }
+localeyaml = { git = "https://github.com/kannagi0303/LocaleYAML.git", rev = "99cb842429e901d553a9327a7f9db853d916a625" }
 winreg = "0.56.0"
 win32_notif = { version = "0.15.3", optional = true, features = ["registration"] }
 windows = { version = "0.101.0", features = ["Foundation", "Media", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage", "Win32_Storage_EnhancedStorage", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_WinRT", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }

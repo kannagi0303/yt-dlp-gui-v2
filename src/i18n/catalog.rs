@@ -1,32 +1,24 @@
 use super::{Language, LanguageSelection};
 
-// User-facing language picker order.
-//
-// All compiled locale tables are shown in the language picker. Each locale
-// table keeps full canonical key coverage; English fallback remains only as
-// a final safety net for unknown keys.
+// Settings and setup show Auto and English first, then group by writing system.
 pub(super) const PICKER_ORDER: [LanguageSelection; 16] = [
     LanguageSelection::Auto,
-    LanguageSelection::ArMa,
-    LanguageSelection::DeDe,
-    LanguageSelection::ElGr,
     LanguageSelection::EnUs,
+    LanguageSelection::DeDe,
     LanguageSelection::EsEs,
     LanguageSelection::FrFr,
     LanguageSelection::ItIt,
-    LanguageSelection::JaJp,
-    LanguageSelection::KoKr,
     LanguageSelection::PlPl,
     LanguageSelection::PtBr,
+    LanguageSelection::ElGr,
     LanguageSelection::RuRu,
     LanguageSelection::UkUa,
+    LanguageSelection::ArMa,
+    LanguageSelection::JaJp,
+    LanguageSelection::KoKr,
     LanguageSelection::ZhCn,
     LanguageSelection::ZhTw,
 ];
-
-// Locales with strict key-order coverage.
-// All compiled locale tables must keep the canonical en-US key order.
-pub(super) const RELEASE_LANGUAGES: [Language; 15] = ALL_LANGUAGES;
 
 pub(super) const ALL_LANGUAGES: [Language; 15] = [
     Language::ArMa,

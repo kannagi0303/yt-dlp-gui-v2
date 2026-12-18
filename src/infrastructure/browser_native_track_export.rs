@@ -110,19 +110,20 @@ pub(super) fn stream_track_export(
                 else {
                     // The shared delivery engine validates replacement again
                     // at commit. Never infer authorization from Save As alone.
+                    let messages = crate::i18n::Messages::live(language, || {});
                     let paths = pairs.iter().map(|p| p.destination.path.display().to_string()).collect::<Vec<_>>().join("\n");
-                    let dialog = rfd::MessageDialog::new().set_title(crate::i18n::text(language, "delivery_conflict.title")).set_level(rfd::MessageLevel::Warning);
-                    let replace = crate::i18n::text(language, "delivery_conflict.replace");
-                    let rename = crate::i18n::text(language, "delivery_conflict.keep_both");
-                    let cancel = crate::i18n::text(language, "options.cancel");
+                    let dialog = rfd::MessageDialog::new().set_title(messages.text("delivery_conflict.title")).set_level(rfd::MessageLevel::Warning);
+                    let replace = messages.text("delivery_conflict.replace");
+                    let rename = messages.text("delivery_conflict.keep_both");
+                    let cancel = messages.text("options.cancel");
                     if can_replace {
-                        match dialog.set_description(format!("{paths}\n\n{}\n\nYes: {replace}\nNo: {rename}\nCancel: {cancel}", crate::i18n::text(language, "delivery_conflict.replace_body"))).set_buttons(rfd::MessageButtons::YesNoCancel).show() {
+                        match dialog.set_description(format!("{paths}\n\n{}\n\nYes: {replace}\nNo: {rename}\nCancel: {cancel}", messages.text("delivery_conflict.replace_body"))).set_buttons(rfd::MessageButtons::YesNoCancel).show() {
                             rfd::MessageDialogResult::Yes => DeliveryConflictDecision::Replace,
                             rfd::MessageDialogResult::No => DeliveryConflictDecision::KeepBoth,
                             _ => DeliveryConflictDecision::Cancel,
                         }
                     } else {
-                        match dialog.set_description(format!("{paths}\n\n{}\n\nOK: {rename}\nCancel: {cancel}", crate::i18n::text(language, "delivery_conflict.body"))).set_buttons(rfd::MessageButtons::OkCancel).show() {
+                        match dialog.set_description(format!("{paths}\n\n{}\n\nOK: {rename}\nCancel: {cancel}", messages.text("delivery_conflict.body"))).set_buttons(rfd::MessageButtons::OkCancel).show() {
                             rfd::MessageDialogResult::Ok => DeliveryConflictDecision::KeepBoth,
                             _ => DeliveryConflictDecision::Cancel,
                         }

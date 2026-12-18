@@ -26,7 +26,7 @@ pub(super) fn render(
     let s = v.model.read(cx);
     if let Some(page) = s.advance_detail_page {
         let mut body = col();
-        let mut header = row().child(v.button(
+        let mut header = row().child(v.action_button(
             "advance-back",
             v.t("action.back", cx),
             true,
@@ -35,7 +35,7 @@ pub(super) fn render(
         match page {
             Page::CookieManager => {
                 header = header.child(v.t("advance.cookie_manager_title", cx));
-                body = body.child(v.button(
+                body = body.child(v.action_button(
                     "add-cookie",
                     v.t("advance.add_cookie", cx),
                     true,
@@ -68,13 +68,13 @@ pub(super) fn render(
                                     entry.updated_unix,
                                 ),
                             ))
-                            .child(v.button(
+                            .child(v.action_button(
                                 format!("refresh-{i}"),
                                 v.t("advance.cookie_manager_refresh", cx),
                                 true,
                                 move |s| s.refresh_saved_cookie_file(&refresh),
                             ))
-                            .child(v.button(
+                            .child(v.action_button(
                                 format!("delete-{i}"),
                                 v.t("advance.cookie_manager_delete", cx),
                                 true,
@@ -85,6 +85,9 @@ pub(super) fn render(
             }
             Page::Transcode => {
                 let auto = v.t("processing.choice.source", cx);
+                let preserve = v.t("processing.subtitle.preserve", cx);
+                let embed = v.t("processing.subtitle.embed", cx);
+                let burn = v.t("processing.subtitle.burn", cx);
                 for (index, node) in conversion_nodes().into_iter().enumerate() {
                     let options: Vec<(Choice, &str)> = match node {
                         ConversionNode::Video => vec![
@@ -106,18 +109,9 @@ pub(super) fn render(
                             (Choice::Container(ContainerPolicy::Mov), "MOV"),
                         ],
                         ConversionNode::Subtitle => vec![
-                            (
-                                Choice::Subtitle(SubtitlePolicy::Preserve),
-                                s.ui_i18n_text_for_key("processing.subtitle.preserve"),
-                            ),
-                            (
-                                Choice::Subtitle(SubtitlePolicy::Embed),
-                                s.ui_i18n_text_for_key("processing.subtitle.embed"),
-                            ),
-                            (
-                                Choice::Subtitle(SubtitlePolicy::Burn),
-                                s.ui_i18n_text_for_key("processing.subtitle.burn"),
-                            ),
+                            (Choice::Subtitle(SubtitlePolicy::Preserve), &preserve),
+                            (Choice::Subtitle(SubtitlePolicy::Embed), &embed),
+                            (Choice::Subtitle(SubtitlePolicy::Burn), &burn),
                         ],
                     };
                     body = body.child(
@@ -127,7 +121,7 @@ pub(super) fn render(
                             .child(div().mr_auto().child(conversion_label(s, node)))
                             .children(options.into_iter().enumerate().map(
                                 |(i, (choice, label))| {
-                                    v.button(
+                                    v.action_button(
                                         format!("conversion-{index}-{i}"),
                                         label.to_owned(),
                                         true,
@@ -245,7 +239,7 @@ fn section_node(
                     c.post_download_conversion_enabled,
                     AppState::set_enable_builtin_transcode_after_download,
                 )
-                .child(v.button(
+                .child(v.action_button(
                     "conversion",
                     v.t("advance.settings", cx),
                     true,
@@ -483,12 +477,15 @@ fn network(v: &View, fields: &mut Fields, window: &mut Window, cx: &mut App) -> 
                 cx,
             ))
             .when(source == Source::AutoSelect, |block| {
-                block.child(v.setting("advance.cookie_manager_row", cx).child(v.button(
-                    "cookies",
-                    v.t("advance.manage_cookie", cx),
-                    true,
-                    |s| s.open_advance_detail_page(Page::CookieManager),
-                )))
+                block.child(
+                    v.setting("advance.cookie_manager_row", cx)
+                        .child(v.action_button(
+                            "cookies",
+                            v.t("advance.manage_cookie", cx),
+                            true,
+                            |s| s.open_advance_detail_page(Page::CookieManager),
+                        )),
+                )
             });
         if source == Source::Custom {
             block = block.child(
@@ -508,15 +505,17 @@ fn network(v: &View, fields: &mut Fields, window: &mut Window, cx: &mut App) -> 
                                 cx,
                             )),
                     )
-                    .child(v.button(
+                    .child(v.action_button(
                         "browse",
                         v.t("advance.browse", cx),
                         true,
                         choose_cookie_file,
                     ))
-                    .child(v.button("clear-file", v.t("advance.clear", cx), true, |s| {
-                        s.set_browser_cookie_file(String::new())
-                    })),
+                    .child(
+                        v.action_button("clear-file", v.t("advance.clear", cx), true, |s| {
+                            s.set_browser_cookie_file(String::new())
+                        }),
+                    ),
             )
         }
     }

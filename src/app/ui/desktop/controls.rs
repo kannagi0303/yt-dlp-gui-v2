@@ -1,10 +1,10 @@
+use super::super::controls::SelectionControl;
 use super::super::{controls::Button as UiButton, material};
-use crate::app::{gpui_preferences::text, state::AppState};
+use crate::app::{language::text, state::AppState};
 use gpui::{AnyElement, App, Div, Entity, SharedString, Window, div, prelude::*, px};
 use gpui_component::{
     Disableable,
     button::Button,
-    checkbox::Checkbox,
     input::{Input, InputEvent, InputState},
 };
 use std::collections::HashMap;
@@ -27,7 +27,7 @@ impl View {
         super::super::semantic_ui_metrics::ACTION_HEIGHT * self.scale
     }
     pub fn t(&self, key: &'static str, cx: &App) -> String {
-        text(key, self.model.read(cx), cx)
+        text(key, cx)
     }
     pub fn button(
         &self,
@@ -41,7 +41,7 @@ impl View {
             .on_click(self.action(click))
     }
 
-    pub fn queue_button(
+    pub fn action_button(
         &self,
         id: impl Into<SharedString>,
         label: impl Into<SharedString>,
@@ -49,11 +49,21 @@ impl View {
         click: impl Fn(&mut AppState) + 'static,
     ) -> UiButton {
         self.compact_content(
-            UiButton::new(id.into()).scale(self.scale).compact(),
+            UiButton::new(id.into()).scale(self.scale).compact_surface(),
             label.into(),
         )
         .disabled(!enabled)
         .on_click(self.action(click))
+    }
+
+    pub fn queue_button(
+        &self,
+        id: impl Into<SharedString>,
+        label: impl Into<SharedString>,
+        enabled: bool,
+        click: impl Fn(&mut AppState) + 'static,
+    ) -> UiButton {
+        self.action_button(id, label, enabled, click).compact()
     }
 
     fn compact_content<B: IntoElement + Styled + ParentElement>(
@@ -98,20 +108,19 @@ impl View {
         id: impl Into<SharedString>,
         label: impl Into<SharedString>,
         enabled: bool,
-        cx: &App,
         click: impl Fn(&mut AppState) + 'static,
-    ) -> Button {
-        use gpui_component::ActiveTheme;
+    ) -> UiButton {
+        use super::super::controls::ButtonState;
         let id = id.into();
         let running = self.updating(&id);
         let source = self.update_source.clone();
-        let button = self.button(id.clone(), label, enabled, move |state| {
+        let button = self.action_button(id.clone(), label, enabled, move |state| {
             click(state);
             if state.component_update_running() {
                 *source.borrow_mut() = Some(id.clone());
             }
         });
-        material::task_button(button, running, enabled, cx.theme().is_dark())
+        button.when(running, |b| b.state(ButtonState::Loading))
     }
 
     pub fn check(
@@ -120,17 +129,14 @@ impl View {
         label: impl Into<SharedString>,
         checked: bool,
         change: impl Fn(&mut AppState, bool) + 'static,
-    ) -> Checkbox {
+    ) -> SelectionControl {
         let model = self.model.clone();
-        Checkbox::new(id.into())
-            .label(label.into())
-            .checked(checked)
-            .on_change(move |value, _, cx| {
-                model.update(cx, |s, cx| {
-                    change(s, *value);
-                    cx.notify();
-                })
+        SelectionControl::checkbox(id.into(), label.into(), checked, move |value, cx| {
+            model.update(cx, |s, cx| {
+                change(s, value);
+                cx.notify();
             })
+        })
     }
 }
 pub fn row() -> Div {
@@ -150,6 +156,9 @@ pub(super) struct Fields {
     pub timeline: Option<Entity<super::timeline::Timeline>>,
     pub names: HashMap<u64, Entity<super::output::Name>>,
     pub options: gpui::ScrollHandle,
+    pub browser_status: Option<
+        Result<crate::infrastructure::native_host_registration::BrowserIntegrationStatus, String>,
+    >,
     pub advance: gpui::ScrollHandle,
     pub batch: gpui::ScrollHandle,
     pub subtitle_original: gpui::ScrollHandle,
@@ -222,12 +231,11 @@ impl Fields {
             input::{Textarea, TextareaState},
         };
         let input = self.description.get_or_insert_with(|| {
-            cx.new(|cx| {
-                let mut state = TextareaState::new(window, cx).default_value(value.to_owned());
-                state.set_placeholder(hint.to_string(), window, cx);
-                state
-            })
+            cx.new(|cx| TextareaState::new(window, cx).default_value(value.to_owned()))
         });
+        if input.read(cx).presentation().placeholder().as_str() != hint {
+            input.update(cx, |s, cx| s.set_placeholder(hint.to_owned(), window, cx));
+        }
         if input.read(cx).value().as_ref() != value {
             input.update(cx, |s, cx| s.set_value(value.to_owned(), window, cx));
         }
@@ -250,7 +258,7 @@ impl Fields {
                     .with_size(material::FIELD_SIZE)
                     .readonly(true)
                     .size_full()
-                    .appearance(!cx.theme().is_dark())
+                    .appearance(!material::glass_enabled(cx))
                     .rounded(px(0.))
                     .text_size(px(material::FIELD_FONT * scale))
                     .p_0()
@@ -283,11 +291,8 @@ impl Fields {
         let editor = self.editors.entry(id.into()).or_insert_with(|| {
             cx.new(|cx| {
                 let model = v.model.clone();
-                let input = cx.new(|cx| {
-                    let mut input = InputState::new(window, cx).default_value(value.to_string());
-                    input.set_placeholder(hint.to_string(), window, cx);
-                    input
-                });
+                let input =
+                    cx.new(|cx| InputState::new(window, cx).default_value(value.to_string()));
                 let events = cx.subscribe(
                     &input,
                     move |this: &mut Editor, input, event: &InputEvent, cx| {
@@ -310,6 +315,9 @@ impl Fields {
             })
         });
         let input = editor.read(cx).input.clone();
+        if input.read(cx).presentation().placeholder().as_str() != hint {
+            input.update(cx, |s, cx| s.set_placeholder(hint.to_owned(), window, cx));
+        }
         if input.read(cx).value().as_ref() != value
             && (change.is_none()
                 || !input
@@ -337,12 +345,20 @@ impl Fields {
                 s.set_decorations(decorations, cx)
             })
         }
-        let glass = matches!(id, "single-title" | "range-date" | "range-count");
-        Input::new(&input)
-            .appearance(!glass || !dark)
-            .rounded(px(if glass { 0. } else { material::WINDOW_RADIUS }))
+        // Title and range editors already have a panel supplied by their page.
+        let page_panel = matches!(id, "single-title" | "range-date" | "range-count");
+        let glass = material::glass_enabled(cx);
+        let settings_panel = glass
+            && (matches!(
+                id,
+                "proxy" | "impersonate" | "rate" | "cookie-path" | "limit" | "scale"
+            ) || id.starts_with("path-"));
+        let square = page_panel || settings_panel;
+        let editor = Input::new(&input)
+            .appearance(!(square && glass))
+            .rounded(px(if square { 0. } else { material::WINDOW_RADIUS }))
             .text_size(px(material::FIELD_FONT * v.scale))
-            .px(if glass {
+            .px(if square {
                 material::FIELD_SIZE.input_px()
             } else {
                 px(6. * v.scale)
@@ -351,8 +367,12 @@ impl Fields {
             .disabled(id == "cookie-path")
             .readonly(change.is_none())
             .cleanable(false)
-            .size_full()
-            .into_any_element()
+            .size_full();
+        if settings_panel {
+            material::field_surface(editor, glass).into_any_element()
+        } else {
+            editor.into_any_element()
+        }
     }
 }
 
@@ -372,13 +392,10 @@ pub fn choices<T: Clone + PartialEq + 'static>(
         set,
         None,
         (key == "options.cache_location").then(|| {
-            v.model
-                .read(cx)
-                .ui_i18n_text_with_replacements(
-                    "options.cache_location.active_path",
-                    &[("{path}", &v.model.read(cx).cache_location_display())],
-                )
-                .to_string()
+            v.model.read(cx).ui_i18n_text_with_replacements(
+                "options.cache_location.active_path",
+                &[("path", &v.model.read(cx).cache_location_display())],
+            )
         }),
     ))
 }
@@ -391,7 +408,7 @@ pub fn choice_menu<T: Clone + PartialEq + 'static>(
     display: Option<String>,
     tooltip: Option<String>,
 ) -> Div {
-    use gpui_component::menu::{DropdownMenu, PopupMenuItem};
+    use gpui_component::menu::PopupMenuItem;
     let items: Vec<_> = items.into_iter().collect();
     let label = display
         .or_else(|| {
@@ -403,8 +420,9 @@ pub fn choice_menu<T: Clone + PartialEq + 'static>(
         .unwrap_or_default();
     let owner = v.model.clone();
     div().min_w_0().max_w_full().child(
-        Button::new(key)
-            .compact()
+        UiButton::new(key)
+            .scale(v.scale)
+            .compact_surface()
             .py_0()
             .h(px(v.height()))
             .px(px(8. * v.scale))

@@ -71,6 +71,7 @@ impl Player {
             .into_any_element()
         });
         let dark = cx.theme().is_dark();
+        let glass = crate::app::ui::material::glass_enabled(cx);
         let base = u32::from(cx.theme().background.to_rgb()).to_be_bytes();
         let fill = panel_rgba(
             dark,
@@ -78,14 +79,14 @@ impl Player {
             layers.presentation,
             layers.progress,
         );
-        let radius = if dark {
+        let radius = if glass {
             px(WINDOW_RADIUS)
         } else {
             px(metrics::main_music_panel_corner_radius() * scale)
         };
         // Draw the rim outside the flex layout so both themes keep the full row padding.
         let rim = div().absolute().inset_0().rounded(radius);
-        let rim = if dark {
+        let rim = if glass && dark {
             rim.border_1().border_color(rgba(0xffffff2a))
         } else {
             rim.border(px(scale)).border_color(cx.theme().border)
@@ -96,8 +97,8 @@ impl Player {
             .w_full()
             .h(px(height * scale))
             .rounded(radius)
-            .when(dark, |d| d.glass(Glass::Player).shadow_lg())
-            .when(!dark, |d| d.bg(rgba(u32::from_be_bytes(fill))))
+            .when(glass, |d| d.glass(Glass::Player).shadow_lg())
+            .when(!glass, |d| d.bg(rgba(u32::from_be_bytes(fill))))
             .children(layers.player())
             .child(
                 rows.size_full()

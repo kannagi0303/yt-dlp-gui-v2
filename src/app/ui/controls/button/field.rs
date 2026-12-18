@@ -44,6 +44,7 @@ pub(super) fn action(
     cx: &App,
 ) -> Div {
     let dark = cx.theme().is_dark();
+    let glass = crate::app::ui::material::glass_enabled(cx);
     let height = metrics::item_card_field_row_height() * scale;
     let button = button
         .compact()
@@ -51,7 +52,7 @@ pub(super) fn action(
         .min_w_0()
         .py_0()
         .h(px(height))
-        .when(!dark, |b| b.border_1().border_color(cx.theme().border))
+        .when(!glass, |b| b.border_1().border_color(cx.theme().border))
         .when_some(path, |b, path| {
             b.p_0().size(px(height)).child(
                 svg()
@@ -67,5 +68,5 @@ pub(super) fn action(
                     ))),
             )
         });
-    material::format_control(button, dark, enabled, |b| trigger(b, menu)).flex_none()
+    material::format_control(button, glass, enabled, |b| trigger(b, menu)).flex_none()
 }

@@ -109,6 +109,10 @@ pub struct AppConfig {
     pub render_backend: super::render_backend::RenderBackend,
     pub wgpu_api: super::wgpu_api::WgpuApi,
     pub theme_accent_color: ThemeAccentColor,
+    #[serde(default)]
+    pub interface_style: InterfaceStyle,
+    #[serde(deserialize_with = "BackgroundLight::read_setting")]
+    pub ambient_light: BackgroundLight,
     pub ui_scale_percent: u16,
     #[serde(default, skip_serializing_if = "is_zero_f32")]
     pub options_scroll_offset: f32,
@@ -305,6 +309,38 @@ impl OutputFileActionMode {
 
     pub fn variants() -> [Self; 3] {
         [Self::Menu, Self::OpenFolder, Self::OpenFile]
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum InterfaceStyle {
+    Flat,
+    #[default]
+    Glass,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BackgroundLight {
+    Solid,
+    Ambient,
+    Aura,
+}
+
+impl BackgroundLight {
+    fn read_setting<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Setting {
+            Switch(bool),
+            Mode(BackgroundLight),
+        }
+        Ok(match Setting::deserialize(d)? {
+            Setting::Switch(false) => Self::Solid,
+            Setting::Switch(true) => Self::Ambient,
+            Setting::Mode(mode) => mode,
+        })
     }
 }
 
@@ -976,6 +1012,8 @@ impl Default for AppConfig {
             render_backend: Default::default(),
             wgpu_api: Default::default(),
             theme_accent_color: ThemeAccentColor::Off,
+            interface_style: InterfaceStyle::default(),
+            ambient_light: BackgroundLight::Solid,
             ui_scale_percent: 100,
             options_scroll_offset: 0.0,
             advance_scroll_offset: 0.0,

@@ -14,6 +14,7 @@ mod format_picker_subtitle;
 mod gallery_range_filter;
 mod gallery_range_text;
 mod gpui_aura;
+mod gpui_backdrop;
 mod gpui_frame;
 pub(super) mod material;
 mod gpui_main;

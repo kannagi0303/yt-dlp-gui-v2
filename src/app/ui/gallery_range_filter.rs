@@ -79,13 +79,13 @@ pub(super) fn presets(state: &AppState) -> Vec<(Choice, String)> {
                             since: None,
                             until: None,
                         },
-                        state.language(),
+                        &state.languages.current(),
                     ),
                 )
             })
             .chain([(
                 Choice::Custom,
-                crate::i18n::text(state.language(), "gallery.range.custom").to_owned(),
+                state.ui_i18n_text_for_key("gallery.range.custom"),
             )])
             .collect(),
         Some(GalleryRangeSection::Posts) => [10, 50, 100]
@@ -95,19 +95,16 @@ pub(super) fn presets(state: &AppState) -> Vec<(Choice, String)> {
                     Choice::Preset(count),
                     gallery_range_text::summary(
                         &GalleryDownloadRange::Posts { count },
-                        state.language(),
+                        &state.languages.current(),
                     ),
                 )
             })
             .chain([(
                 Choice::Custom,
-                crate::i18n::text(state.language(), "gallery.range.custom").to_owned(),
+                state.ui_i18n_text_for_key("gallery.range.custom"),
             )])
             .collect(),
-        None => vec![(
-            Choice::Unlimited,
-            crate::i18n::text(state.language(), "item.all").to_owned(),
-        )],
+        None => vec![(Choice::Unlimited, state.ui_i18n_text_for_key("item.all"))],
     };
     choices
 }
@@ -117,16 +114,14 @@ pub(super) fn validate_custom(state: &mut AppState) {
     let result = if section == Some(GalleryRangeSection::Time) {
         crate::domain::parse_gallery_date(&value)
             .map(|_| GalleryDownloadRange::Since { date: value })
-            .map_err(|_| {
-                crate::i18n::text(state.language(), "gallery.range.invalid_date").to_owned()
-            })
+            .map_err(|_| "gallery.range.invalid_date")
     } else {
         value
             .parse::<u32>()
             .ok()
             .filter(|n| *n > 0)
             .map(|count| GalleryDownloadRange::Posts { count })
-            .ok_or_else(|| crate::i18n::text(state.language(), "gallery.range.invalid").to_owned())
+            .ok_or_else(|| "gallery.range.invalid")
     };
     match result {
         Ok(range) => {

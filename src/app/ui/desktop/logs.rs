@@ -5,6 +5,10 @@ use gpui_component::ActiveTheme;
 
 pub(super) fn render(v: &View, window: &Window, cx: &App) -> AnyElement {
     let s = v.model.read(cx);
+    let messages = s.languages.current();
+    let log = messages.scope("log");
+    let [time_label, status_label, mode_label, action_label] =
+        ["Time", "Status", "Mode", "Action"].map(|name| log.text(name));
     let unit = |n: f32| px(n * v.scale);
     let dark = cx.theme().is_dark();
     let style = window.text_style();
@@ -24,12 +28,12 @@ pub(super) fn render(v: &View, window: &Window, cx: &App) -> AnyElement {
         s.tool_log_actions()
             .iter()
             .map(|a| measure(&a.timestamp))
-            .fold(measure("Time"), gpui::Pixels::max),
+            .fold(measure(&time_label), gpui::Pixels::max),
         74.,
         96.,
     );
     let status_width = column(
-        ["Status", "✓", "✕", "·", "…"]
+        [status_label.as_str(), "✓", "✕", "·", "…"]
             .map(measure)
             .into_iter()
             .max()
@@ -39,7 +43,14 @@ pub(super) fn render(v: &View, window: &Window, cx: &App) -> AnyElement {
     );
     let mode_width = column(
         [
-            "Mode", "origin", "audio", "normal", "yt-dlp", "ffmpeg", "ffprobe", "app",
+            mode_label.as_str(),
+            "origin",
+            "audio",
+            "normal",
+            "yt-dlp",
+            "ffmpeg",
+            "ffprobe",
+            "app",
         ]
         .map(measure)
         .into_iter()
@@ -75,9 +86,10 @@ pub(super) fn render(v: &View, window: &Window, cx: &App) -> AnyElement {
             .child(column(time_width).child(time.to_owned()))
             .child(
                 column(status_width)
-                    .when(status != "Status", |d| {
-                        d.text_color(gpui::rgb(color)).text_size(unit(14.))
-                    })
+                    .when(
+                        matches!(status, "…" | "✓" | "↺" | "✕" | "·"),
+                        |d| d.text_color(gpui::rgb(color)).text_size(unit(14.)),
+                    )
                     .child(status.to_owned()),
             )
             .child(column(mode_width).child(mode.to_owned()))
@@ -92,7 +104,7 @@ pub(super) fn render(v: &View, window: &Window, cx: &App) -> AnyElement {
     };
     let mut table = scroll("log-action-table-scroll").flex_1().gap_0();
     if s.tool_log_actions().is_empty() {
-        table = table.child("No command logs yet.");
+        table = table.child(log.key("Empty", "No command logs yet."));
     }
     let mut selected = None;
     for action in s.tool_log_actions() {
@@ -155,7 +167,7 @@ pub(super) fn render(v: &View, window: &Window, cx: &App) -> AnyElement {
         .size_full()
         .gap_0()
         .child(
-            cells("Time", "Status", "Mode", "Action")
+            cells(&time_label, &status_label, &mode_label, &action_label)
                 .h(unit(20.))
                 .bg(gpui::rgb(if dark { 0x0a0a0a } else { 0xffffff }))
                 .text_size(unit(13.))

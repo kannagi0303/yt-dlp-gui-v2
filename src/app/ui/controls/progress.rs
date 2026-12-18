@@ -17,16 +17,16 @@ fn wash(top: Rgba, bottom: Rgba) -> Background {
 
 // Sliders retain their own hit area, ranges and thumb. Only the track material
 // changes. Preserve the alpha of buffered and selected ranges.
-pub fn rail(dark: bool, light: Rgba) -> Background {
-    if dark {
+pub fn rail(glass: bool, light: Rgba) -> Background {
+    if glass {
         wash(rgba(0xf1f6ff4a), rgba(0xd7e2ed22))
     } else {
         light.into()
     }
 }
 
-pub fn segment(dark: bool, color: Rgba) -> Background {
-    if dark {
+pub fn segment(glass: bool, color: Rgba) -> Background {
+    if glass {
         wash(color.blend(rgba(0xffffff52)), color.opacity(0.78))
     } else {
         color.into()
@@ -80,7 +80,11 @@ impl RenderOnce for Progress {
             .size_full()
             .min_w(self.radius * 2.)
             .rounded(self.radius)
-            .bg(wash(top, bottom))
+            .bg(if material::glass_enabled(cx) {
+                wash(top, bottom)
+            } else {
+                edge.opacity(0.45).into()
+            })
             .when(self.fraction < 1., |d| {
                 d.border_r(px(material::BUTTON_STROKE)).border_color(edge)
             });

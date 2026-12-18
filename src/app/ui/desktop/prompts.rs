@@ -19,7 +19,7 @@ pub(super) fn dialog(
     cx: &mut App,
 ) -> Option<AnyElement> {
     let s = v.model.read(cx);
-    let button = |key, action: fn(&mut AppState)| v.button(key, v.t(key, cx), true, action);
+    let button = |key, action: fn(&mut AppState)| v.action_button(key, v.t(key, cx), true, action);
     let mut content = col()
         .p(px(8.))
         .bg(cx.theme().popover)
@@ -79,14 +79,14 @@ pub(super) fn dialog(
             content = content.child(v.t("gallery.choice.downloader", cx)).child(
                 row()
                     .child(
-                        v.button("yt", "yt-dlp", true, |s| {
+                        v.action_button("yt", "yt-dlp", true, |s| {
                             s.set_gallery_downloader_checks(true, false);
                             s.confirm_gallery_downloader_choice();
                         })
                         .flex_1(),
                     )
                     .child(
-                        v.button("gallery", "gallery-dl", true, |s| {
+                        v.action_button("gallery", "gallery-dl", true, |s| {
                             s.set_gallery_downloader_checks(false, true);
                             s.confirm_gallery_downloader_choice();
                         })
@@ -120,7 +120,7 @@ pub(super) fn dialog(
                             "options.cancel",
                             AppState::cancel_gallery_downloader_choice,
                         ))
-                        .child(v.button(
+                        .child(v.action_button(
                             key,
                             v.t(key, cx),
                             selected.is_some(),
@@ -141,7 +141,7 @@ pub(super) fn dialog(
         let playlist = s.gallery_route_prompt_has_playlist_scope() && !origin;
         let count = s.ui_i18n_text_with_replacements(
             "gallery.media_count",
-            &[("{count}", &s.gallery_route_image_count().to_string())],
+            &[("count", &s.gallery_route_image_count().to_string())],
         );
         content = content.child(v.t(
             if origin {
@@ -214,7 +214,7 @@ pub(super) fn dialog(
                 ))
                 .child(cancel)
         } else {
-            row().child(cancel).child(v.button(
+            row().child(cancel).child(v.action_button(
                 key,
                 v.t(key, cx),
                 images || video,
@@ -230,16 +230,11 @@ pub(super) fn dialog(
                     row()
                         .child(v.t("options.music_download_audio_label", cx))
                         .children(Audio::ALL.into_iter().enumerate().map(|(i, a)| {
-                            v.button(
-                                format!("audio-{i}"),
-                                a.label(s).to_owned(),
-                                true,
-                                move |s| {
-                                    a.apply(s);
-                                    s.set_music_download_embed_cover(true);
-                                    s.set_music_download_write_tags(true);
-                                },
-                            )
+                            v.action_button(format!("audio-{i}"), a.label(s), true, move |s| {
+                                a.apply(s);
+                                s.set_music_download_embed_cover(true);
+                                s.set_music_download_write_tags(true);
+                            })
                             .selected(a.is_selected(choice))
                         })),
                 )
@@ -248,9 +243,9 @@ pub(super) fn dialog(
                         .child(v.t("options.music_download_save_label", cx))
                         .children(MusicDownloadSaveMode::ALL.into_iter().enumerate().map(
                             |(i, m)| {
-                                v.button(
+                                v.action_button(
                                     format!("save-{i}"),
-                                    music_download_save_mode_label(s, m).to_owned(),
+                                    music_download_save_mode_label(s, m),
                                     true,
                                     move |s| s.set_music_download_save_mode(m),
                                 )
@@ -276,12 +271,11 @@ pub(super) fn dialog(
             .youtube_login_rescue_browser_display_name()
             .unwrap_or("Chrome");
         let site = s.youtube_login_rescue_site_name().unwrap_or("Cookie");
-        let message = |key| {
-            s.ui_i18n_text_with_replacements(key, &[("{browser}", browser), ("{site}", site)])
-        };
+        let message =
+            |key| s.ui_i18n_text_with_replacements(key, &[("browser", browser), ("site", site)]);
         let target_error = s
             .youtube_login_rescue_target_error()
-            .map(|e| s.localize_message(e).to_string());
+            .map(|e| s.localize_message(e));
         let target = v.model.clone();
         let cancel = button(
             "options.cancel",
@@ -541,7 +535,7 @@ pub(super) fn delivery(v: &View, cx: &App) -> AnyElement {
                     ("options.cancel", Decision::Cancel, true),
                 ]
                 .map(|(key, action, enabled)| {
-                    v.button(key, v.t(key, cx), enabled, move |s| {
+                    v.action_button(key, v.t(key, cx), enabled, move |s| {
                         s.resolve_delivery_conflict(action)
                     })
                     .flex_1()

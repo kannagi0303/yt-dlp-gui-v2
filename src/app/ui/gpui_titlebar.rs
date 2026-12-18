@@ -3,7 +3,7 @@ use super::{
     navigation_tabs, perform_context_action, semantic_ui_metrics as metrics,
     should_show_escape_menu, titlebar_context_action,
 };
-use crate::app::gpui_preferences::text;
+use crate::app::language::text;
 use crate::app::ui::material::{Glass, GlassExt};
 use gpui::{
     App, Div, Entity, Image, ImageFormat, Window, WindowControlArea, div, img, prelude::*, px, rgb,
@@ -38,10 +38,13 @@ impl Titlebar {
         cx: &App,
     ) -> Div {
         let state = model.read(cx);
+        let messages = state.languages.current();
+        let titlebar = messages.scope("titlebar");
         let scale = (state.config.ui_scale_percent as f32 / 100.).clamp(0.8, 2.);
         let active = !state.youtube_login_rescue_dialog_visible();
         let height = px(metrics::titlebar_height() * scale);
         let dark = cx.theme().is_dark();
+        let glass = crate::app::ui::material::glass_enabled(cx);
         let icon = |id: AppIcon, size: f32| {
             svg()
                 .path(id.path())
@@ -50,7 +53,7 @@ impl Titlebar {
         };
         let caption = |id: &'static str, width: f32| {
             let bar = metrics::titlebar_height();
-            if dark {
+            if glass {
                 crate::app::ui::material::caption(id, width * scale, bar * scale, cx).small()
             } else {
                 Button::new(id)
@@ -68,8 +71,8 @@ impl Titlebar {
             .h(height)
             .w_full()
             .relative()
-            .when(dark, |row| row.glass(Glass::Title))
-            .when(!dark, |row| {
+            .when(glass, |row| row.glass(Glass::Title))
+            .when(!glass, |row| {
                 row.border_b(px(metrics::titlebar_separator_stroke_width() * scale))
                     .border_color(cx.theme().border.opacity(0.55))
             })
@@ -115,7 +118,7 @@ impl Titlebar {
             let target = model.clone();
             row = row.child(
                 caption("titlebar-context", 38.)
-                    .tooltip(hint)
+                    .tooltip(titlebar.text(hint))
                     .disabled(!active)
                     .child(icon(id, size))
                     .on_click(move |_, _, cx| {
@@ -129,7 +132,7 @@ impl Titlebar {
         if should_show_escape_menu(state) {
             let menu = caption("escape-menu", 38.)
                 .disabled(!active)
-                .tooltip("Options")
+                .tooltip(text("tab.options", cx))
                 .child(icon(
                     AppIcon::MenuDown,
                     metrics::titlebar_window_button_icon_size(),
@@ -144,7 +147,7 @@ impl Titlebar {
                         for mode in AppMode::ALL {
                             let target = owner.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(text(mode.label_key(), state, cx))
+                                PopupMenuItem::new(text(mode.label_key(), cx))
                                     .checked(mode == state.app_mode())
                                     .on_click(move |_, _, cx| {
                                         target.update(cx, |state, cx| {
@@ -159,7 +162,7 @@ impl Titlebar {
                     for (tab, key) in navigation_tabs(state) {
                         let target = owner.clone();
                         menu = menu.item(
-                            PopupMenuItem::new(text(key, state, cx))
+                            PopupMenuItem::new(text(key, cx))
                                 .checked(state.active_tab == tab)
                                 .on_click(move |_, _, cx| {
                                     target.update(cx, |state, cx| {
@@ -193,7 +196,7 @@ impl Titlebar {
             };
             row = row.child(
                 caption(id, 34.)
-                    .accessibility_label(hint)
+                    .accessibility_label(titlebar.text(hint))
                     .window_control_area(area)
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(icon(symbol, metrics::titlebar_window_button_icon_size()))

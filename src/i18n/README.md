@@ -24,124 +24,52 @@ Do **not** translate:
 
 Short rule: app UI uses i18n; runtime/internal messages use fixed English; external tools and technical tokens stay raw.
 
-## UI translation entrypoint
+## Desktop catalogs and overrides
 
-Use `ui_i18n_text_for_key("...")` / `ui_i18n_text_with_replacements("...", ...)`
-for UI-owned text. The name is intentionally explicit: it marks that the current
-zone owns stable visible UI copy and may use locale keys.
+`en-US.lang` is the catalog template. All 15 UTF-8 YAML catalogs in this directory
+ship inside the executable through `messages.rs`. Keep key order and named
+placeholders consistent across all languages. Use double-quoted string values,
+two-space indentation and no top-level locale tag. A dotted subkey such as
+`cache_location.active_path` can coexist with a plain `cache_location` value.
 
-Do not introduce short aliases such as `tr(...)`, `trf(...)`, `ui_tr(...)`, or
-`ui_trf(...)`. Short names make it too easy for GPT/Codex to translate runtime
-messages, generated diagnostics, or external tool text by accident.
+For a local override, put a UTF-8 file with the executable's stem next to the
+executable. For example, `yt-dlp-gui.exe` reads `yt-dlp-gui.lang`. A partial
+file is enough to customize two captions.
 
-Per-zone rule:
-
-1. Pick one UI zone or component.
-2. Decide which visible labels/buttons/dialog copy that zone owns.
-3. Convert only that zone to `ui_i18n_text_for_key` / `ui_i18n_text_with_replacements`.
-4. Do not i18n nearby fixed-English status, tool output, codec/container tokens,
-   generated summaries, or removed tooltip-style explanations.
-5. If the zone needs a new key, add only the directly owned UI text and report the
-   key-count change.
-
-This keeps i18n as a local ownership decision, not a whole-file cleanup pass.
-
-## Canonical source
-
-`en_us.rs` is the canonical key source.
-
-When adding a new i18n key:
-
-1. Add it to `en_us.rs` first.
-2. Add the same key, in the same position, to every release-coverage locale.
-3. Keep release-coverage locale key order identical to `en_us.rs`.
-4. Other selectable locales may be incomplete and may fall back to English for missing newer keys.
-
-## Selectable vs release-coverage locales
-
-Language picker policy lives in `catalog.rs`.
-
-All compiled locale tables are shown in the language picker and can be selected manually.
-Auto-detection also maps to compiled locales when the system locale matches one of them.
-
-Current selectable locales:
-
-- `ar-MA`
-- `de-DE`
-- `el-GR`
-- `en-US`
-- `es-ES`
-- `fr-FR`
-- `it-IT`
-- `ja-JP`
-- `ko-KR`
-- `pl-PL`
-- `pt-BR`
-- `ru-RU`
-- `uk-UA`
-- `zh-CN`
-- `zh-TW`
-
-Current release-coverage locales checked strictly against `en_us.rs`:
-
-- `ar-MA`
-- `de-DE`
-- `el-GR`
-- `en-US`
-- `es-ES`
-- `fr-FR`
-- `it-IT`
-- `ja-JP`
-- `ko-KR`
-- `pl-PL`
-- `pt-BR`
-- `ru-RU`
-- `uk-UA`
-- `zh-CN`
-- `zh-TW`
-
-All selectable locales keep full canonical key coverage. English fallback remains only a safety net for unknown keys, not a normal draft-locale path.
-
-## GPT workflow
-
-For GPT-assisted changes:
-
-1. Do not reorder keys unless the task is specifically key-order cleanup.
-2. All compiled locales are release-coverage locales. Keep every locale in canonical key order and avoid reintroducing draft-only missing-key fallback as normal behavior.
-3. Do not translate raw tool output, technical tokens, or runtime/internal messages.
-4. For release-coverage key checks, use the Rust-only test:
-   `cargo test i18n_keys`.
-5. For direct UI key usage, use:
-   `cargo test i18n_used_keys`.
-6. If either test reports existing missing keys, fix those before broad wording polish.
-
-The goal is not to translate every string in the program. The goal is that the released user interface does not mix languages, leak i18n keys, or expose obvious hardcoded UI text. Internal/runtime messages should remain stable fixed English instead of expanding the locale tables.
-
-
-## Checks
-
-This project intentionally does not use Python or scripts under `tools/` for i18n maintenance.
-`tools/` is reserved for runtime tool dependencies such as `yt-dlp`, `ffmpeg`, and related executables.
-
-Rust-only checks live next to the i18n module. The stricter release-locale key coverage test can be run directly during release-oriented i18n cleanup:
-
-```bash
-cargo test i18n_keys
-cargo test i18n_used_keys
+```yaml
+action:
+  analyze: "Analyze URL"
+  download: "Save"
 ```
 
+- `catalog.rs` and `LanguageSelection` retain Auto, regional matching, picker order
+  and saved language codes. The external file applies to any selection.
+- LocaleYAML resolves each key through the external file, selected embedded
+  catalog, then English source text. Invalid placeholder sets fall through per
+  formatted message. Keep names such as `{count}` intact.
+- SharedYAML watches the file. Save to update the running GUI. On an invalid or
+  blank save the current watcher retains its last valid copy. On a fresh load
+  a missing or invalid file leaves the embedded catalog active. Delete the file
+  or save `{}` to clear overrides.
+- `src/app/language.rs` owns the GPUI refresh channel and the shared catalog.
+  `Messages::live` resolves the executable path. Do not load or parse files
+  during rendering.
 
-`i18n_keys` checks release-coverage locale key structure. It compares every
-compiled locale against canonical `en_us.rs`, including key order. It catches
-missing, extra, or reordered keys. It does not check translation quality,
-hardcoded UI text, or raw external tool output.
+## Maintaining UI strings
 
-`i18n_used_keys` scans direct literal `ui_i18n_text_for_key("...")` and
-`ui_i18n_text_with_replacements("...", ...)` calls in Rust source and verifies
-that those literals exist in `en_us.rs`. It also scans retired short wrappers if
-they are reintroduced. It catches accidental raw text passed to i18n, such as
-`state.ui_i18n_text_for_key("Add")`, which would show fixed English in
-non-English UI instead of using a real key like `action.add`.
+- Keep stable page and state IDs in `source.rs` with their literal English
+  fallback and use `ui_i18n_text_for_key` or `ui_i18n_text_with_replacements`.
+  Pass bare parameter names in Rust, for example `("count", value)`.
+- For component-owned text use the matching LocaleYAML scope. Short captions
+  can use `.text("Home")`. Longer copy uses `.key` or `.format` with a stable
+  key and an English source string. Add the corresponding entry to every
+  `.lang` file.
+- Resolve labels while rendering. Keep user input, IDs, paths and raw tool output
+  separate from translations. Store the identifier when a status will be
+  displayed later.
+- Check the desktop build, catalog parity and placeholders. Exercise a partial
+  override, a language switch, a malformed save, recovery and removal. Check
+  that the current draft survives updates to input placeholders.
 
 ## Fixed-English operation feedback
 
@@ -158,7 +86,9 @@ prepare checks, and other non-UI modules should be fixed English unless the UI
 layer explicitly owns the wording. This keeps i18n focused on visible controls,
 not on internal status/default messages.
 
-## Reviewed UI zones
+## UI zones reviewed before the GPUI migration
+
+The catalog and runtime rules above take precedence over older implementation names.
 
 ### Titlebar escape menu
 
@@ -314,7 +244,7 @@ Rules:
 
 - Post-download conversion setting labels such as Video, Audio, Container, Subtitles, Source, Embed, and Burn in are UI-owned and use `ui_i18n_text_for_key(...)`.
 - Codec and container choices such as H.264, HEVC, AV1, AAC, Opus, FLAC, MP4, MKV, and MOV stay fixed technical tokens and do not get locale keys from this zone.
-- Log Viewer headers, empty log text, action rows, step rows, command viewer contents, tool names, CLI arguments, status icons, and raw command output remain fixed-English/raw diagnostic UI. Do not reintroduce `log.*` locale keys for this zone.
+- GPUI localizes the Log headers and empty message as well as the fixed progress field names. Leave action and step data, tool names, CLI arguments, status icons and raw command output untouched.
 - When processing setting labels are used for measurement, resolve the keys first into variables such as `video_text`, `audio_text`, `container_text`, or `subtitle_text`, then use those translated values for width calculation and display.
 
 
@@ -336,7 +266,7 @@ The legacy `yt-dlp-gui.lang` files from the old project may be used as a human-t
 
 Rules:
 - Reuse legacy translations only when the current UI concept is equivalent.
-- Do not import legacy keys directly; current Rust keys remain the only source of truth.
+- Use the current v2 catalog keys for all overrides.
 - Do not translate tool names, codec/container tokens, raw CLI output, paths, or diagnostic details.
 - Languages not present in the legacy package must not be marked as legacy-backed.
 
@@ -346,7 +276,7 @@ Legacy-backed pass currently applies to: de-DE, el-GR, es-ES, fr-FR, it-IT, pl-P
 The old project's GitHub `languages/` directory is treated as the preferred human-translated glossary source when a language exists there. The uploaded `languages.zip` is only a fallback snapshot.
 
 Rules:
-- Current Rust locale keys remain canonical; legacy `.lang` keys are never imported directly.
+- Use the v2 YAML structure and key names when reusing legacy wording.
 - Legacy wording may be reused only when the current UI concept is equivalent.
 - New v2-only visible UI strings may be translated to match the legacy terminology style.
 - Tool names, codec/container tokens, raw CLI output, file paths, and diagnostic details stay untranslated.

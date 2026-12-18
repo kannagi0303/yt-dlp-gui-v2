@@ -41,7 +41,7 @@ pub(super) fn render(
             - f32::from(margin.left + margin.right);
         let metrics = SingleModeLayoutMetrics::new(metrics::DEV_INTERACT_HEIGHT, state, width);
         let template = build_single_mode_template(&metrics);
-        let dark = cx.theme().is_dark();
+        let glass = material::glass_enabled(cx);
         let base = super::super::single_mode::youtube_hashtag_base_url(&view.webpage_url);
         return gpui_template::scaled(template, v.scale, &mut |node| match node {
             SingleModeNode::TitleField => material::field_surface(
@@ -54,7 +54,7 @@ pub(super) fn render(
                     window,
                     cx,
                 ),
-                dark,
+                glass,
             )
             .into_any_element(),
             SingleModeNode::DescriptionField => material::field_surface(
@@ -66,7 +66,7 @@ pub(super) fn render(
                     window,
                     cx,
                 ),
-                dark,
+                glass,
             )
             .into_any_element(),
             SingleModeNode::Thumbnail => {
@@ -86,7 +86,7 @@ pub(super) fn render(
                 div()
                     .size_full()
                     .id("single-thumbnail")
-                    .when(!dark, |d| d.border_1().border_color(cx.theme().border))
+                    .when(!glass, |d| d.border_1().border_color(cx.theme().border))
                     .rounded(px(material::WINDOW_RADIUS))
                     .overflow_hidden()
                     .bg(gpui::rgba(0xffffff05))
@@ -97,7 +97,7 @@ pub(super) fn render(
                         &view.thumbnail_hint,
                         material::WINDOW_RADIUS,
                     ))
-                    .when(dark, |d| d.child(material::layer(Glass::Panel)))
+                    .when(glass, |d| d.child(material::layer(Glass::Panel)))
                     .when(
                         !view.duration_text.trim().is_empty()
                             && right_column_width_for_layout_width(width) > 60.
@@ -178,9 +178,19 @@ pub(super) fn render(
                         }
                     }
                 }
+                let messages = v.model.read(cx).languages.current();
+                let progress = messages.scope("progress");
                 for (label, value) in &view.status_lines {
+                    // Translate the display names only. Raw workflow details stay searchable.
+                    let label = match label.as_str() {
+                        "Downloader" | "Downloaded" | "Total" | "Speed" | "Elapsed" | "ETA"
+                        | "Connections" | "Frame" | "Time" | "Progress" | "Status" | "Error" => {
+                            progress.text(label)
+                        }
+                        _ => label.clone(),
+                    };
                     lines = lines.child(
-                        info_row(label.clone()).child(
+                        info_row(label).child(
                             div()
                                 .flex_1()
                                 .min_w_0()
@@ -246,10 +256,8 @@ pub(super) fn render(
                 )
                 .into_any_element()
         }
-        QueueNode::Pool(items) => tracked_scroll(
-            "batch-list",
-            fields.batch.clone(),
-            gpui_template::render(*items, &mut |node| match node {
+        QueueNode::Pool(items) => {
+            let list = gpui_template::render(*items, &mut |node| match node {
                 QueueNode::Item { index, id } => {
                     let reveal = v.model.update(cx, |s, _| {
                         s.queue_display_mode_is_audio() && s.take_music_scroll_to_item_request(id)
@@ -310,9 +318,13 @@ pub(super) fn render(
                 }
                 _ => unreachable!(),
             })
-            .flex_none(),
-        )
-        .into_any_element(),
+            .flex_none();
+            if standard {
+                standard_card::container(list, &fields.batch, cx).into_any_element()
+            } else {
+                tracked_scroll("batch-list", fields.batch.clone(), list).into_any_element()
+            }
+        }
         _ => unreachable!(),
     })
     .size_full()
@@ -424,16 +436,26 @@ fn card(
         .flex_1()
         .child(
             row()
+                .items_start()
                 .gap(px(metrics::CLASSIC_GAP * v.scale))
-                .when(s.item_title_is_loading(index), |r| {
-                    r.child(gpui_component::spinner::Spinner::new().with_size(px(9. * v.scale)))
-                })
                 .child(
-                    standard_card::title(title.clone(), v.scale)
-                        .id(("card-title", id))
-                        .tooltip(move |w, cx| {
-                            gpui_component::tooltip::Tooltip::new(title.clone()).build(w, cx)
-                        }),
+                    row()
+                        .flex_1()
+                        .min_h(px(metrics::item_card_field_row_height() * v.scale))
+                        .gap(px(metrics::CLASSIC_GAP * v.scale))
+                        .when(s.item_title_is_loading(index), |r| {
+                            r.child(
+                                gpui_component::spinner::Spinner::new().with_size(px(9. * v.scale)),
+                            )
+                        })
+                        .child(
+                            standard_card::title(title.clone(), v.scale)
+                                .id(("card-title", id))
+                                .tooltip(move |w, cx| {
+                                    gpui_component::tooltip::Tooltip::new(title.clone())
+                                        .build(w, cx)
+                                }),
+                        ),
                 )
                 .child(remove),
         );
@@ -464,12 +486,7 @@ fn card(
                 row()
                     .text_color(cx.theme().danger)
                     .child(v.t("item.error", cx))
-                    .child(
-                        div()
-                            .flex_1()
-                            .truncate()
-                            .child(s.localize_message(&error).to_string()),
-                    ),
+                    .child(div().flex_1().truncate().child(s.localize_message(&error))),
             )
         } else if !s.item_is_busy(index) && s.queue_items[index].pending_delivery.is_some() {
             body = body.child(v.t("item.status.awaiting_delivery", cx))
@@ -602,7 +619,7 @@ fn formats(v: &View, index: usize, cx: &App) -> AnyElement {
         let selector = Button::new(format!("format-{id}-{key}"))
             .scale(v.scale)
             .field(progress)
-            .label(s.localize_message(&summary).to_string())
+            .label(summary)
             .disabled(!enabled)
             .on_click(v.action(move |s| {
                 if let Some(index) = s.queue_items.iter().position(|i| i.id == id) {

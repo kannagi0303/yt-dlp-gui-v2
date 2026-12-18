@@ -1,3 +1,4 @@
+use super::super::controls::Button;
 use super::super::{about_tab as about, semantic_ui_metrics as metrics};
 use super::controls::View;
 use super::controls::*;
@@ -6,7 +7,7 @@ use crate::{
     infrastructure::{self, ComponentUpdateStatus, ManagedComponentId},
 };
 use gpui::{App, prelude::*, *};
-use gpui_component::{ActiveTheme, Disableable, button::Button};
+use gpui_component::{ActiveTheme, Disableable};
 use std::sync::Arc;
 
 fn icon(id: ManagedComponentId) -> Arc<Image> {
@@ -107,7 +108,6 @@ fn card(
         update_id.clone(),
         about::action_label(state, &entry).to_owned(),
         enabled,
-        cx,
         move |s| s.update_component(id),
     );
     if let Some(tool) = id.as_dependency_tool() {
@@ -141,7 +141,6 @@ fn card(
                 install_id,
                 v.t("about.install", cx),
                 enabled,
-                cx,
                 move |s| s.install_dependency_tool(tool),
             ))
         } else if v.updating(&update_id)
@@ -149,7 +148,7 @@ fn card(
         {
             actions = actions.child(update)
         }
-        actions = actions.child(v.button(
+        actions = actions.child(v.action_button(
             format!("browse-{id:?}"),
             v.t("advance.browse", cx),
             true,
@@ -161,7 +160,8 @@ fn card(
             let model = v.model.clone();
             actions = actions.child(
                 Button::new("restart")
-                    .compact()
+                    .scale(v.scale)
+                    .compact_surface()
                     .disabled(!enabled)
                     .child(v.t("about.restart", cx))
                     .on_click(move |_, window, cx| {
@@ -245,7 +245,7 @@ pub(super) fn render(
         {
             continue;
         }
-        footer = footer.child(v.update_button(key, v.t(key, cx), enabled, cx, action))
+        footer = footer.child(v.update_button(key, v.t(key, cx), enabled, action))
     }
     col()
         .size_full()

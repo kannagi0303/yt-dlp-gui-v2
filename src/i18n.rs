@@ -17,24 +17,10 @@
 use serde::{Deserialize, Serialize};
 
 mod catalog;
+mod messages;
+mod source;
 
-// Locale modules may include draft/future translations.
-// All compiled locales are selectable; missing keys fall back to English.
-mod ar_ma;
-mod de_de;
-mod el_gr;
-mod en_us;
-mod es_es;
-mod fr_fr;
-mod it_it;
-mod ja_jp;
-mod ko_kr;
-mod pl_pl;
-mod pt_br;
-mod ru_ru;
-mod uk_ua;
-mod zh_cn;
-mod zh_tw;
+pub(crate) use messages::Messages;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum LanguageSelection {
@@ -199,60 +185,12 @@ impl Language {
     }
 }
 
-pub fn text<'a>(language: Language, key: &'a str) -> &'a str {
-    let translated = match language {
-        Language::ArMa => ar_ma::text(key),
-        Language::DeDe => de_de::text(key),
-        Language::ElGr => el_gr::text(key),
-        Language::EnUs => en_us::text(key),
-        Language::EsEs => es_es::text(key),
-        Language::FrFr => fr_fr::text(key),
-        Language::ItIt => it_it::text(key),
-        Language::JaJp => ja_jp::text(key),
-        Language::KoKr => ko_kr::text(key),
-        Language::PlPl => pl_pl::text(key),
-        Language::PtBr => pt_br::text(key),
-        Language::RuRu => ru_ru::text(key),
-        Language::UkUa => uk_ua::text(key),
-        Language::ZhCn => zh_cn::text(key),
-        Language::ZhTw => zh_tw::text(key),
-    };
-
-    if language != Language::EnUs && translated == key {
-        en_us::text(key)
-    } else {
-        translated
-    }
-}
-
-pub fn format_text(language: Language, key: &'static str, args: &[(&str, &str)]) -> String {
-    let mut output = text(language, key).to_owned();
-    for (placeholder, value) in args {
-        output = output.replace(placeholder, value);
-    }
-    output
-}
-
 pub fn format_fixed_english(template: &str, args: &[(&str, &str)]) -> String {
     let mut output = template.to_owned();
     for (placeholder, value) in args {
         output = output.replace(placeholder, value);
     }
     output
-}
-
-pub fn localize_message(language: Language, value: &str) -> String {
-    // Internal/runtime messages are intentionally fixed English.
-    //
-    // This function only treats literal i18n keys as UI text. Any other value is
-    // returned unchanged so external tool output, diagnostic details, file paths,
-    // process errors, and internal status messages do not expand the locale tables.
-    let direct = text(language, value);
-    if direct != value {
-        direct.to_owned()
-    } else {
-        value.to_owned()
-    }
 }
 
 fn detect_system_language() -> Language {

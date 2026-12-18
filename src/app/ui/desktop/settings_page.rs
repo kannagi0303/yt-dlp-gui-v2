@@ -1,4 +1,5 @@
 //! Full-width settings content. Keep the existing template order and scroll positions.
+use super::super::controls::SelectionControl;
 use super::super::{gpui_template, xaml_ui_nodes::TemplateNode};
 use super::controls::{View, col, row, tracked_scroll};
 use crate::app::state::AppState;
@@ -7,7 +8,6 @@ use gpui_component::{
     ActiveTheme, Selectable,
     button::{Button, ButtonVariants},
     label::Label,
-    switch::Switch,
 };
 
 pub(super) fn page<T>(
@@ -73,17 +73,14 @@ pub(super) fn switch(
     label: String,
     checked: bool,
     set: fn(&mut AppState, bool),
-) -> Switch {
+) -> SelectionControl {
     let model = v.model.clone();
-    Switch::new(key)
-        .checked(checked)
-        .label(label)
-        .on_change(move |value, _, cx| {
-            model.update(cx, |s, cx| {
-                set(s, *value);
-                cx.notify();
-            })
+    SelectionControl::toggle(key, label, checked, move |value, cx| {
+        model.update(cx, |s, cx| {
+            set(s, value);
+            cx.notify();
         })
+    })
 }
 pub(super) fn toggle(
     v: &View,

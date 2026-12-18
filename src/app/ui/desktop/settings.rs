@@ -8,8 +8,9 @@ use crate::{
     app::state::{AppState, AppTab, OptionsDetailPage, PrepareDetailPage},
     i18n::LanguageSelection,
     infrastructure::{
-        self, DependencyTool, OutputFileActionMode, ThemeAccentColor, ThemeMode,
-        UnknownFilesizeFormatPolicy, YoutubeVideoPlaylistMode as Playlist,
+        self, BackgroundLight, DependencyTool, InterfaceStyle, OutputFileActionMode,
+        ThemeAccentColor, ThemeMode, UnknownFilesizeFormatPolicy,
+        YoutubeVideoPlaylistMode as Playlist,
     },
 };
 use gpui::{AnyElement, App, Window, div, prelude::*, px};
@@ -26,17 +27,13 @@ pub(super) fn render(
         AppTab::Prepare if s.prepare_detail_page.is_some() => languages(v, true, cx),
         AppTab::Options if s.options_detail_page.is_some() => languages(v, false, cx),
         AppTab::Prepare => prepare(v, cx),
-        AppTab::Options => {
-            v.model
-                .update(cx, |s, _| s.refresh_cache_management_summary_if_stale());
-            super::settings_page::page(
-                "options-tab-scroll",
-                fields.options.clone(),
-                v.scale,
-                options_root_template(),
-                |node| option(v, node, fields, window, cx),
-            )
-        }
+        AppTab::Options => super::settings_page::page(
+            "options-tab-scroll",
+            fields.options.clone(),
+            v.scale,
+            options_root_template(),
+            |node| option(v, node, fields, window, cx),
+        ),
         AppTab::Advance => super::advance::render(v, fields, window, cx),
         AppTab::About => super::components::render(v, fields, window, cx),
         AppTab::Log => super::logs::render(v, window, cx),
@@ -49,7 +46,7 @@ fn languages(v: &View, prepare: bool, cx: &App) -> AnyElement {
         .size_full()
         .child(
             row()
-                .child(v.button(
+                .child(v.action_button(
                     "language-back",
                     v.t(
                         if prepare {
@@ -99,12 +96,16 @@ fn prepare(v: &View, cx: &App) -> AnyElement {
     let s = v.model.read(cx);
     let running = s.component_update_running();
     let mut body = scroll("prepare-tab-template")
-        .child(row().child(v.t("prepare.language", cx)).child(v.button(
-            "prepare-language",
-            prep::language_choice_label(s, s.language_selection()),
-            true,
-            |s| s.open_prepare_detail_page(PrepareDetailPage::Language),
-        )))
+        .child(
+            row()
+                .child(v.t("prepare.language", cx))
+                .child(v.action_button(
+                    "prepare-language",
+                    prep::language_choice_label(s, s.language_selection()),
+                    true,
+                    |s| s.open_prepare_detail_page(PrepareDetailPage::Language),
+                )),
+        )
         .child(v.t("prepare.install_the_required_tools_now_or_skip_and_h", cx));
     for tool in [
         DependencyTool::YtDlp,
@@ -116,10 +117,7 @@ fn prepare(v: &View, cx: &App) -> AnyElement {
                 row()
                     .child(prep::status_symbol(item.status))
                     .child(tool.label())
-                    .child(
-                        s.localize_message(&prep::tool_status_text(s, item, tool))
-                            .to_string(),
-                    ),
+                    .child(prep::tool_status_text(s, item, tool)),
             )
         }
     }
@@ -142,7 +140,7 @@ fn prepare(v: &View, cx: &App) -> AnyElement {
                 &item.detail,
             ] {
                 if !text.is_empty() {
-                    body = body.child(s.localize_message(text).to_string())
+                    body = body.child(s.localize_message(text))
                 }
             }
         }
@@ -156,7 +154,7 @@ fn prepare(v: &View, cx: &App) -> AnyElement {
         .child(
             row()
                 .justify_end()
-                .child(v.button(
+                .child(v.action_button(
                     "skip",
                     v.t("prepare.skip", cx),
                     !running,
@@ -168,7 +166,6 @@ fn prepare(v: &View, cx: &App) -> AnyElement {
                     !running
                         && s.prepare_installable_tool_count() > 0
                         && s.prepare_dependency_install_block_reason().is_none(),
-                    cx,
                     AppState::install_all_prepare_tools,
                 )),
         )
@@ -188,7 +185,7 @@ fn option(
         super::settings_page::toggle(v, label, v.t(key, cx), checked, set, cx)
     };
     let block = match node {
-        Node::Language => v.setting("options.language", cx).child(v.button(
+        Node::Language => v.setting("options.language", cx).child(v.action_button(
             "options-language",
             options_language::language_choice_label(s, s.language_selection()),
             true,
@@ -196,7 +193,11 @@ fn option(
         )),
         Node::BrowserIntegration => {
             let mut block = section("advance.browser_integration");
-            match infrastructure::browser_native_messaging::browser_integration_status() {
+            // Query once per visit. SharedYAML changes and activation invalidate
+            // this snapshot, not cursor movement or a window-position refresh.
+            match fields.browser_status.get_or_insert_with(
+                infrastructure::browser_native_messaging::browser_integration_status,
+            ) {
                 Ok(status) => {
                     let registered = [
                         status.chrome_registered.then_some("Chrome"),
@@ -210,11 +211,10 @@ fn option(
                     let detail = if status.enabled {
                         s.ui_i18n_text_with_replacements(
                             "advance.browser_connection_enabled",
-                            &[("{browsers}", registered.as_str())],
+                            &[("browsers", registered.as_str())],
                         )
                     } else {
                         s.ui_i18n_text_for_key("advance.browser_connection_disabled")
-                            .to_owned()
                     };
 
                     block = block.child(super::settings_page::toggle(
@@ -227,7 +227,7 @@ fn option(
                     ));
                     if status.owned_by_host {
                         block = block.child(v.setting("advance.browser_owner_host", cx).child(
-                            v.button(
+                            v.action_button(
                                 "select-gui",
                                 v.t("advance.browser_use_gui", cx),
                                 true,
@@ -359,7 +359,7 @@ fn option(
                 |block| {
                     block.child(
                         v.setting("options.cache_location.custom", cx).child(
-                            v.button(
+                            v.action_button(
                                 "cache-dir",
                                 v.t("options.choose", cx),
                                 true,
@@ -398,7 +398,7 @@ fn option(
                             ("options.cache_clear_all", AppState::clear_app_cache),
                         ]
                         .map(|(key, action)| {
-                            v.button(key, v.t(key, cx), true, action)
+                            v.action_button(key, v.t(key, cx), true, action)
                                 .flex_none()
                                 .when(key == "options.cache_clear_all", |b| {
                                     b.tooltip(v.t("options.cache_clear_all_help", cx))
@@ -427,14 +427,37 @@ fn option(
                 ))
                 .child(choices(
                     v,
+                    "options.interface_style",
+                    c.interface_style,
+                    [
+                        (InterfaceStyle::Flat, v.t("options.style_flat", cx)),
+                        (InterfaceStyle::Glass, v.t("options.style_glass", cx)),
+                    ],
+                    AppState::set_interface_style,
+                    cx,
+                ))
+                .child(choices(
+                    v,
                     "options.theme_color",
                     c.theme_accent_color,
                     ThemeAccentColor::variants()
                         .map(|m| (m, v.t(options_window::theme_accent_color_label_key(m), cx))),
                     AppState::set_theme_accent_color,
                     cx,
+                ))
+                .child(choices(
+                    v,
+                    "options.background",
+                    c.ambient_light,
+                    [
+                        (BackgroundLight::Solid, v.t("options.theme_color.off", cx)),
+                        (BackgroundLight::Ambient, v.t("options.ambient_light", cx)),
+                        (BackgroundLight::Aura, v.t("options.aura_light", cx)),
+                    ],
+                    AppState::set_ambient_light,
+                    cx,
                 ));
-            let apply = v.button(
+            let apply = v.action_button(
                 "apply",
                 v.t("options.apply", cx),
                 s.ui_scale_has_pending_change(),

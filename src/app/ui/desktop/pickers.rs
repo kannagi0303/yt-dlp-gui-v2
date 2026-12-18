@@ -19,8 +19,8 @@ pub(super) fn tab_button(button: Button, selected: bool, cx: &App) -> Button {
         .when(selected, |b| b.bg(cx.theme().selection))
         .when(!selected, |b| b.ghost())
 }
-pub(super) fn action(button: Button, enabled: bool, dark: bool) -> gpui::Div {
-    material::control(button, dark, enabled.then_some(material::Glass::Control))
+pub(super) fn action(button: Button, enabled: bool, glass: bool) -> gpui::Div {
+    material::control(button, glass, enabled.then_some(material::Glass::Control))
 }
 fn picker_row(i: usize, selected: bool, v: &View, cx: &App) -> gpui::Stateful<gpui::Div> {
     row()
@@ -65,8 +65,8 @@ pub(super) fn formats(
     let s = v.model.read(cx);
     let kind = s.format_picker.kind.expect("open format picker");
     let choice = selection::pending_selection_id(s);
-    let dark = cx.theme().is_dark();
-    let header_button = |button, enabled| action(button, enabled, dark);
+    let glass = material::glass_enabled(cx);
+    let header_button = |button, enabled| action(button, enabled, glass);
     let mut header = row()
         .flex_none()
         .flex_wrap()

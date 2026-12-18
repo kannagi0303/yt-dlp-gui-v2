@@ -311,9 +311,8 @@ impl AppState {
                             "Music download finished ({source_label}): {output_path}"
                         ));
                         if split_chapters_requested && !chapters_split {
-                            self.last_action = self
-                                .ui_i18n_text_for_key("notification.no_chapters_saved_full_audio")
-                                .to_owned();
+                            self.last_action =
+                                "notification.no_chapters_saved_full_audio".to_owned();
                         } else {
                             self.last_action.clear();
                         }

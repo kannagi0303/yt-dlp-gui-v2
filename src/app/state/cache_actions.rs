@@ -62,10 +62,10 @@ impl AppState {
         self.ui_i18n_text_with_replacements(
             "options.cache_usage_detail",
             &[
-                ("{total}", total.as_str()),
-                ("{audio}", audio.as_str()),
-                ("{expired}", expired.as_str()),
-                ("{workspace}", workspace.as_str()),
+                ("total", total.as_str()),
+                ("audio", audio.as_str()),
+                ("expired", expired.as_str()),
+                ("workspace", workspace.as_str()),
             ],
         )
     }

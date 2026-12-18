@@ -303,6 +303,16 @@ pub(super) const FIELDS: &[Field] = &[
         comment: "Accent: off | system | blue | purple | pink | green | orange | slate.",
     },
     Field {
+        source: "interface_style",
+        path: "interface.appearance.style",
+        comment: "Interface style: flat | glass.",
+    },
+    Field {
+        source: "ambient_light",
+        path: "interface.appearance.ambient_light",
+        comment: "Background outside music playback: solid | ambient | aura.",
+    },
+    Field {
         source: "ui_scale_percent",
         path: "interface.appearance.scale_percent",
         comment: "User interface scale in percent, from 80 to 200.",

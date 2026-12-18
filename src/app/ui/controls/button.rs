@@ -6,7 +6,7 @@ use gpui::{
 };
 use gpui_component::{
     ActiveTheme, Disableable, Selectable, Sizable,
-    button::Button as ComponentButton,
+    button::{Button as ComponentButton, ButtonCustomVariant, ButtonVariants},
     menu::{DropdownMenu, PopupMenu},
     spinner::Spinner,
 };
@@ -37,6 +37,7 @@ enum Appearance {
     Field { progress: Option<Progress> },
     FieldAction,
     Compact,
+    CompactSurface,
     Player(player::Disc),
 }
 
@@ -93,6 +94,12 @@ impl Button {
     /// Compact controls use their parent's surface and sizing.
     pub fn compact(mut self) -> Self {
         self.appearance = Appearance::Compact;
+        self
+    }
+
+    /// Use the native compact metrics with a standalone glass surface.
+    pub fn compact_surface(mut self) -> Self {
+        self.appearance = Appearance::CompactSurface;
         self
     }
 
@@ -221,7 +228,7 @@ impl RenderOnce for Button {
         let enabled = self.state != ButtonState::Disabled;
         let loading = self.state == ButtonState::Loading;
         let button = material::task_button(self.inner, loading, enabled, dark);
-        let glass = dark && self.solid.is_none();
+        let glass = material::glass_enabled(cx) && self.solid.is_none();
         let icon_size = px(metrics::DEV_INTERACT_HEIGHT * 0.72 * self.scale);
         let height = px(metrics::ACTION_HEIGHT * self.scale);
         let mut button = match self.appearance {
@@ -240,13 +247,27 @@ impl RenderOnce for Button {
                 return field::action(button, self.icon, self.scale, enabled, self.menu, cx)
                     .into_any_element();
             }
-            Appearance::Compact => button.compact(),
+            Appearance::Compact | Appearance::CompactSurface => button.compact(),
             Appearance::IconToggle { checked } => button
                 .compact()
                 .min_w_0()
                 .p_0()
                 .size(height)
-                .when(checked, |b| b.bg(cx.theme().selection)),
+                .when(checked, |b| {
+                    let tint = cx.theme().selection;
+                    if !glass {
+                        return b.bg(tint);
+                    }
+                    // Leave the refracted rim visible through every checked state.
+                    b.custom(
+                        ButtonCustomVariant::new(cx)
+                            .color(gpui::rgba(0xffffff28).into())
+                            .hover(tint.opacity(0.60))
+                            .active(tint.opacity(0.32))
+                            .foreground(rgb(if dark { 0xffffff } else { 0x005ce6 }).into()),
+                    )
+                    .bg(tint.opacity(0.42))
+                }),
             Appearance::Primary | Appearance::Secondary => {
                 // The interactive spinner and text-only buttons keep their intrinsic width.
                 let reserve_icon = loading
@@ -266,7 +287,7 @@ impl RenderOnce for Button {
                 .border_color(colors.stroke);
             colors.foreground.into()
         } else if matches!(self.appearance, Appearance::IconToggle { checked: true }) {
-            rgb(0xffffff).into()
+            rgb(if dark { 0xffffff } else { 0x005ce6 }).into()
         } else if dark && !enabled {
             cx.theme().muted_foreground.opacity(0.5)
         } else {
@@ -290,8 +311,15 @@ impl RenderOnce for Button {
                 )
             }),
         };
-        let button = button.when_some(self.label, |b, label| b.child(label));
-        if matches!(self.appearance, Appearance::Compact) {
+        let standalone = matches!(self.appearance, Appearance::CompactSurface);
+        let button = button.when_some(self.label, |b, label| {
+            if standalone {
+                b.label(label)
+            } else {
+                b.child(label)
+            }
+        });
+        if matches!(self.appearance, Appearance::Compact) || (standalone && !glass) {
             return trigger(button, self.menu);
         }
         let kind = if matches!(self.appearance, Appearance::Primary) {

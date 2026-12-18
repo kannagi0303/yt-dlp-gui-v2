@@ -1,51 +1,13 @@
-//! Window-level preferences. The selected Dev locale remains the fallback for
-//! every key, including English fallback for incomplete translations.
+//! Window appearance and theme synchronization.
 use super::state::AppState;
-use crate::infrastructure::{ThemeAccentColor, ThemeMode, runtime_paths::application_root};
-use gpui::{App, Context, Entity, Global, Subscription, Window, WindowAppearance};
+use crate::infrastructure::{InterfaceStyle, ThemeAccentColor, ThemeMode};
+use gpui::{App, Context, Entity, Subscription, Window, WindowAppearance};
 use gpui_component::{Theme, ThemeMode as ComponentMode};
-use localeyaml::{Event, I18n};
 
-struct LanguageOverrides(I18n);
-impl Global for LanguageOverrides {}
-
-fn install_language(cx: &mut App) {
-    if cx.has_global::<LanguageOverrides>() {
-        return;
-    }
-    let mut overrides = I18n::default();
-    let path = application_root().join(concat!(env!("CARGO_BIN_NAME"), ".lang"));
-    let (tx, rx) = smol::channel::bounded(1);
-    match overrides.watch(path, move |event| match event {
-        Event::Updated => {
-            let _ = tx.try_send(());
-        }
-        Event::Invalid => eprintln!("Invalid language file, keeping previous translations"),
-        Event::Stopped => eprintln!("Language watcher stopped"),
-    }) {
-        Ok(()) => cx
-            .spawn(async move |cx| {
-                while rx.recv().await.is_ok() {
-                    cx.update(|cx| cx.refresh_windows());
-                }
-            })
-            .detach(),
-        Err(error) => eprintln!("Could not watch language file: {error}"),
-    }
-    cx.set_global(LanguageOverrides(overrides));
-}
-
-pub(super) fn text(key: &'static str, state: &AppState, cx: &App) -> String {
-    let source = state.ui_i18n_text_for_key(key);
-    let (scope, name) = key.rsplit_once('.').unwrap_or(("", key));
-    cx.global::<LanguageOverrides>()
-        .0
-        .scope(scope)
-        .key(name, source)
-}
+impl gpui::Global for InterfaceStyle {}
 
 pub(super) struct WindowPreferences {
-    applied: Option<(bool, ThemeAccentColor)>,
+    applied: Option<(bool, ThemeAccentColor, InterfaceStyle)>,
     _appearance: Subscription,
 }
 
@@ -55,18 +17,24 @@ impl WindowPreferences {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        install_language(cx);
         let mode = state.read(cx).config.theme_mode;
         let accent = state.read(cx).config.theme_accent_color;
+        let style = state.read(cx).config.interface_style;
         let appearance = cx.observe_window_appearance(window, move |this, window, cx| {
             let config = &state.read(cx).config;
-            this.sync(config.theme_mode, config.theme_accent_color, window, cx);
+            this.sync(
+                config.theme_mode,
+                config.theme_accent_color,
+                config.interface_style,
+                window,
+                cx,
+            );
         });
         let mut preferences = Self {
             applied: None,
             _appearance: appearance,
         };
-        preferences.sync(mode, accent, window, cx);
+        preferences.sync(mode, accent, style, window, cx);
         preferences
     }
 
@@ -74,6 +42,7 @@ impl WindowPreferences {
         &mut self,
         mode: ThemeMode,
         accent: ThemeAccentColor,
+        style: InterfaceStyle,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -85,7 +54,7 @@ impl WindowPreferences {
                 WindowAppearance::Dark | WindowAppearance::VibrantDark
             ),
         };
-        if self.applied.replace((dark, accent)) != Some((dark, accent)) {
+        if self.applied.replace((dark, accent, style)) != Some((dark, accent, style)) {
             Theme::change(
                 if dark {
                     ComponentMode::Dark
@@ -95,45 +64,55 @@ impl WindowPreferences {
                 Some(window),
                 cx,
             );
-            apply_dev_colors(dark, accent, cx);
+            cx.set_global(style);
+            apply_dev_colors(dark, accent, style == InterfaceStyle::Glass, cx);
         }
     }
 }
 
+fn tinted(base: [u8; 3], accent: ThemeAccentColor, weight: f32) -> gpui::Hsla {
+    let (r, g, b) = accent.rgb();
+    let weight = if accent == ThemeAccentColor::Off {
+        0.
+    } else {
+        weight
+    };
+    let channel =
+        |a: u8, b: u8| (f32::from(a) * (1. - weight) + f32::from(b) * weight).round() as u8;
+    gpui::Hsla::from(gpui::rgb(u32::from_be_bytes([
+        0,
+        channel(base[0], r),
+        channel(base[1], g),
+        channel(base[2], b),
+    ])))
+}
+
+// Component uses theme.background for light editors. Keep the window
+// one shade below it so the same controls remain distinct without a shadow.
+pub(super) fn light_panel(accent: ThemeAccentColor) -> gpui::Hsla {
+    tinted([241, 242, 244], accent, 0.035)
+}
+
+pub(super) fn dark_panel(accent: ThemeAccentColor, aura: f32) -> gpui::Hsla {
+    let solid = tinted([27; 3], accent, 0.024);
+    solid.blend(tinted([12; 3], accent, 0.024).opacity(aura))
+}
+
 // Dev colors follow Visuals::{dark,light} in egui 0.37 and app::tint_visuals.
 // Buttons use the weak fill, which Dev does not tint.
-fn apply_dev_colors(dark: bool, accent: ThemeAccentColor, cx: &mut App) {
-    let (r, g, b) = accent.rgb();
-    let mix = |base: [u8; 3], weight: f32| {
-        let weight = if accent == ThemeAccentColor::Off {
-            0.
-        } else {
-            weight
-        };
-        let channel =
-            |a: u8, b: u8| (f32::from(a) * (1. - weight) + f32::from(b) * weight).round() as u8;
-        gpui::Hsla::from(gpui::rgb(u32::from_be_bytes([
-            0,
-            channel(base[0], r),
-            channel(base[1], g),
-            channel(base[2], b),
-        ])))
-    };
+fn apply_dev_colors(dark: bool, accent: ThemeAccentColor, glass: bool, cx: &mut App) {
+    let mix = |base, weight| tinted(base, accent, weight);
     let gray = |night, day| mix([if dark { night } else { day }; 3], 0.);
     let panel = [if dark { 27 } else { 248 }; 3];
     Theme::update(cx, |theme| {
         theme.scrollbar_mode = gpui_component::scroll::ScrollbarMode::Always;
         theme.window_radius = gpui::px(super::ui::material::WINDOW_RADIUS);
-        theme.background = mix(panel, if dark { 0.024 } else { 0.060 });
         theme.popover = mix(panel, if dark { 0.020 } else { 0.052 });
-        theme.foreground = gray(140, 80);
+        theme.foreground = gray(230, 80);
         theme.popover_foreground = theme.foreground;
         theme.border = gray(60, 190);
-        theme.button = gray(50, 230);
-        theme.button_hover = gray(64, 220);
-        theme.button_active = gray(40, 165);
-        theme.button_foreground = gray(215, 60);
-        if dark {
+        theme.focus_ring = dark;
+        if dark && glass {
             // Sunohozen desktop theme. Keep the Component state machine and
             // translucent fills so the glass below remains visible.
             theme.input = gpui::rgba(0xffffff2c).into();
@@ -146,6 +125,38 @@ fn apply_dev_colors(dark: bool, accent: ThemeAccentColor, cx: &mut App) {
             theme.foreground = gpui::rgb(0xe6e6e6).into();
             theme.popover_foreground = theme.foreground;
             theme.popover = gpui_renderer_d3d11::Glass::popover_color();
+        } else if dark {
+            theme.background = mix([18; 3], 0.024);
+            theme.input = theme.border;
+            theme.button = gpui::rgb(0x323232).into();
+            theme.button_hover = gpui::rgb(0x3f3f3f).into();
+            theme.button_active = gpui::rgb(0x4c4c4c).into();
+            theme.button_foreground = theme.foreground;
+            theme.title_bar = theme.popover;
+        } else {
+            theme.background = mix([255; 3], 0.012);
+            theme.input = theme.border;
+            theme.ring = mix([70, 112, 164], 0.30);
+            theme.button = mix([225, 228, 232], 0.035);
+            theme.button_hover = mix([213, 219, 226], 0.065);
+            theme.button_active = mix([194, 202, 212], 0.10);
+            theme.button_foreground = gpui::rgb(0x30353b).into();
+        }
+        if glass && !dark {
+            theme.button = gpui::rgba(0xdce3ee18).into();
+            theme.button_hover = gpui::rgba(0xa8bfda54).into();
+            theme.button_active = gpui::rgba(0x7599c66b).into();
+            theme.popover = gpui_renderer_d3d11::Glass::light_popover_color();
+        }
+        if glass {
+            // Native switches and checkmarks share the enabled fill. Keep the
+            // thumb and glyph opaque so they remain legible over Aura.
+            theme.primary =
+                mix(if dark { [26, 136, 190] } else { [12, 101, 180] }, 0.20).opacity(0.90);
+            theme.primary_foreground = gpui::rgb(0xffffff).into();
+            // Match the unchecked clipboard button. The lens supplies the rim.
+            theme.switch = theme.button;
+            theme.switch_thumb = gpui::rgb(0xf9fcff).into();
         }
         theme.selection = mix(if dark { [0, 92, 128] } else { [144, 209, 255] }, 0.55);
     });

@@ -48,10 +48,11 @@ pub(super) fn render(
     } else {
         None
     };
+    let auto = s.languages.current().scope("output").text("Auto");
     let label = s
         .resolved_item_download_container_extension(index)
         .map(|ext| format!(".{}", ext.trim_start_matches('.')))
-        .unwrap_or_else(|| "Auto".into());
+        .unwrap_or_else(|| auto.clone());
     let editor = fields.names.entry(id).or_insert_with(|| {
         cx.new(|cx| {
             let input = cx.new(|cx| InputState::new(window, cx).default_value(value.clone()));
@@ -117,14 +118,14 @@ pub(super) fn render(
         .dropdown_caret(true)
         .dropdown_menu(move |mut menu, _, _| {
             for (kind, text, supported) in [
-                (Container::Auto, "Auto", true),
+                (Container::Auto, auto.as_str(), true),
                 (Container::Mkv, ".mkv", true),
                 (Container::Mp4, ".mp4", mp4),
                 (Container::Webm, ".webm", webm),
             ] {
                 let model = model.clone();
                 menu = menu.item(
-                    PopupMenuItem::new(text)
+                    PopupMenuItem::new(text.to_owned())
                         .disabled(!supported)
                         .checked(preference == kind)
                         .on_click(move |_, _, cx| {
@@ -170,7 +171,7 @@ pub(super) fn render(
             ] {
                 let path = path.clone();
                 let model = model.clone();
-                let label = model.read(cx).ui_i18n_text_for_key(key).to_owned();
+                let label = model.read(cx).ui_i18n_text_for_key(key);
                 menu = menu.item(PopupMenuItem::new(label).disabled(!available).on_click(
                     move |_, _, cx| {
                         model.update(cx, |s, cx| {
@@ -215,24 +216,23 @@ fn perform_output_action(
 ) {
     match action {
         OutputAction::OpenFile => match open_output_file(output_path) {
-            Ok(()) => state.set_last_action_message("Opened output file."),
+            Ok(()) => state.set_last_action_message("item.opened_output_file"),
             Err(file_error) => match open_output_folder(output_path) {
-                Ok(()) => state.set_last_action_message(
-                    state.ui_i18n_text_for_key("item.file_not_found_opened_the_output_location"),
-                ),
+                Ok(()) => {
+                    state.set_last_action_message("item.file_not_found_opened_the_output_location")
+                }
                 Err(folder_error) => {
                     state.set_last_action_message(format!("{file_error}; {folder_error}"));
                 }
             },
         },
         OutputAction::OpenFolder => match open_output_folder(output_path) {
-            Ok(()) => state
-                .set_last_action_message(state.ui_i18n_text_for_key("item.opened_output_location")),
+            Ok(()) => state.set_last_action_message("item.opened_output_location"),
             Err(error) => state.set_last_action_message(error),
         },
         OutputAction::CopyPath => {
             cx.write_to_clipboard(ClipboardItem::new_string(output_path.to_owned()));
-            state.set_last_action_message(state.ui_i18n_text_for_key("item.copied_output_path"));
+            state.set_last_action_message("item.copied_output_path");
         }
     }
 }

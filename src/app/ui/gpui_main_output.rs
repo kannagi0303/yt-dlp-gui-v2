@@ -3,7 +3,7 @@ use super::{
     TargetSelectMode, UiText, batch_download_state, main_download_label_key, origin_download_state,
     select_origin_output_file, select_output_folder, semantic_ui_metrics, target_selection,
 };
-use crate::app::gpui_preferences::text;
+use crate::app::language::text;
 use crate::app::ui::controls::{Button, ButtonState};
 use crate::app::ui::material;
 use crate::app::widgets::gpui_url::path_decorations;
@@ -38,6 +38,7 @@ impl OutputRow {
         cx: &mut App,
     ) -> Div {
         let dark = cx.theme().is_dark();
+        let glass = crate::app::ui::material::glass_enabled(cx);
         let path = model.read(cx).output_dir_display();
         let changed = self.dark.replace(dark) != Some(dark);
         if changed || self.path.read(cx).value().as_str() != path {
@@ -61,7 +62,7 @@ impl OutputRow {
             .scale(scale)
             .disabled(!enabled)
             .icon(target_icon.path())
-            .label(text(UiText::TARGET_DIR, state, cx))
+            .label(text(UiText::TARGET_DIR, cx))
             .on_click(move |_, _, cx| {
                 target_state.update(cx, |state, cx| {
                     match mode {
@@ -84,13 +85,13 @@ impl OutputRow {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .when(dark, |d| d.child(material::field_panel()))
+                    .when(glass, |d| d.child(material::field_panel()))
                     .child(
                         Input::new(&self.path)
                             .readonly(true)
                             .cleanable(false)
                             .size_full()
-                            .appearance(!dark)
+                            .appearance(!glass)
                             .rounded(px(0.))
                             .text_size(px(material::FIELD_FONT * scale))
                             .px(material::FIELD_SIZE.input_px())
@@ -98,11 +99,12 @@ impl OutputRow {
                     ),
             );
         if let Some(picker) = DownloadContainerPicker::resolve(state) {
+            let auto = state.languages.current().scope("output").text("Auto");
             let label = picker
                 .resolved_extension
                 .as_deref()
                 .map(|s| format!(".{}", s.trim_start_matches('.')))
-                .unwrap_or_else(|| "Auto".to_owned());
+                .unwrap_or_else(|| auto.clone());
             let picker_state = model.clone();
             let trigger = Button::new("output-container")
                 .secondary()
@@ -121,7 +123,7 @@ impl OutputRow {
                 b.dropdown_menu(move |mut menu, _, _| {
                     use DownloadContainerPreference::*;
                     for (value, label, supported) in [
-                        (Auto, "Auto", true),
+                        (Auto, auto.as_str(), true),
                         (Mkv, ".mkv", true),
                         (Mp4, ".mp4", picker.supports_mp4),
                         (Webm, ".webm", picker.supports_webm),
@@ -129,7 +131,7 @@ impl OutputRow {
                         let state = picker_state.clone();
                         let checked = picker.preference == value;
                         menu = menu.item(
-                            PopupMenuItem::new(label)
+                            PopupMenuItem::new(label.to_owned())
                                 .checked(checked)
                                 .disabled(!supported)
                                 .on_click(move |_, _, cx| {
@@ -180,7 +182,7 @@ impl OutputRow {
                 .scale(scale)
                 .state(button_state)
                 .icon(download_icon.path())
-                .label(text(main_download_label_key(state), state, cx))
+                .label(text(main_download_label_key(state), cx))
                 .on_click(move |_, _, cx| {
                     download.update(cx, |state, cx| {
                         if missing {

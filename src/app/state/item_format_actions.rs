@@ -13,9 +13,9 @@ impl AppState {
                 .unwrap_or(item.source_url.as_str())
         ))
     }
-    pub fn item_status_text(&self, item_index: usize) -> &'static str {
+    pub fn item_status_text(&self, item_index: usize) -> String {
         let Some(item) = self.queue_items.get(item_index) else {
-            return "";
+            return String::new();
         };
         self.ui_i18n_text_for_key(queue_item_status_key(item))
     }
@@ -73,7 +73,7 @@ impl AppState {
             WorkflowState::Failed => self.ui_i18n_text_for_key("item.status.failed"),
             WorkflowState::Cancelled => self.ui_i18n_text_for_key("item.status.cancelled"),
         };
-        lines.push(("Status".to_owned(), status.to_owned()));
+        lines.push(("Status".to_owned(), status));
 
         if let Some(error) = run
             .error
@@ -684,21 +684,18 @@ impl AppState {
             };
             return if saved.is_empty() {
                 self.ui_i18n_text_for_key("picker.waiting_analysis")
-                    .to_owned()
             } else {
                 saved.clone()
             };
         }
         if !item.metadata_loaded() {
             return self
-                .ui_i18n_text_for_key("picker.waiting_analysis")
-                .to_owned();
+                .ui_i18n_text_for_key("picker.waiting_analysis");
         }
 
         if kind == FormatPickerKind::Audio && self.item_uses_muxed_video(item_index) {
             return self
-                .ui_i18n_text_for_key("picker.audio_from_video")
-                .to_owned();
+                .ui_i18n_text_for_key("picker.audio_from_video");
         }
 
         if kind == FormatPickerKind::Subtitle {
@@ -734,8 +731,7 @@ impl AppState {
             || item.selection.subtitle_selector.is_empty()
         {
             return self
-                .ui_i18n_text_for_key("picker.subtitle_tab.none")
-                .to_owned();
+                .ui_i18n_text_for_key("picker.subtitle_tab.none");
         }
 
         self.subtitle_track_by_id(&item.selection.subtitle_selector, item.metadata())
@@ -746,9 +742,9 @@ impl AppState {
                     self.localized_subtitle_target_label(track)
                 )
             })
-            .unwrap_or_else(|| self.ui_i18n_text_for_key("picker.not_selected").to_owned())
+            .unwrap_or_else(|| self.ui_i18n_text_for_key("picker.not_selected"))
     }
-    pub fn subtitle_source_label(&self, source: SubtitleSource) -> &'static str {
+    pub fn subtitle_source_label(&self, source: SubtitleSource) -> String {
         match source {
             SubtitleSource::None => self.ui_i18n_text_for_key("picker.subtitle_tab.none"),
             SubtitleSource::Original => self.ui_i18n_text_for_key("picker.subtitle_tab.original"),
@@ -761,8 +757,7 @@ impl AppState {
             (Some(label), None) => label.clone(),
             (None, Some(code)) => code.clone(),
             (None, None) => self
-                .ui_i18n_text_for_key("picker.no_translation")
-                .to_owned(),
+                .ui_i18n_text_for_key("picker.no_translation"),
         }
     }
     pub fn item_shows_subtitle_row(&self, item_index: usize) -> bool {

@@ -23,12 +23,19 @@ pub(super) fn is_transient_media_session_title(value: &str) -> bool {
         "music.status.playing",
     ];
 
+    // Old queues can contain a status from any built-in language. Keep only these
+    // labels, independent of the live overrides and the current display language.
+    static LABELS: std::sync::LazyLock<std::collections::HashSet<String>> =
+        std::sync::LazyLock::new(|| {
+            let mut labels = std::collections::HashSet::new();
+            for language in Language::ALL {
+                let messages = i18n::Messages::embedded(language);
+                labels.extend(STATUS_KEYS.iter().map(|key| messages.text(key)));
+            }
+            labels
+        });
     let trimmed = value.trim();
-    STATUS_KEYS.iter().any(|key| {
-        Language::ALL
-            .iter()
-            .any(|language| i18n::text(*language, key) == trimmed)
-    }) || matches!(trimmed, "Buffering...")
+    trimmed == "Buffering..." || LABELS.contains(trimmed)
 }
 
 pub(super) fn split_artist_title_for_media_session(value: &str) -> (String, String) {

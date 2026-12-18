@@ -546,7 +546,6 @@ impl AppState {
                     if !self.is_current_download_progress_event(item_id, workflow_id) {
                         continue;
                     }
-                    let language = self.language();
                     if let Some(item) = self.queue_item_mut_by_id(item_id) {
                         let display_percent = percent.clamp(0.0, 100.0);
                         if let Some(run) =
@@ -554,7 +553,7 @@ impl AppState {
                         {
                             run.progress = monotonic_progress(run.progress, display_percent);
                             if let Some(detail) = detail.as_ref() {
-                                run.detail = format_download_progress_detail(language, detail);
+                                run.detail = format_download_progress_detail(detail);
                             }
                         }
                         match slot {
@@ -967,7 +966,7 @@ impl AppState {
         }
         self.config.app_mode = mode.config_value().to_owned();
         let _ = self.config.save();
-        self.last_action = self.ui_i18n_text_for_key(mode.label_key()).to_owned();
+        self.last_action = mode.label_key().to_owned();
     }
 
     pub fn queue_display_mode(&self) -> QueueDisplayMode {

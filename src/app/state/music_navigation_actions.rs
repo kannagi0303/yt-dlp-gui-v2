@@ -157,15 +157,16 @@ impl AppState {
         self.music.music_playback_mode = mode;
         self.config.music_playback_mode = self.music.music_playback_mode.config_value().to_owned();
         let _ = self.config.save();
-        let mode_label = self
-            .ui_i18n_text_for_key(self.music.music_playback_mode.label_key())
-            .to_owned();
+        let mode_label = self.music_playback_mode_text();
         self.last_action =
             i18n::format_fixed_english("Playback mode: {mode}", &[("{mode}", mode_label.as_str())]);
     }
 
-    pub fn music_playback_mode_text(&self) -> &'static str {
-        self.ui_i18n_text_for_key(self.music.music_playback_mode.label_key())
+    pub fn music_playback_mode_text(&self) -> String {
+        self.languages
+            .current()
+            .scope("music")
+            .text(self.music.music_playback_mode.label_key())
     }
 
     pub fn music_playback_mode_kind(&self) -> MusicPlaybackMode {

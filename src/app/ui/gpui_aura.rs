@@ -8,7 +8,7 @@ use super::{
     music_window_ambient_visible, semantic_ui_metrics,
 };
 use crate::app::{
-    state::{AppState, MusicPlayerAuraDisplay},
+    state::{AppState, MusicPlayerAuraDisplay, MusicPlayerAuraPulse, MusicPlayerAuraTrackField},
     widgets::url_input::accent_blue_rgb,
 };
 use gpui::{App, IntoElement, Styled, Window, canvas, fill, rgba};
@@ -111,7 +111,8 @@ impl MusicAura {
         }
         Layers {
             ui_scale,
-            ambient: ambient.then(|| self.ambient.clone()),
+            ambient: self.ambient.clone(),
+            music_background: ambient,
             player: player.then(|| self.player.clone()),
             display,
             progress,
@@ -123,7 +124,8 @@ impl MusicAura {
 
 pub(super) struct Layers {
     pub(super) ui_scale: f32,
-    ambient: Option<AuraLayer>,
+    ambient: AuraLayer,
+    music_background: bool,
     player: Option<AuraLayer>,
     display: MusicPlayerAuraDisplay,
     pub(super) progress: f32,
@@ -132,10 +134,18 @@ pub(super) struct Layers {
 }
 
 impl Layers {
-    pub(super) fn window(&self) -> Option<impl IntoElement + use<>> {
-        self.ambient
-            .clone()
-            .map(|slot| self.layer(slot, MusicAuraLayer::WindowAmbient, 1.))
+    pub(super) fn has_music_background(&self) -> bool {
+        self.music_background && self.display.primary.is_some()
+    }
+    pub(super) fn window(&self, idle_seconds: Option<f32>) -> Option<impl IntoElement + use<>> {
+        if !self.music_background && idle_seconds.is_none() {
+            return None;
+        }
+        let (layer, display) = match idle_seconds {
+            Some(seconds) => (MusicAuraLayer::IdleWindow, idle_aura(seconds)),
+            None => (MusicAuraLayer::WindowAmbient, self.display),
+        };
+        Some(self.layer(self.ambient.clone(), layer, 1., display))
     }
     pub(super) fn player(&self) -> Option<impl IntoElement + use<>> {
         self.player.clone().map(|slot| {
@@ -143,6 +153,7 @@ impl Layers {
                 slot,
                 MusicAuraLayer::Player,
                 semantic_ui_metrics::main_music_panel_corner_radius(),
+                self.display,
             )
         })
     }
@@ -151,6 +162,7 @@ impl Layers {
         slot: AuraLayer,
         layer: MusicAuraLayer,
         radius: f32,
+        display: MusicPlayerAuraDisplay,
     ) -> impl IntoElement + use<> {
         let min_extent = 2. * self.ui_scale;
         let frame = AuraFrame {
@@ -158,7 +170,7 @@ impl Layers {
             radius: radius * self.ui_scale,
             dark: self.dark,
             layer,
-            display: self.display,
+            display,
             accent: accent_blue_rgb(self.dark).map(|v| f32::from(v) / 255.),
         };
         let tint = window_backdrop(self.dark, self.progress);
@@ -188,5 +200,34 @@ impl Layers {
         )
         .absolute()
         .size_full()
+    }
+}
+
+// Drive the original window shader without opening an audio source or starting
+// the player's animation loop. Pulse ages wrap where their envelope is zero.
+fn idle_aura(seconds: f32) -> MusicPlayerAuraDisplay {
+    let drift = (seconds * std::f32::consts::TAU / 83.).sin();
+    let pulses = std::array::from_fn(|i| {
+        let air = i >= 2;
+        let direction = if i % 2 == 0 { 1. } else { -1. };
+        MusicPlayerAuraPulse {
+            origin: (0.07 + i as f32 * 0.25 + direction * seconds / 150.).rem_euclid(1.),
+            age: (i as f32 * 0.23 + seconds / if air { 14. } else { 21. }).fract(),
+            strength: 0.65,
+            air: f32::from(air),
+        }
+    });
+    MusicPlayerAuraDisplay {
+        animating: true,
+        primary: Some(MusicPlayerAuraTrackField {
+            bar_phase: 0.5 + 0.45 * drift,
+            chroma_hue: (0.58 + seconds / 180.).fract(),
+            chroma_coherence: 0.7,
+            energy: 0.50 + 0.12 * drift,
+            spectrum_bands: [0.45; 8],
+            pulses,
+            ..Default::default()
+        }),
+        ..Default::default()
     }
 }

@@ -11,7 +11,7 @@ use super::{
 };
 use crate::app::ui::material;
 use crate::app::{
-    gpui_preferences,
+    language,
     site_icon::{SiteIcon, gpui_site_icon, site_icon_for_url},
     state::AppState,
     widgets::{gpui_url::UrlField, icon::AppIcon},
@@ -47,6 +47,7 @@ impl MainUrlRow {
         });
         let state = model.read(cx);
         let dark = cx.theme().is_dark();
+        let glass = crate::app::ui::material::glass_enabled(cx);
         let size = px(body_height * 0.85);
         let normal = Hsla::from(rgb(if dark { 0xe6e6e6 } else { 0x505050 }));
         if !state.url_input.trim().is_empty() {
@@ -105,7 +106,7 @@ impl MainUrlRow {
         } else {
             ButtonState::Ready
         };
-        let label = gpui_preferences::text(state.primary_url_action_label_key(), state, cx);
+        let label = language::text(state.primary_url_action_label_key(), cx);
         let action = model.clone();
         let start = Button::new("url-action")
             .scale(scale)
@@ -140,11 +141,11 @@ impl MainUrlRow {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .when(dark, |d| d.child(material::field_panel()))
+                    .when(glass, |d| d.child(material::field_panel()))
                     .child(
                         editor
                             .size_full()
-                            .appearance(!dark)
+                            .appearance(!glass)
                             .rounded(px(0.))
                             .text_size(px(material::FIELD_FONT * scale))
                             .px(material::FIELD_SIZE.input_px())
@@ -156,7 +157,7 @@ impl MainUrlRow {
         if !missing {
             return row;
         }
-        let message = gpui_preferences::text(MISSING_YT_DLP_CALLOUT_KEY, state, cx);
+        let message = language::text(MISSING_YT_DLP_CALLOUT_KEY, cx);
         let notice = div()
             .absolute()
             .right_0()

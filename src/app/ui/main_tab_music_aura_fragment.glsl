@@ -157,9 +157,10 @@ float ambient_fluid_field(
 }
 
 vec3 analytic_track_color(vec4 a, vec4 b, vec4 c, float u, float dark_mode) {
+    bool idle_window = u_environment.w > 1.5;
     float hue = fract(
         c.y
-        + u * 0.34
+        + u * (idle_window ? 0.92 : 0.34)
         + sin(TAU * (2.0 * u + a.x)) * (0.030 + b.z * 0.025)
         + b.x * 0.015
     );
@@ -171,7 +172,7 @@ vec3 analytic_track_color(vec4 a, vec4 b, vec4 c, float u, float dark_mode) {
     // Light mode gains definition from chroma, not from muddy low luminance.
     float value = mix(0.92, 1.0, dark_mode);
     vec3 harmonic = hsv_to_rgb(vec3(hue, saturation, value));
-    return mix(u_accent, harmonic, 0.74 + c.z * 0.18);
+    return idle_window ? harmonic : mix(u_accent, harmonic, 0.74 + c.z * 0.18);
 }
 
 void main() {
@@ -196,6 +197,7 @@ void main() {
     );
     float mix_progress = clamp(u_environment.x, 0.0, 1.0);
     float window_ambient = clamp(u_environment.w, 0.0, 1.0);
+    bool idle_window = u_environment.w > 1.5;
     float dark_mode = clamp(u_environment.z, 0.0, 1.0);
     float weight_a = cos(mix_progress * PI * 0.5);
     float weight_b = sin(mix_progress * PI * 0.5);
@@ -273,10 +275,10 @@ void main() {
     float motion_presence = mix(0.66, 1.0, u_environment.y);
     float fluid_alpha = inside * material_gate * motion_presence * (
         ambient_field * 0.72 + wave_wake * 0.34
-    ) * mix(1.48, 1.0, dark_mode) * mix(1.0, 0.34, window_ambient);
+    ) * mix(1.48, 1.0, dark_mode) * mix(1.0, idle_window ? 0.90 : 0.34, window_ambient);
     float crest_alpha = inside * material_gate * motion_presence * wave_crest * 0.46
         * mix(0.76, 1.0, dark_mode)
-        * mix(1.0, 0.20, window_ambient);
+        * mix(1.0, idle_window ? 0.60 : 0.20, window_ambient);
 
     float alpha = clamp(
         neutral_alpha + fluid_alpha + crest_alpha,

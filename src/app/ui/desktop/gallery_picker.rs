@@ -18,7 +18,7 @@ pub(super) fn gallery(
     let selected = picker
         .selected
         .as_ref()
-        .map(|r| gallery_range_text::summary(r, s.language()));
+        .map(|r| gallery_range_text::summary(r, &s.languages.current()));
     let enabled =
         selected.is_some() && (section != Some(Range::Posts) || s.gallery_post_range_available());
     let mut help = vec![
@@ -33,6 +33,7 @@ pub(super) fn gallery(
         v.t("gallery.range.help_time", cx),
     ]);
     let dark = cx.theme().is_dark();
+    let glass = crate::app::ui::material::glass_enabled(cx);
     let header = row()
         .flex_wrap()
         .flex_none()
@@ -42,7 +43,7 @@ pub(super) fn gallery(
                 s.gallery_range_picker = Default::default()
             }),
             true,
-            dark,
+            glass,
         ))
         .child(tab_button(
             v.button(
@@ -67,7 +68,7 @@ pub(super) fn gallery(
             v.button("gallery-help", v.t("gallery.range.help", cx), true, |_| {})
                 .tooltip(help.join("\n")),
             true,
-            dark,
+            glass,
         ))
         .child(action(
             v.button("gallery-ok", v.t("action.confirm", cx), enabled, |s| {
@@ -76,7 +77,7 @@ pub(super) fn gallery(
                 }
             }),
             enabled,
-            dark,
+            glass,
         ));
     let anchors: super::format_filters::Anchors =
         std::rc::Rc::new(std::cell::RefCell::new(vec![None; 3]));
@@ -155,7 +156,7 @@ pub(super) fn gallery(
         .child(presets);
     if picker.custom_selected {
         let value = picker.custom.clone();
-        let error = picker.error.clone();
+        let error = picker.error.map(|id| v.t(id, cx));
         body = body.child(
             stage(
                 v.t(
@@ -194,7 +195,7 @@ pub(super) fn gallery(
                             window,
                             cx,
                         ),
-                        dark,
+                        glass,
                     )),
             )
             .children(error),

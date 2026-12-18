@@ -37,7 +37,7 @@ impl AppState {
 
     pub fn choose_custom_cache_directory(&mut self) {
         let title = self.ui_i18n_text_for_key("options.cache_location.custom");
-        let Some(directory) = self.config.pick_cache_directory(title) else { return; };
+        let Some(directory) = self.config.pick_cache_directory(&title) else { return; };
         let previous = self.config.clone();
         let result = self.config.set_configured_cache_directory(&directory).and_then(|()| {
             self.config.cache_location_mode = SerializableCacheLocationMode::V2Cache;
@@ -167,14 +167,12 @@ impl AppState {
 
         Some(match message {
             "checking updates" => self
-                .ui_i18n_text_for_key("about.status.checking")
-                .to_owned(),
-            "updating managed components" => self.ui_i18n_text_for_key("about.running").to_owned(),
+                .ui_i18n_text_for_key("about.status.checking"),
+            "updating managed components" => self.ui_i18n_text_for_key("about.running"),
             "update check complete" => self
-                .ui_i18n_text_for_key("tool_install.stage.completed")
-                .to_owned(),
+                .ui_i18n_text_for_key("tool_install.stage.completed"),
             _ if message.starts_with("updating ") => {
-                self.ui_i18n_text_for_key("about.running").to_owned()
+                self.ui_i18n_text_for_key("about.running")
             }
             _ => self.localize_message(message),
         })
@@ -194,7 +192,7 @@ impl AppState {
             }
         }
 
-        self.ui_i18n_text_for_key("about.running").to_owned()
+        self.ui_i18n_text_for_key("about.running")
     }
 
     fn prepare_first_component_status_text(&self, status: ComponentUpdateStatus) -> Option<String> {
@@ -651,11 +649,10 @@ impl AppState {
                     let percent = percent.to_string();
                     self.ui_i18n_text_with_replacements(
                         "about.status.downloading_percent",
-                        &[("{percent}", percent.as_str())],
+                        &[("percent", percent.as_str())],
                     )
                 } else {
                     self.ui_i18n_text_for_key("about.status.downloading")
-                        .to_owned()
                 };
                 return self.component_update_status_size_text(text, entry.total_size_bytes);
             }

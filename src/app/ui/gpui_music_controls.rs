@@ -7,7 +7,7 @@ use super::{
     seek_range_hover_text, seek_range_ratios, semantic_ui_metrics as metrics,
 };
 use crate::app::{
-    gpui_preferences::text,
+    language::text,
     state::MusicMixMode,
     ui::{
         controls::{Button, progress},
@@ -106,6 +106,7 @@ impl Controls {
         }
         let state = self.model.read(cx);
         let dark = cx.theme().is_dark();
+        let glass = crate::app::ui::material::glass_enabled(cx);
         let [r, g, b] = accent_blue_rgb(dark);
         let accent = rgb(u32::from_be_bytes([0, r, g, b]));
 
@@ -133,6 +134,8 @@ impl Controls {
         }
         self.pearls
             .advance(music_analysis_pearl_targets(display), dt);
+        let messages = state.languages.current();
+        let music = messages.scope("music");
         let controls = gpui_template::player_columns(
             player_columns(spacing.max(metrics::MAIN_MUSIC_PLAYER_CONTROL_SPACING_MINIMUM) * scale),
             |node| match node {
@@ -183,12 +186,13 @@ impl Controls {
                         );
                         if matches!(role, MusicButtonRole::PlaybackMode) {
                             let choices =
-                                MusicPlaybackMode::ALL.map(|m| (m, text(m.label_key(), state, cx)));
+                                MusicPlaybackMode::ALL.map(|m| (m, music.text(m.label_key())));
                             cell.child(mode_popup(
                                 "music-order-choices",
-                                trigger.tooltip(format!(
-                                    "Playback order: {}",
-                                    state.music_playback_mode_text()
+                                trigger.tooltip(music.format(
+                                    "PlaybackOrder",
+                                    "Playback order: {mode}",
+                                    &[("mode", &state.music_playback_mode_text())],
                                 )),
                                 owner,
                                 172.,
@@ -226,11 +230,7 @@ impl Controls {
                                             false,
                                             icon(AppIcon::VolumeHigh).into_any_element(),
                                         )
-                                        .tooltip(text(
-                                            "music.volume",
-                                            state,
-                                            cx,
-                                        )),
+                                        .tooltip(text("music.volume", cx)),
                                     )
                                     .content(move |_, _, _| {
                                         div()
@@ -284,7 +284,11 @@ impl Controls {
                                 });
                             let trigger =
                                 button("music-mix-mode", mode.enabled(), face.into_any_element())
-                                    .tooltip(format!("Mix: {}", mode.label()));
+                                    .tooltip(music.format(
+                                        "MixMode",
+                                        "Mix: {mode}",
+                                        &[("mode", &music.text(mode.label()))],
+                                    ));
                             cell.child(mode_popup(
                                 "music-mix-choices",
                                 trigger,
@@ -292,7 +296,8 @@ impl Controls {
                                 188.,
                                 scale,
                                 mode,
-                                MusicMixMode::ALL.map(|choice| (choice, choice.label().to_owned())),
+                                MusicMixMode::ALL
+                                    .map(|choice| (choice, music.text(choice.label()))),
                                 AppState::set_music_mix_mode,
                             ))
                         }
@@ -373,7 +378,7 @@ impl Controls {
                         .w(relative(end - start))
                         .h_full()
                         .rounded_full()
-                        .bg(progress::segment(dark, color))
+                        .bg(progress::segment(glass, color))
                         .when(endpoints, |band| {
                             band.min_w(unit(1.)).children([0., 1.].map(|edge| {
                                 div()
@@ -396,7 +401,10 @@ impl Controls {
                         .h(unit(4.))
                         .group_hover("music-seek", |s| s.h(unit(5.)))
                         .rounded_full()
-                        .bg(progress::rail(dark, rgb(0xe6e6e6)))
+                        .bg(progress::rail(
+                            glass,
+                            rgb(if dark { 0x454545 } else { 0xe6e6e6 }),
+                        ))
                         .children(playable.map(|range| {
                             band(range, rgba(u32::from_be_bytes([r, g, b, 84])), true)
                         }))
@@ -416,7 +424,7 @@ impl Controls {
                                         .start(false)
                                         .flex_none()
                                         .rounded_full()
-                                        .bg(progress::segment(dark, accent))
+                                        .bg(progress::segment(glass, accent))
                                         .size(unit(if dragging { 12. } else { 9. }))
                                         .when(!dragging, |s| {
                                             s.group_hover("music-seek", |s| s.size(unit(11.)))

@@ -1,16 +1,29 @@
-pub fn text<'a>(key: &'a str) -> &'a str {
-    match key {
+//! English UI copy for stable IDs used by state, workers and page templates.
+//! Unknown strings are data, never keys for an external translation file.
+
+pub(super) fn source(id: &str) -> Option<&'static str> {
+    Some(match id {
         "delivery_conflict.preview_release" => "Finishing file preview…",
         "delivery_conflict.title" => "Files already exist",
-        "delivery_conflict.body" => "Keep both sets with different names, or cancel delivery. Existing files will not be overwritten.",
+        "delivery_conflict.body" => {
+            "Keep both sets with different names, or cancel delivery. Existing files will not be overwritten."
+        }
         "delivery_conflict.keep_both" => "Auto rename",
         "delivery_conflict.replace" => "Replace",
         "delivery_conflict.source" => "New download",
         "delivery_conflict.destination" => "Existing file",
-        "delivery_conflict.replace_body" => "Replace the listed files, keep both sets under different names, or cancel. Replacement removes the listed originals after successful delivery.",
-        "delivery_conflict.batch_body" => "Rename or replace applies to this download batch. Files selected earlier in the batch are protected by automatic renaming.",
-        "delivery_conflict.cancel_retained" => "Cancel keeps the completed files. Download again to save them.",
-        "delivery_conflict.batch_cancel_retained" => "Cancel keeps conflicting completed files in the queue for this batch; downloads without conflicts continue.",
+        "delivery_conflict.replace_body" => {
+            "Replace the listed files, keep both sets under different names, or cancel. Replacement removes the listed originals after successful delivery."
+        }
+        "delivery_conflict.batch_body" => {
+            "Rename or replace applies to this download batch. Files selected earlier in the batch are protected by automatic renaming."
+        }
+        "delivery_conflict.cancel_retained" => {
+            "Cancel keeps the completed files. Download again to save them."
+        }
+        "delivery_conflict.batch_cancel_retained" => {
+            "Cancel keeps conflicting completed files in the queue for this batch; downloads without conflicts continue."
+        }
         "gallery.range.method" => "Range method",
         "gallery.range.time" => "By time",
         "gallery.range.posts" => "By post count",
@@ -331,7 +344,9 @@ pub fn text<'a>(key: &'a str) -> &'a str {
             "Dependency deployment stores yt-dlp, FFmpeg, and Deno here."
         }
         "prepare.req.deployment_temp.title" => "Update state",
-        "prepare.req.deployment_temp.description" => "Stores pending app updates and installed component records.",
+        "prepare.req.deployment_temp.description" => {
+            "Stores pending app updates and installed component records."
+        }
         "prepare.req.download_cache.title" => "Download cache",
         "prepare.req.download_cache.description" => {
             "yt-dlp-gui cache mode stores yt-dlp cache here."
@@ -451,13 +466,17 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.cache_location.restart_required" => "Restart required",
         "options.cache_location.active_path" => "Active temporary directory: {path}",
         "options.cache_usage" => "Usage",
-        "options.cache_usage_detail" => "Total: {total} · Audio: {audio} · Expired: {expired} · Workspaces: {workspace}",
+        "options.cache_usage_detail" => {
+            "Total: {total} · Audio: {audio} · Expired: {expired} · Workspaces: {workspace}"
+        }
         "options.cache_cleanup" => "Cleanup",
         "options.cache_refresh" => "Refresh",
         "options.cache_clear_expired" => "Clear expired",
         "options.cache_clear_audio" => "Clear audio",
         "options.cache_clear_all" => "Clear all",
-        "options.cache_clear_all_help" => "Clear regenerable caches and explicitly cancelled download files. Keep uncertain deliveries and original backups.",
+        "options.cache_clear_all_help" => {
+            "Clear regenerable caches and explicitly cancelled download files. Keep uncertain deliveries and original backups."
+        }
         "options.appearance_window" => "Appearance & Window",
         "options.notifications" => "Notifications",
         "options.enable" => "Enable",
@@ -467,6 +486,12 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.wgpu_api" => "Graphics API (after restart)",
         "options.theme_mode.light" => "Light",
         "options.theme_mode.dark" => "Dark",
+        "options.interface_style" => "Interface style",
+        "options.style_flat" => "Flat",
+        "options.style_glass" => "Glass",
+        "options.ambient_light" => "Ambient light",
+        "options.aura_light" => "Aura Light",
+        "options.background" => "Background",
         "options.theme_color" => "Theme color",
         "options.theme_color.off" => "Off",
         "options.theme_color.blue" => "Blue",
@@ -605,6 +630,7 @@ pub fn text<'a>(key: &'a str) -> &'a str {
         "options.music_download_save_label" => "Save as",
         "options.music_download_full_audio" => "Full audio",
         "options.music_download_split_chapters" => "Split by chapter",
-        _ => key,
-    }
+        "item.opened_output_file" => "Opened output file.",
+        _ => return None,
+    })
 }
