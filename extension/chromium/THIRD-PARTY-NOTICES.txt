@@ -70,9 +70,9 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 
 ===============================================================================
-framework7 9.1.3 (MIT)
+framework7 9.4.0 (MIT)
 ===============================================================================
-Source: https://www.npmjs.com/package/framework7/v/9.1.3
+Source: https://www.npmjs.com/package/framework7/v/9.4.0
 
 ===============================================================================
 LICENSE
@@ -100,9 +100,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ===============================================================================
-framework7-svelte 9.1.3 (MIT)
+framework7-svelte 9.4.0 (MIT)
 ===============================================================================
-Source: https://www.npmjs.com/package/framework7-svelte/v/9.1.3
+Source: https://www.npmjs.com/package/framework7-svelte/v/9.4.0
 
 ===============================================================================
 LICENSE
@@ -372,9 +372,9 @@ THE SOFTWARE.
 
 
 ===============================================================================
-pcre2-wasm 10.47.5 (MIT)
+pcre2-wasm 10.49.3 (MIT)
 ===============================================================================
-Source: https://www.npmjs.com/package/pcre2-wasm/v/10.47.5
+Source: https://www.npmjs.com/package/pcre2-wasm/v/10.49.3
 
 ===============================================================================
 LICENSE
@@ -758,14 +758,14 @@ SOFTWARE.
 
 
 ===============================================================================
-svelte 5.57.0 (MIT)
+svelte 5.59.2 (MIT)
 ===============================================================================
-Source: https://www.npmjs.com/package/svelte/v/5.57.0
+Source: https://www.npmjs.com/package/svelte/v/5.59.2
 
 ===============================================================================
 LICENSE.md
 ===============================================================================
-Copyright (c) 2016-2025 [Svelte Contributors](https://github.com/sveltejs/svelte/graphs/contributors)
+Copyright (c) 2016-2026 [Svelte Contributors](https://github.com/sveltejs/svelte/graphs/contributors)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -807,24 +807,24 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ===============================================================================
 XMP WebAssembly Rust dependencies inventory
 ===============================================================================
-itoa 1.0.18: MIT OR Apache-2.0
+itoa 1.0.19: MIT OR Apache-2.0
 memchr 2.8.3: Unlicense OR MIT
 proc-macro2 1.0.107: MIT OR Apache-2.0
 quote 1.0.47: MIT OR Apache-2.0
 serde 1.0.229: MIT OR Apache-2.0
 serde_core 1.0.229: MIT OR Apache-2.0
 serde_derive 1.0.229: MIT OR Apache-2.0
-serde_json 1.0.151: MIT OR Apache-2.0
-syn 3.0.6: MIT OR Apache-2.0
-unicode-ident 1.0.26: (MIT OR Apache-2.0) AND Unicode-3.0
+serde_json 1.0.154: MIT OR Apache-2.0
+syn 3.0.10: MIT OR Apache-2.0
+unicode-ident 1.0.27: (MIT OR Apache-2.0) AND Unicode-3.0
 zmij 1.0.23: MIT
 
 ===============================================================================
-itoa 1.0.18
+itoa 1.0.19
 ===============================================================================
-Package: itoa 1.0.18
+Package: itoa 1.0.19
 Declared license: MIT OR Apache-2.0
-Source: https://crates.io/crates/itoa/1.0.18
+Source: https://crates.io/crates/itoa/1.0.19
 Repository: https://github.com/dtolnay/itoa
 Authors: David Tolnay <dtolnay@gmail.com>
 LICENSE-APACHE: license text 1
@@ -897,33 +897,32 @@ LICENSE-APACHE: license text 1
 LICENSE-MIT: license text 2
 
 ===============================================================================
-serde_json 1.0.151
+serde_json 1.0.154
 ===============================================================================
-Package: serde_json 1.0.151
+Package: serde_json 1.0.154
 Declared license: MIT OR Apache-2.0
-Source: https://crates.io/crates/serde_json/1.0.151
+Source: https://crates.io/crates/serde_json/1.0.154
 Repository: https://github.com/serde-rs/json
-Authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>; David Tolnay <dtolnay@gmail.com>
 LICENSE-APACHE: license text 1
 LICENSE-MIT: license text 2
 
 ===============================================================================
-syn 3.0.6
+syn 3.0.10
 ===============================================================================
-Package: syn 3.0.6
+Package: syn 3.0.10
 Declared license: MIT OR Apache-2.0
-Source: https://crates.io/crates/syn/3.0.6
+Source: https://crates.io/crates/syn/3.0.10
 Repository: https://github.com/dtolnay/syn
 Authors: David Tolnay <dtolnay@gmail.com>
 LICENSE-APACHE: license text 1
 LICENSE-MIT: license text 2
 
 ===============================================================================
-unicode-ident 1.0.26
+unicode-ident 1.0.27
 ===============================================================================
-Package: unicode-ident 1.0.26
+Package: unicode-ident 1.0.27
 Declared license: (MIT OR Apache-2.0) AND Unicode-3.0
-Source: https://crates.io/crates/unicode-ident/1.0.26
+Source: https://crates.io/crates/unicode-ident/1.0.27
 Repository: https://github.com/dtolnay/unicode-ident
 Authors: David Tolnay <dtolnay@gmail.com>
 LICENSE-APACHE: license text 1
@@ -1632,9 +1631,9 @@ The application embeds these fixed assets. It does not fetch icons at runtime.
 The application icon is loaded from the existing `assets/logo.ico`.
 
 ===============================================================================
-yt-dlp 2026.08.19: extractor registry source
+yt-dlp 2026.12.12: extractor registry source
 ===============================================================================
-Source: https://github.com/yt-dlp/yt-dlp/tree/2026.08.19
+Source: https://github.com/yt-dlp/yt-dlp/tree/2026.12.12
 
 This is free and unencumbered software released into the public domain.
 
@@ -1662,15 +1661,15 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <http://unlicense.org/>
 
 ===============================================================================
-gallery-dl 1.32.13: extractor registry source
+gallery-dl 1.32.22: extractor registry source
 ===============================================================================
-Source: https://github.com/mikf/gallery-dl/tree/v1.32.13
+Source: https://github.com/mikf/gallery-dl/tree/v1.32.22
 The registry contains patterns/metadata derived from upstream extractor sources.
 Upstream-derived material retains its applicable GPL terms, not this project's MIT grant.
 This notice does not establish that all combinations or distribution methods comply with GPL.
 
-gallery-dl 1.32.13 extractor-source copyright notices
-Source: https://github.com/mikf/gallery-dl/tree/v1.32.13
+gallery-dl 1.32.22 extractor-source copyright notices
+Source: https://github.com/mikf/gallery-dl/tree/v1.32.22
 GPL version 2; these attributions are retained from indexed upstream modules.
 
 gallery_dl
@@ -1875,7 +1874,7 @@ gallery_dl.extractor.hdoujin
 Copyright 2025 Mike Fährmann
 
 gallery_dl.extractor.hentai2read
-Copyright 2016-2025 Mike Fährmann
+Copyright 2016-2026 Mike Fährmann
 
 gallery_dl.extractor.hentaifoundry
 Copyright 2015-2026 Mike Fährmann
@@ -1884,7 +1883,7 @@ gallery_dl.extractor.hentaihand
 Copyright 2020-2025 Mike Fährmann
 
 gallery_dl.extractor.hentaihere
-Copyright 2016-2025 Mike Fährmann
+Copyright 2016-2026 Mike Fährmann
 
 gallery_dl.extractor.hentainexus
 Copyright 2019-2026 Mike Fährmann
@@ -1896,7 +1895,7 @@ gallery_dl.extractor.hitomi
 Copyright 2015-2026 Mike Fährmann
 
 gallery_dl.extractor.idolcomplex
-Copyright 2018-2025 Mike Fährmann
+Copyright 2018-2026 Mike Fährmann
 
 gallery_dl.extractor.imagebam
 Copyright 2014-2026 Mike Fährmann
@@ -1982,7 +1981,7 @@ gallery_dl.extractor.lexica
 Copyright 2023-2025 Mike Fährmann
 
 gallery_dl.extractor.livedoor
-Copyright 2019-2025 Mike Fährmann
+Copyright 2019-2026 Mike Fährmann
 
 gallery_dl.extractor.lolisafe
 Copyright 2021-2025 Mike Fährmann
@@ -2092,7 +2091,7 @@ gallery_dl.extractor.picarto
 Copyright 2021-2025 Mike Fährmann
 
 gallery_dl.extractor.piczel
-Copyright 2018-2023 Mike Fährmann
+Copyright 2018-2026 Mike Fährmann
 
 gallery_dl.extractor.pillowfort
 Copyright 2021-2026 Mike Fährmann
@@ -2119,7 +2118,7 @@ gallery_dl.extractor.pornhub
 Copyright 2019-2026 Mike Fährmann
 
 gallery_dl.extractor.pornpics
-Copyright 2023-2025 Mike Fährmann
+Copyright 2023-2026 Mike Fährmann
 
 gallery_dl.extractor.reactor
 Copyright 2019-2026 Mike Fährmann
@@ -2218,6 +2217,9 @@ Copyright 2025 Mike Fährmann
 gallery_dl.extractor.thehentaiworld
 Copyright 2025 Mike Fährmann
 
+gallery_dl.extractor.tistory
+Copyright 2026 Mike Fährmann
+
 gallery_dl.extractor.toyhouse
 Copyright 2022-2026 Mike Fährmann
 
@@ -2226,6 +2228,9 @@ Copyright 2016-2026 Mike Fährmann
 
 gallery_dl.extractor.turbo
 Copyright 2024-2026 Mike Fährmann
+
+gallery_dl.extractor.tw6
+Copyright 2026 Mike Fährmann
 
 gallery_dl.extractor.twibooru
 Copyright 2022-2026 Mike Fährmann

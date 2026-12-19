@@ -6,6 +6,8 @@
 
 A graphical frontend for media downloaders.
 
+See the [Wiki](https://github.com/kannagi0303/yt-dlp-gui-v2/wiki) for setup and usage.
+
 ### Desktop Application (yt-dlp-gui)
 
 <img src="./screenshot01.png" width="633" alt="yt-dlp-gui screenshot">
@@ -23,7 +25,7 @@ A graphical frontend for media downloaders.
 #### Overview
 
 - **No need to download or run `yt-dlp-gui.exe`.**
-- Same downloading features as the desktop application.
+- Shares the same download engine as the desktop application.
 - Designed specifically for the browser extension.
 - Lightweight standalone executable.
 - Shares settings, tools, and cache with yt-dlp-gui when placed in the same folder.
@@ -42,7 +44,7 @@ A graphical frontend for media downloaders.
 
 1. Download `yt-dlp-host.exe` from [Releases](https://github.com/kannagi0303/yt-dlp-gui-v2/releases/latest).
 2. Place it in a folder you will keep.
-3. Run `yt-dlp-host.exe` once to register it with your browser.
+3. Run `yt-dlp-host.exe`, select **Register yt-dlp-host.exe**, and press **Enter**.
 
 If you also use the desktop application, keep both executables in the same folder to share settings, tools, and cache.
 
@@ -55,6 +57,18 @@ If you also use the desktop application, keep both executables in the same folde
 5. Click **Load unpacked** and select the folder containing `manifest.json`.
 
 If another desktop installation already handles the extension, disable Native Messaging there before registering a Host from a different folder.
+
+### AI Agents (MCP)
+
+To let an AI agent analyze and download media, add a local MCP server in your AI client.
+
+| Setting | Value |
+| --- | --- |
+| Transport | Standard input/output (stdio) |
+| Command | Full path to `yt-dlp-gui.exe` or `yt-dlp-host.exe` |
+| Argument | `--mcp` |
+
+The client starts the server automatically. No browser registration is required.
 
 ### Authors
 
