@@ -67,6 +67,13 @@ impl Action {
     }
 }
 
+fn terminal_text(value: &str) -> String {
+    value
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
 fn draw(
     exe: &str,
     state: Option<&MenuRegistration>,
@@ -80,6 +87,7 @@ fn draw(
             Some(Owner::Host) if s.host_available => "Host (legacy path)",
             Some(Owner::Host) => "yt-dlp-host.exe",
             Some(Owner::Gui) => "yt-dlp-gui.exe",
+            None if s.complete => "Other installation",
             None if s.registered => "Incomplete",
             None => "None",
         },
@@ -109,12 +117,26 @@ fn draw(
         Print("  Browser Host (Native Messaging)\r\n"),
         Ink(Color::Grey),
         Print("    Registered  "),
-        Ink(if state.is_some_and(|s| s.owner.is_some()) {
+        Ink(if state.is_some_and(|s| s.complete) {
             Color::Green
         } else {
             Color::DarkGrey
         }),
-        Print(registered),
+        Print(registered)
+    )?;
+    if let Some(state) = state {
+        for path in &state.paths {
+            queue!(
+                out,
+                Ink(Color::Grey),
+                Print("\r\n    Path        "),
+                Ink(Color::White),
+                Print(terminal_text(path))
+            )?;
+        }
+    }
+    queue!(
+        out,
         Ink(Color::Grey),
         Print("\r\n    Browsers    Chrome / Brave / Edge\r\n\r\n")
     )?;
@@ -153,7 +175,7 @@ fn draw(
         out,
         Ink(Color::Grey),
         Print("\r\n  "),
-        Print(message),
+        Print(terminal_text(message)),
         ResetColor
     )?;
     out.flush()
@@ -162,22 +184,19 @@ fn draw(
 pub(crate) fn run() -> io::Result<()> {
     let _terminal = open_console()?;
     let exe = std::env::current_exe()?.display().to_string();
-    let mut state = registration::menu_registration().ok();
+    let initial = registration::menu_registration();
+    let mut message = initial.as_ref().err().cloned().unwrap_or_default();
+    let mut state = initial.ok();
     let mut selected = ACTIONS
         .iter()
         .position(|a| a.enabled(state.as_ref()))
         .unwrap_or(3);
-    let mut message = if state.is_none() {
-        "Cannot verify browser registration."
-    } else {
-        ""
-    };
     loop {
-        draw(&exe, state.as_ref(), selected, message)?;
+        draw(&exe, state.as_ref(), selected, &message)?;
         let key = loop {
             match event::read()? {
                 Event::Key(k) if k.kind == KeyEventKind::Press => break k,
-                Event::Resize(..) => draw(&exe, state.as_ref(), selected, message)?,
+                Event::Resize(..) => draw(&exe, state.as_ref(), selected, &message)?,
                 _ => {}
             }
         };
@@ -206,12 +225,13 @@ pub(crate) fn run() -> io::Result<()> {
                     }
                     Action::Exit => break,
                 };
-                state = registration::menu_registration().ok();
-                message = match result {
-                    Err(_) => "Registration change failed. Check the installation and permissions.",
-                    Ok(()) if state.is_none() => "Cannot verify browser registration.",
-                    Ok(()) => "Registration updated. Reconnect the browser extension.",
+                let refreshed = registration::menu_registration();
+                message = match (result, &refreshed) {
+                    (Err(error), _) => error,
+                    (_, Err(error)) => error.clone(),
+                    (Ok(()), Ok(_)) => "Registration updated. Reconnect the browser extension.".into(),
                 };
+                state = refreshed.ok();
                 selected = ACTIONS.len() - 1;
             }
             _ => {}

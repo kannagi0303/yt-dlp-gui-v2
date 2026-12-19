@@ -56,8 +56,6 @@ If you also use the desktop application, keep both executables in the same folde
 4. Turn on **Developer mode**.
 5. Click **Load unpacked** and select the folder containing `manifest.json`.
 
-If another desktop installation already handles the extension, disable Native Messaging there before registering a Host from a different folder.
-
 ### AI Agents (MCP)
 
 To let an AI agent analyze and download media, add a local MCP server in your AI client.

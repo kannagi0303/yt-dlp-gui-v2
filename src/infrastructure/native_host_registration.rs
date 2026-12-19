@@ -155,51 +155,6 @@ mod windows {
             })
         }
 
-        fn ensure_owned(&self, previous: &Snapshot, root: &Path) -> Result<(), String> {
-            if previous
-                .registered
-                .iter()
-                .flatten()
-                .any(|value| !same_path(Path::new(value), &self.manifest))
-            {
-                return Err("The browser Host ID is registered with a different manifest.".into());
-            }
-            if let Some(bytes) = &previous.manifest {
-                let value: Value = serde_json::from_slice(bytes)
-                    .map_err(|e| format!("Cannot verify the existing Host manifest: {e}"))?;
-                let exe = value["path"]
-                    .as_str()
-                    .map(Path::new)
-                    .filter(|path| path.is_absolute())
-                    .ok_or("Existing Host manifest has no absolute executable path.")?;
-                let current = std::env::current_exe()
-                    .and_then(|exe| exe.canonicalize())
-                    .ok();
-                match exe.canonicalize() {
-                    Ok(path)
-                        if !path.parent().is_some_and(|parent| same_path(parent, root))
-                            && !current
-                                .as_ref()
-                                .is_some_and(|current| same_path(current, &path))
-                            && !is_workspace_build_executable(root, &path) =>
-                    {
-                        return Err(format!(
-                            "The browser Host ID belongs to another installation: {}",
-                            exe.display()
-                        ));
-                    }
-                    Ok(_) => {}
-                    Err(error) if error.kind() == ErrorKind::NotFound => {}
-                    Err(error) => {
-                        return Err(format!(
-                            "Cannot verify the previous Host executable: {error}"
-                        ));
-                    }
-                }
-            }
-            Ok(())
-        }
-
         fn write_manifest(&self, bytes: Option<&[u8]>) -> Result<(), String> {
             if let Some(bytes) = bytes {
                 ensure_update_directory(self.manifest.parent().expect("manifest has parent"))?;
@@ -324,33 +279,6 @@ mod windows {
         root.join(relative_path)
     }
 
-    #[cfg(debug_assertions)]
-    fn is_workspace_build_executable(root: &Path, path: &Path) -> bool {
-        let Ok(relative) = path.strip_prefix(root) else {
-            return false;
-        };
-        // Match the canonical path so a linked build directory cannot claim
-        // an executable from outside this workspace.
-        [
-            r"target\debug\yt-dlp-gui.exe",
-            LEGACY_CARGO_HOST,
-            DEV_HOST,
-            LEGACY_DEV_HOST,
-            r"target\release\yt-dlp-host.exe",
-            r"target\release\yt-dlp-gui.exe",
-            r"target\host\release\yt-dlp-host.exe",
-            r"dist\yt-dlp-gui.exe",
-            r"dist\yt-dlp-host.exe",
-        ]
-        .iter()
-        .any(|candidate| same_path(Path::new(candidate), relative))
-    }
-
-    #[cfg(not(debug_assertions))]
-    fn is_workspace_build_executable(_: &Path, _: &Path) -> bool {
-        false
-    }
-
     fn manifest_matches(bytes: &[u8], exe: &Path) -> bool {
         serde_json::from_slice::<Value>(bytes).is_ok_and(|value| {
             value["name"].as_str() == Some(HOST_NAME)
@@ -423,13 +351,20 @@ mod windows {
         // A renamed or removed Host remains the selected owner until the user
         // makes a different choice. Do not silently register the GUI instead.
         let exe = owner_executable(config.browser_integration_owner, &root)?;
+        // Last registration wins. A disabled GUI startup must not unregister
+        // another installation. Explicit unregister always applies.
+        if enabled.is_none() && !config.browser_integration_enabled {
+            let mut status = registration.status(&previous, &exe);
+            status.enabled = false;
+            status.owned_by_host = config.browser_integration_owner == BrowserIntegrationOwner::Host;
+            return Ok(status);
+        }
         if config.browser_integration_enabled && !plain_file_exists(&exe)? {
             return Err(format!(
                 "The selected browser Host executable is missing: {}",
                 exe.display()
             ));
         }
-        registration.ensure_owned(&previous, &root.canonicalize().map_err(|e| e.to_string())?)?;
         let mut status =
             registration.change(&previous, &exe, config.browser_integration_enabled, || {
                 if previous_config
@@ -472,6 +407,8 @@ mod windows {
 
     #[cfg(not(feature = "desktop"))]
     pub(crate) struct MenuRegistration {
+        pub paths: Vec<String>,
+        pub complete: bool,
         pub owner: Option<BrowserIntegrationOwner>,
         pub registered: bool,
         pub host_available: bool,
@@ -484,7 +421,25 @@ mod windows {
         let root = application_root();
         let registration = Registration::current()?;
         let snapshot = registration.snapshot()?;
-        registration.ensure_owned(&snapshot, &root.canonicalize().map_err(|e| e.to_string())?)?;
+        let mut paths = Vec::new();
+        let local_path = snapshot.manifest.as_deref()
+            .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+            .and_then(|json| json["path"].as_str().map(str::to_owned))
+            .filter(|exe| Path::new(exe).is_absolute());
+        let complete = local_path.as_ref()
+            .is_some_and(|path| registration.status(&snapshot, Path::new(path)).enabled);
+        // Never follow an arbitrary manifest path from the registry.
+        for path in snapshot.registered.iter().flatten() {
+            let label = if same_path(Path::new(path), &registration.manifest) {
+                local_path.clone()
+                    .unwrap_or_else(|| format!("Invalid or missing manifest: {path}"))
+            } else {
+                format!("External manifest: {path}")
+            };
+            if !paths.contains(&label) {
+                paths.push(label);
+            }
+        }
         let host = host_executable(&root);
         let gui = owner_executable(BrowserIntegrationOwner::Gui, &root)?;
         let current_host_registered = registration.status(&snapshot, &host).enabled;
@@ -503,6 +458,8 @@ mod windows {
         let current = std::env::current_exe().map_err(|e| e.to_string())?;
         Ok(MenuRegistration {
             owner,
+            paths,
+            complete,
             registered: snapshot.registered.iter().any(Option::is_some) || snapshot.manifest.is_some(),
             // Allow replacing a legacy registration without unregistering first.
             host_available: !current_host_registered && same_path(&current, &host) && plain_file_exists(&host)?,
