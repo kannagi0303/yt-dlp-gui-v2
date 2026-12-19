@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -23,7 +23,7 @@ use crate::infrastructure::download_workspace::{DownloadWorkspace, DeliveryBatch
 use crate::domain::{QueueItemId, WorkflowKind, WorkflowRunId};
 use crate::infrastructure::{
     DownloadRequest, DownloadTargetKind, FileTimeMode, PreparedDownload,
-    ToolPaths, configure_background_command, humanize_yt_dlp_error, 
+    ToolPaths, humanize_yt_dlp_error,
 };
 
 pub(super) const DOWNLOAD_CANCELLED_MESSAGE: &str = DELIVERY_CANCELLED;

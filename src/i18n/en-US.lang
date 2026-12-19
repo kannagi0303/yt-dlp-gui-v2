@@ -515,8 +515,6 @@ options:
     system: "Follow system"
     light: "Light"
     dark: "Dark"
-  render_backend: "Renderer (after restart)"
-  wgpu_api: "Graphics API (after restart)"
   interface_style: "Interface style"
   style_flat: "Flat"
   style_glass: "Glass"

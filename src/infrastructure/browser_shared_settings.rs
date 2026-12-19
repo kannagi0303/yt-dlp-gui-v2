@@ -5,7 +5,7 @@ use std::path::Path;
 
 use super::{
     browser_native_messaging::configured_output_directory_display,
-    config::{AppConfig, PostProcessMode, SerializableCacheLocationMode, available_yt_dlp_config_files, runtime_config_file_path, update_cache},
+    config::{AppConfig, PostProcessMode, SerializableCacheLocationMode, available_yt_dlp_config_files, runtime_config_file_path, store},
     conversion_choice::ConversionChoice,
     runtime_paths::effective_cache_root,
     tools::{CacheLocationMode, FileTimeMode},
@@ -120,7 +120,7 @@ pub(super) fn read() -> Result<Value, String> {
 
 #[cfg(windows)]
 pub(super) fn watch(mut send: impl FnMut(Value) -> Result<(), String>) -> Result<(), String> {
-    use super::yaml_store::{YamlChange, watch};
+    use super::yaml_store::YamlChange;
     use std::sync::mpsc;
 
     enum Event {
@@ -132,7 +132,7 @@ pub(super) fn watch(mut send: impl FnMut(Value) -> Result<(), String>) -> Result
 
     let (events, receiver) = mpsc::channel();
     let watch_events = events.clone();
-    let _watch = watch(&runtime_config_file_path(), &[], move |change| {
+    let _watch = super::config::watch_runtime_config(move |change| {
         let event = match change {
             YamlChange::Snapshot(_) | YamlChange::Changed { .. } => Event::SnapshotReady,
             YamlChange::Invalidated(error) => Event::Invalidated(error),
@@ -190,8 +190,8 @@ pub(super) fn update(request: &Value) -> Result<Value, String> {
     }
     if patch.batch_limit_count == Some(0) { return Err("Playlist count must be positive.".into()); }
 
-    let guard = update_cache::lock_config_file(&runtime_config_file_path())?;
-    let mut latest = update_cache::read_config_locked(&guard)?.unwrap_or_default();
+    let guard = store::lock_config_file(&runtime_config_file_path())?;
+    let mut latest = guard.config()?;
     if let Some(mode) = patch.cache_mode {
         latest.cache_location_mode = mode;
     }
@@ -234,7 +234,6 @@ pub(super) fn update(request: &Value) -> Result<Value, String> {
     if let Some(value) = patch.batch_limit_enabled { latest.batch_limit_enabled = value; }
     if let Some(value) = patch.batch_limit_count { latest.batch_limit_count = value; }
     if let Some(value) = patch.unknown_filesize_format_policy { latest.unknown_filesize_format_policy = value; }
-    update_cache::write_config_to_path_locked(&guard, &latest)?;
-    drop(guard);
+    guard.commit(&latest)?;
     read()
 }

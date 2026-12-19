@@ -123,39 +123,12 @@ impl AppState {
         self.config.theme_mode = mode;
         let _ = self.config.save();
     }
-    pub fn set_render_backend(
-        &mut self,
-        backend: crate::infrastructure::render_backend::RenderBackend,
-    ) {
-        let previous = self.config.render_backend;
-        if previous == backend {
-            return;
-        }
-        self.config.render_backend = backend;
-        if let Err(error) = self.config.save() {
-            self.config.render_backend = previous;
-            self.set_last_action_message(format!("Could not save renderer preference: {error}"));
-        }
-    }
     pub fn set_theme_accent_color(&mut self, color: ThemeAccentColor) {
         if self.config.theme_accent_color == color {
             return;
         }
         self.config.theme_accent_color = color;
         let _ = self.config.save();
-    }
-    pub fn set_wgpu_api(&mut self, api: crate::infrastructure::wgpu_api::WgpuApi) {
-        let previous = self.config.wgpu_api;
-        if previous == api {
-            return;
-        }
-        self.config.wgpu_api = api;
-        if let Err(error) = self.config.save() {
-            self.config.wgpu_api = previous;
-            self.set_last_action_message(format!(
-                "Could not save graphics API preference: {error}"
-            ));
-        }
     }
     pub fn set_show_log_tab(&mut self, enabled: bool) {
         self.config.show_log_tab = enabled;

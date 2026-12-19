@@ -98,12 +98,14 @@ impl GalleryDlBackend {
         tool_paths: &ToolPaths,
         use_cookies: bool,
     ) -> Result<GalleryDlAnalyzeOutput, super::AnalyzeError> {
-        let mut output = self.analyze_metadata_detailed(url, tool_paths, use_cookies, true)?;
+        let output = self.analyze_metadata_detailed(url, tool_paths, use_cookies, true)?;
         #[cfg(feature = "desktop")]
-        {
+        let output = {
+            let mut output = output;
             output.analysis.root_extractor = super::extractor_index::matching_gallery_extractor(url)
                 .ok().flatten().unwrap_or_default();
-        }
+            output
+        };
         Ok(output)
     }
 

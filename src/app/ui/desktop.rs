@@ -3,7 +3,7 @@ use crate::{
     app::state::{AppState, AppTab, thumbnail_surface::GpuiThumbnails},
     infrastructure::{
         self, AppConfig, ToolPaths,
-        yaml_store::{YamlChange, YamlWatch, watch},
+        yaml_store::{YamlChange, YamlWatch},
     },
 };
 use gpui::{App, Context, Entity, Window, div, prelude::*, px};
@@ -31,7 +31,7 @@ pub(crate) struct Desktop {
     model: Entity<AppState>,
     frame: WindowFrame,
     main: MainPage,
-    _watch: Option<YamlWatch>,
+    _watch: Option<[YamlWatch; 2]>,
     _events: Vec<gpui::Subscription>,
     wake: smol::channel::Sender<()>,
     timer: Option<gpui::Task<()>>,
@@ -81,9 +81,7 @@ impl Desktop {
             }),
         ];
         let (tx, rx) = smol::channel::bounded(1);
-        let watch = watch(
-            &infrastructure::runtime_config_file_path(),
-            &[],
+        let watch = infrastructure::watch_runtime_config(
             move |event| match event {
                 YamlChange::Snapshot(_) | YamlChange::Changed { .. } => {
                     let _ = tx.try_send(());

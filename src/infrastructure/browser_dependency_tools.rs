@@ -8,7 +8,7 @@ use super::{
         ComponentUpdateAction, ComponentUpdateEvent, ComponentUpdateStatus, ManagedComponentId,
         probe_dependency_tool_version, read_component_update_history, run_component_update_action,
     },
-    config::{AppConfig, runtime_config_file_path, update_cache},
+    config::{AppConfig, runtime_config_file_path, store},
     tool_install::{DependencyTool, dependency_tool_is_available, dependency_tool_path_is_managed},
     tools::{ToolPaths, resolve_tool_path},
 };
@@ -86,13 +86,13 @@ fn refreshed_rows() -> Result<Value, String> {
 }
 
 fn commit_selection(tool: DependencyTool, previous: &str, path: String) -> Result<(), String> {
-    let guard = update_cache::lock_config_file(&runtime_config_file_path())?;
-    let mut latest = update_cache::read_config_locked(&guard)?.unwrap_or_default();
+    let guard = store::lock_config_file(&runtime_config_file_path())?;
+    let mut latest = guard.config()?;
     if latest.selected_dependency_path(tool) != previous {
         return Err("The tool path changed while the operation was running. Reopen the options and try again.".into());
     }
     latest.set_dependency_path(tool, path);
-    update_cache::write_config_to_path_locked(&guard, &latest)
+    guard.commit(&latest)
 }
 
 pub(super) fn select_path(request: &Value) -> Result<Value, String> {

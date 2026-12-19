@@ -13,19 +13,23 @@ $excludedPaths = @(
     'extension/chromium/resources/gallery-xmp.wasm', 'tools',
     '.cache', 'cache', 'data', 'download', '.codex-yt-dlp-temp',
     'extension/cache', 'extension/coverage',
-    '.agents', '.codex', 'notes/progress-handoff.md'
+    '.agents', '.codex', 'notes', 'handoff.md', 'AGENTS.md',
+    'dist', 'edition.example.yaml'
 )
 
 function Get-ProjectArchiveFiles($directory, [string]$prefix) {
     foreach ($entry in $directory.EnumerateFileSystemInfos()) {
         $relativePath = $prefix + $entry.Name
         if ($relativePath -in $excludedPaths -or
+            ($prefix -eq '' -and $entry.Name -match '\.lang(?:\.|$)') -or
+            $entry.Name -match '^yt-dlp-gui\.yaml(?:\.|$)' -or
             $relativePath -like 'extension/qa-output*' -or
             $entry.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -or
-            $entry.Name -in @('.git', 'node_modules', '.vite', '.svelte-kit', 'yt-dlp-gui.yaml',
-                'yt-dlp-gui.yaml.lock', 'Thumbs.db', 'Desktop.ini', '.DS_Store') -or
+            $entry.Name -in @('.git', 'node_modules', '.vite', '.svelte-kit',
+                'Thumbs.db', 'Desktop.ini', '.DS_Store') -or
             $entry.Name -match '^\.env(?:\.|$)' -or
-            $entry.Extension -in @('.zip', '.exe', '.pdb', '.tmp', '.log') -or
+            $entry.Extension -in @('.zip', '.exe', '.pdb', '.tmp', '.log', '.bak', '.orig', '.rej') -or
+            $entry.Name.EndsWith('~') -or
             $entry.Name -like '.project-export-*') {
             continue
         }

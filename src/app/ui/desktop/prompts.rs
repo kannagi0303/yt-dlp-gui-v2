@@ -223,30 +223,36 @@ pub(super) fn dialog(
         });
     } else if s.music_download_prompt_open() {
         let choice = s.music_download_prompt_choice();
+        let mut has_warning = false;
+        let formats = Audio::ALL.map(|option| {
+            let mut label = option.label(s);
+            if matches!(option, Audio::Unified(target) if s.music_output_may_reencode(target)) {
+                label.push_str(" *");
+                has_warning = true;
+            }
+            (option, label)
+        });
+        let output = choice_menu(
+            v,
+            "music-audio-output",
+            Audio::selected(choice),
+            formats,
+            |state, option| {
+                option.apply(state);
+                state.set_music_download_embed_cover(true);
+                state.set_music_download_write_tags(true);
+            },
+            None,
+            has_warning.then(|| v.t("options.music_download_may_reencode", cx)),
+        );
         content =
             content
                 .child(v.t("options.music_download_format", cx))
                 .child(
-                    row().flex_wrap()
+                    row()
+                        .flex_wrap()
                         .child(v.t("options.music_download_audio_label", cx))
-                        .children(Audio::ALL.into_iter().enumerate().map(|(i, a)| {
-                            let warn = matches!(a, Audio::Unified(target) if s.music_output_may_reencode(target));
-                            let mut label = a.label(s);
-                            if warn {
-                                label.push_str(" *");
-                            }
-                            let button = v.action_button(format!("audio-{i}"), label, true, move |s| {
-                                a.apply(s);
-                                s.set_music_download_embed_cover(true);
-                                s.set_music_download_write_tags(true);
-                            })
-                            .selected(a.is_selected(choice));
-                            if warn {
-                                button.tooltip(v.t("options.music_download_may_reencode", cx))
-                            } else {
-                                button
-                            }
-                        })),
+                        .child(output),
                 )
                 .child(
                     row()

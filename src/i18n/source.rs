@@ -482,8 +482,6 @@ pub(super) fn source(id: &str) -> Option<&'static str> {
         "options.enable" => "Enable",
         "options.theme" => "Theme",
         "options.theme_mode.system" => "Follow system",
-        "options.render_backend" => "Renderer (after restart)",
-        "options.wgpu_api" => "Graphics API (after restart)",
         "options.theme_mode.light" => "Light",
         "options.theme_mode.dark" => "Dark",
         "options.interface_style" => "Interface style",

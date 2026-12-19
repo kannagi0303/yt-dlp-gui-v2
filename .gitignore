@@ -4,13 +4,6 @@
 /extension/chromium/extension.zip
 /extension/xmp-wasm/target/
 
-# Private Codex workspace state and machine-first notes.
-/notes/
-/handoff.md
-/AGENTS.md
-/.agents/
-/.codex/
-
 # Local data / notice preparation tools; builds consume prepared inputs.
 /scripts/*
 !/scripts/export-project-zip.ps1
@@ -50,9 +43,3 @@
 *.tmp
 *.log
 *.bak
-*.orig
-*.rej
-*~
-.DS_Store
-Thumbs.db
-Desktop.ini

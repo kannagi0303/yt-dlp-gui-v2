@@ -4,7 +4,7 @@
 //! replace that pair without requiring the deleted backups.
 use std::{fs, path::{Path, PathBuf}};
 use serde::{Serialize, Deserialize};
-use super::app_update_files::{copy_verified, ensure_update_directory, plain_file_exists, random_update_id, read_update_yaml, validate_update_directory, write_update_yaml};
+use super::app_update_files::{copy_verified, plain_file_exists, random_update_id, read_update_yaml, validate_update_directory, write_update_yaml};
 use super::sha256::sha256_hex_file;
 use super::tool_install::{DependencyTool, resolve_support_path};
 use super::component_update_workspace::{owned_stage, stage_is_missing};

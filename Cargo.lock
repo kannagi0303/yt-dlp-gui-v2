@@ -2298,7 +2298,7 @@ dependencies = [
 [[package]]
 name = "gpui-vitra"
 version = "0.1.0"
-source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9#c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9"
+source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=a2f9913a4b30c334325867f9cd49e896319eee38#a2f9913a4b30c334325867f9cd49e896319eee38"
 dependencies = [
  "gpui",
  "gpui-base",
@@ -2343,7 +2343,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_apple"
 version = "0.3.0"
-source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9#c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9"
+source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=a2f9913a4b30c334325867f9cd49e896319eee38#a2f9913a4b30c334325867f9cd49e896319eee38"
 dependencies = [
  "anyhow",
  "async-task",
@@ -2384,7 +2384,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_linux"
 version = "0.3.0"
-source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9#c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9"
+source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=a2f9913a4b30c334325867f9cd49e896319eee38#a2f9913a4b30c334325867f9cd49e896319eee38"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -2427,7 +2427,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_macos"
 version = "0.3.0"
-source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9#c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9"
+source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=a2f9913a4b30c334325867f9cd49e896319eee38#a2f9913a4b30c334325867f9cd49e896319eee38"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -2466,7 +2466,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_windows"
 version = "0.3.0"
-source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9#c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9"
+source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=a2f9913a4b30c334325867f9cd49e896319eee38#a2f9913a4b30c334325867f9cd49e896319eee38"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -2503,7 +2503,7 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_d3d11"
 version = "0.3.0"
-source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9#c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9"
+source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=a2f9913a4b30c334325867f9cd49e896319eee38#a2f9913a4b30c334325867f9cd49e896319eee38"
 dependencies = [
  "anyhow",
  "etagere",
@@ -2521,7 +2521,7 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_wgpu"
 version = "0.3.0"
-source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9#c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9"
+source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=a2f9913a4b30c334325867f9cd49e896319eee38#a2f9913a4b30c334325867f9cd49e896319eee38"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -7268,7 +7268,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "vitra-glass"
 version = "0.1.0"
-source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9#c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9"
+source = "git+https://github.com/kannagi0303/gpui-vitra.git?rev=a2f9913a4b30c334325867f9cd49e896319eee38#a2f9913a4b30c334325867f9cd49e896319eee38"
 dependencies = [
  "gpui",
 ]

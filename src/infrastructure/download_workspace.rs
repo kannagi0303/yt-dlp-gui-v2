@@ -18,7 +18,12 @@ mod artifacts;
 mod batch;
 #[path = "download_workspace_pending.rs"]
 mod pending;
-pub(crate) use pending::{PendingDeliveryIntent, can_replay_pending, pending_queue_selection, find_pending_for_owners, pending_record_is_current, resolve_pending_record, retire_pending};
+pub(crate) use pending::{PendingDeliveryIntent, resolve_pending_record};
+#[cfg(feature = "desktop")]
+pub(crate) use pending::{
+    can_replay_pending, find_pending_for_owners, pending_queue_selection, pending_record_is_current,
+    retire_pending,
+};
 pub(crate) use batch::DeliveryBatch;
 pub(super) use artifacts::validate_destination_name;
 #[path = "download_workspace_music_chapters.rs"]

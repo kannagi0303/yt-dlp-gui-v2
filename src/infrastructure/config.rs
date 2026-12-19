@@ -10,8 +10,14 @@ use super::tools::{CacheLocationMode, FileTimeMode, ToolPaths};
 
 #[path = "config_document.rs"]
 mod document;
+#[path = "config_store.rs"]
+pub(super) mod store;
+#[cfg(windows)]
+pub(crate) use store::watch_runtime_config;
+#[cfg(windows)]
+pub(super) use store::runtime_config_paths;
 #[path = "config_update_cache.rs"]
-pub(super) mod update_cache;
+mod update_cache;
 
 pub(crate) use update_cache::{
     import_runtime_component_update_cache, read_runtime_component_update_cache, write_runtime_component_update_cache,
@@ -106,8 +112,6 @@ pub struct AppConfig {
     pub transcode_intent: TranscodeIntentSettings,
     pub language: LanguageSelection,
     pub theme_mode: ThemeMode,
-    pub render_backend: super::render_backend::RenderBackend,
-    pub wgpu_api: super::wgpu_api::WgpuApi,
     pub theme_accent_color: ThemeAccentColor,
     #[serde(default)]
     pub interface_style: InterfaceStyle,
@@ -140,7 +144,7 @@ pub struct AppConfig {
     /// Passive maintenance preference shared by desktop and Native Host.
     /// Runtime activation is wired only after safe update coordination is ready.
     pub auto_update_dependencies: bool,
-    /// About version-check history persists in the shared YAML.
+    /// About version-check history persists in the shared runtime state.
     #[serde(default)]
     pub component_update_cache: Option<serde_yaml::Value>,
     pub(crate) host_update_cache: Option<serde_yaml::Value>,
@@ -152,8 +156,6 @@ pub struct AppConfig {
     // Local edit baseline, independent of concurrent writers and never serialized.
     #[serde(skip)]
     saved_settings: std::cell::RefCell<Option<serde_yaml::Value>>,
-    #[serde(skip)]
-    unrecognized_settings: serde_yaml::Mapping,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -1009,8 +1011,6 @@ impl Default for AppConfig {
             transcode_intent: TranscodeIntentSettings::default(),
             language: LanguageSelection::Auto,
             theme_mode: ThemeMode::System,
-            render_backend: Default::default(),
-            wgpu_api: Default::default(),
             theme_accent_color: ThemeAccentColor::Off,
             interface_style: InterfaceStyle::default(),
             ambient_light: BackgroundLight::Solid,
@@ -1032,7 +1032,6 @@ impl Default for AppConfig {
             passive_yt_dlp_state: None,
             config_path: None,
             saved_settings: std::cell::RefCell::new(None),
-            unrecognized_settings: serde_yaml::Mapping::new(),
         }
     }
 }
@@ -1055,7 +1054,7 @@ fn queue_display_mode_from_app_mode_value(value: &str) -> String {
 }
 
 pub(super) fn read_runtime_cache_root() -> Option<PathBuf> {
-    let config = update_cache::read_config_from_path(&config_file_path()).ok()?.unwrap_or_default();
+    let config = store::read_config_from_path(&config_file_path()).ok()?;
     Some(config.tool_paths().effective_cache_root())
 }
 
@@ -1080,24 +1079,7 @@ impl AppConfig {
     }
 
     fn load_from_path(config_path: PathBuf) -> Result<(Self, ToolPaths), String> {
-        // Existing snapshots are atomic. Reading settings for Native Host
-        // analysis/status must not publish a new snapshot or wait for a writer.
-        let mut config = match update_cache::read_config_from_path(&config_path)? {
-            Some(config) => config,
-            None => {
-                // First launch still initializes the sparse configuration.
-                // Re-read under the writer lock before creating anything.
-                let _guard = update_cache::lock_config_file(&config_path)?;
-                match update_cache::read_config_locked(&_guard)? {
-                    Some(config) => config,
-                    None => {
-                        let initial = Self::default();
-                        update_cache::write_config_to_path_locked(&_guard, &initial)?;
-                        initial
-                    }
-                }
-            }
-        };
+        let mut config = store::load_or_initialize(&config_path)?;
         config.config_path = Some(config_path);
         config.normalize();
         config.queue_display_mode = queue_display_mode_from_app_mode_value(&config.app_mode);
@@ -1118,12 +1100,12 @@ impl AppConfig {
         let mut baseline = self.saved_settings.borrow_mut();
         let previous = baseline.as_ref().ok_or("Settings edit baseline is unavailable")?;
         if previous == &edited { return Ok(()); }
-        let _write_guard = update_cache::lock_config_file(path)?;
-        let current = update_cache::read_config_locked(&_write_guard)?.unwrap_or_default();
+        let guard = store::lock_config_file(path)?;
+        let current = guard.config()?;
         // Apply only schema-owned leaves changed by this GUI snapshot. Keep
         // separately committed preferences, worker state and unknown settings.
         if let Some(latest) = document::merge_gui_changes(current, previous, &edited)? {
-            update_cache::write_config_to_path_locked(&_write_guard, &latest)?;
+            guard.commit(&latest)?;
         }
         // Never adopt the other process's values as our local baseline: this
         // snapshot still holds its own displayed values until explicitly refreshed.
@@ -1135,10 +1117,10 @@ impl AppConfig {
     /// Update the in-memory switch only after the disk transaction succeeds.
     pub(crate) fn save_auto_update_dependencies(&mut self, enabled: bool) -> Result<(), String> {
         let path = self.config_path.as_ref().ok_or("Settings path is unavailable")?;
-        let _guard = update_cache::lock_config_file(path)?;
-        let mut latest = update_cache::read_config_locked(&_guard)?.unwrap_or_default();
+        let guard = store::lock_config_file(path)?;
+        let mut latest = guard.config()?;
         latest.apply_auto_update_dependencies(enabled)?;
-        update_cache::write_config_to_path_locked(&_guard, &latest)?;
+        guard.commit(&latest)?;
         self.auto_update_dependencies = enabled;
         Ok(())
     }
@@ -1161,15 +1143,14 @@ impl AppConfig {
     /// core independently reads the live persisted preference on every admission.
     pub(crate) fn refresh_auto_update_dependencies(&mut self) -> Result<(), String> {
         let path = self.config_path.as_ref().ok_or("Settings path is unavailable")?;
-        self.auto_update_dependencies = update_cache::read_config_from_path(path)?
-            .unwrap_or_default().auto_update_dependencies;
+        self.auto_update_dependencies = store::read_config_from_path(path)?.auto_update_dependencies;
         Ok(())
     }
 
     #[cfg(windows)]
     pub(crate) fn refresh_browser_shared_settings(&mut self) -> Result<(), String> {
         let path = self.config_path.as_ref().ok_or("Settings path is unavailable")?;
-        let mut latest = update_cache::read_config_from_path(path)?.unwrap_or_default();
+        let mut latest = store::read_config_from_path(path)?;
         latest.normalize();
         let snapshot = serde_yaml::to_value(&latest).map_err(|error| error.to_string())?;
         let baseline = self.saved_settings.get_mut().as_mut().ok_or("Settings edit baseline is unavailable")?;
@@ -1205,10 +1186,10 @@ impl AppConfig {
     /// preserve this value even when holding a snapshot from before the change.
     pub(crate) fn save_selected_download_dir(&mut self, directory: &str) -> Result<(), String> {
         let path = self.config_path.as_ref().ok_or("Settings path is unavailable")?;
-        let _guard = update_cache::lock_config_file(path)?;
-        let mut latest = update_cache::read_config_locked(&_guard)?.unwrap_or_default();
+        let guard = store::lock_config_file(path)?;
+        let mut latest = guard.config()?;
         latest.set_download_dir(directory)?;
-        update_cache::write_config_to_path_locked(&_guard, &latest)?;
+        guard.commit(&latest)?;
         self.download_dir = latest.download_dir;
         Ok(())
     }
@@ -1529,13 +1510,17 @@ fn passive_tool_paths(config: &AppConfig) -> ToolPaths {
 /// Read the live preference and selected tools without saving, discovery or
 /// version probes. Used only after an actual use event.
 pub(super) fn passive_runtime_tools() -> Option<ToolPaths> {
-    let config = update_cache::read_config_from_path(&config_file_path()).ok()?.unwrap_or_default();
+    let config = store::read_config_from_path(&config_file_path()).ok()?;
     config.auto_update_dependencies.then(|| passive_tool_paths(&config))
 }
 
-/// One atomic read of the preference, selected tool and generation.
+/// Cancellation checks also run inside the publication guard. Keep these
+/// reads nonblocking without trying to open a nested YAML transaction.
 pub(super) fn passive_runtime_snapshot() -> Option<(ToolPaths, super::passive_dependency_observer::PassiveYtDlpState)> {
-    let config = update_cache::read_config_from_path(&config_file_path()).ok()?.unwrap_or_default();
+    passive_snapshot(store::read_config_from_path(&config_file_path()).ok()?)
+}
+
+fn passive_snapshot(config: AppConfig) -> Option<(ToolPaths, super::passive_dependency_observer::PassiveYtDlpState)> {
     if !config.auto_update_dependencies { return None; }
     let state = super::passive_dependency_observer::PassiveYtDlpState::decode(config.passive_yt_dlp_state.as_ref())?;
     Some((passive_tool_paths(&config), state))
@@ -1544,7 +1529,7 @@ pub(super) fn passive_runtime_snapshot() -> Option<(ToolPaths, super::passive_de
 /// Nonblocking configuration transaction held only through the final rename.
 /// A preference write and publication are ordered, not a read-then-rename race.
 pub(super) struct PassivePublicationConfig {
-    _guard: update_cache::ConfigFileGuard,
+    _guard: store::ConfigFileGuard,
     pub(super) tools: ToolPaths,
     pub(super) state: super::passive_dependency_observer::PassiveYtDlpState,
 }
@@ -1554,8 +1539,8 @@ pub(super) fn try_merge_passive_component_history(update: impl FnOnce(Option<&se
 }
 
 pub(super) fn try_passive_publication_config() -> Option<PassivePublicationConfig> {
-    let _guard = update_cache::try_lock_config_file(&config_file_path())?;
-    let (tools, state) = passive_runtime_snapshot()?;
+    let _guard = store::try_lock_config_file(&config_file_path())?;
+    let (tools, state) = passive_snapshot(_guard.config().ok()?)?;
     Some(PassivePublicationConfig { _guard, tools, state })
 }
 

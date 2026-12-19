@@ -1,6 +1,6 @@
 //! Codeberg release identification and single-file gallery-dl publication.
 use super::*;
-use crate::infrastructure::{ToolPaths, config::{AppConfig, runtime_config_file_path, update_cache}};
+use crate::infrastructure::{ToolPaths, config::{AppConfig, runtime_config_file_path, store}};
 
 const REPOSITORY: &str = "https://codeberg.org/mikf/gallery-dl";
 const LATEST: &str = "https://codeberg.org/api/v1/repos/mikf/gallery-dl/releases/latest";
@@ -105,8 +105,8 @@ pub(in crate::infrastructure) fn install_gallery_release(
         }
         {
             let _writer = crate::infrastructure::tool_use_access::try_publication(tool)?;
-            let guard = update_cache::try_lock_config_file(&runtime_config_file_path()).ok_or("Gallery-dl preferences busy")?;
-            let config = update_cache::read_config_locked(&guard)?.unwrap_or_default();
+            let guard = store::try_lock_config_file(&runtime_config_file_path()).ok_or("Gallery-dl preferences busy")?;
+            let config = guard.config()?;
             if !enabled_for_gallery(&config) || component_ownership(id) != ComponentOwnership::ManagedPortable
                 || sha256_hex_file(&target)? != previous {
                 return Err("Gallery-dl selection or installed executable changed".into());

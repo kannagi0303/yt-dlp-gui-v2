@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::app::metadata::{
     PlaylistEntrySeed, playlist_entry_seed_from_json, select_largest_thumbnail_url,
 };
-use crate::infrastructure::{ToolPaths, configure_background_command};
+use crate::infrastructure::ToolPaths;
 
 pub(super) enum BatchAddEvent {
     ToolCommandFinished {

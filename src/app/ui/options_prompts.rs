@@ -21,11 +21,12 @@ pub(super) enum MusicDownloadPromptOption {
     Unified(MusicDownloadFormat),
 }
 impl MusicDownloadPromptOption {
-    pub(super) const ALL: [Self; 5] = [
+    pub(super) const ALL: [Self; 6] = [
         Self::OriginalBest,
         Self::Unified(MusicDownloadFormat::Opus),
         Self::Unified(MusicDownloadFormat::M4aAac),
         Self::Unified(MusicDownloadFormat::Mp3),
+        Self::Unified(MusicDownloadFormat::Flac),
         Self::Unified(MusicDownloadFormat::Wav),
     ];
 
@@ -38,12 +39,10 @@ impl MusicDownloadPromptOption {
         }
     }
 
-    pub(super) fn is_selected(self, choice: crate::app::state::MusicDownloadChoice) -> bool {
-        match self {
-            Self::OriginalBest => choice.mode == MusicDownloadMode::Original,
-            Self::Unified(format) => {
-                choice.mode == MusicDownloadMode::Unified && choice.unified_format == format
-            }
+    pub(super) fn selected(choice: crate::app::state::MusicDownloadChoice) -> Self {
+        match choice.mode {
+            MusicDownloadMode::Original => Self::OriginalBest,
+            MusicDownloadMode::Unified => Self::Unified(choice.unified_format),
         }
     }
 

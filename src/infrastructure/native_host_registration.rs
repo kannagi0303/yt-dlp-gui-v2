@@ -20,10 +20,9 @@ pub(crate) use super::config::BrowserIntegrationOwner;
 #[cfg(all(windows, not(feature = "desktop")))]
 pub(crate) use windows::{MenuRegistration, menu_registration, register_standalone_host};
 #[cfg(windows)]
-pub use windows::{
-    browser_integration_status, select_gui_owner, set_browser_integration_enabled,
-    synchronize_browser_integration,
-};
+pub use windows::{select_gui_owner, set_browser_integration_enabled};
+#[cfg(all(windows, feature = "desktop"))]
+pub use windows::{browser_integration_status, synchronize_browser_integration};
 
 #[cfg(not(windows))]
 pub fn browser_integration_status() -> Result<BrowserIntegrationStatus, String> {
@@ -62,7 +61,7 @@ mod windows {
     use crate::infrastructure::{
         app_update_files::{ensure_update_directory, plain_file_exists, validate_update_directory},
         browser_native_messaging::{EXTENSION_ORIGIN, HOST_NAME},
-        config::{BrowserIntegrationOwner, runtime_config_file_path, update_cache},
+        config::{BrowserIntegrationOwner, runtime_config_file_path, store},
         runtime_paths::application_root,
         yaml_store::{lock_operation, write_bytes_atomically},
     };
@@ -380,7 +379,7 @@ mod windows {
     pub fn browser_integration_status() -> Result<BrowserIntegrationStatus, String> {
         let registration = Registration::current()?;
         let config =
-            update_cache::read_config_from_path(&runtime_config_file_path())?.unwrap_or_default();
+            store::read_config_from_path(&runtime_config_file_path())?;
         let exe = owner_executable(config.browser_integration_owner, &application_root())?;
         let mut status = registration.status(&registration.snapshot()?, &exe);
         status.owned_by_host = config.browser_integration_owner == BrowserIntegrationOwner::Host;
@@ -410,8 +409,8 @@ mod windows {
         // The shared Registry ID is locked before the install-local YAML and manifest.
         let _operation =
             lock_operation("native-messaging-registration").map_err(|e| e.to_string())?;
-        let guard = update_cache::lock_config_file(&runtime_config_file_path())?;
-        let mut config = update_cache::read_config_locked(&guard)?.unwrap_or_default();
+        let guard = store::lock_config_file(&runtime_config_file_path())?;
+        let mut config = guard.config()?;
         let previous_config = (
             config.browser_integration_owner,
             config.browser_integration_enabled,
@@ -439,7 +438,7 @@ mod windows {
                         config.browser_integration_enabled,
                     )
                 {
-                    update_cache::write_config_to_path_locked(&guard, &config)?;
+                    guard.commit(&config)?;
                 }
                 Ok(())
             })?;

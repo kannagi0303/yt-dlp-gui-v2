@@ -35,6 +35,24 @@ pub(super) fn lock_operation(key: &str) -> std::io::Result<OperationMutexGuard> 
     platform::MutexGuard::acquire(key, false)?.ok_or_else(|| std::io::Error::other("Operation mutex unavailable"))
 }
 
+// Serialize a logical edit spanning multiple SharedYAML documents. Each
+// individual publication still goes through its own SharedYAML transaction.
+#[cfg(windows)]
+pub(super) type DocumentGroupGuard = OperationMutexGuard;
+#[cfg(not(windows))]
+pub(super) type DocumentGroupGuard = super::cache_lock::CacheLock;
+
+pub(super) fn lock_document_group(path: &Path, nonblocking: bool) -> Result<Option<DocumentGroupGuard>, String> {
+    let path = document_path(path, true)?;
+    #[cfg(windows)]
+    {
+        let key = format!("group.{}", document_key(&path));
+        platform::MutexGuard::acquire(&key, nonblocking).map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    lock_local_file(&path.with_extension("yaml.group"), nonblocking)
+}
+
 #[cfg(not(windows))]
 const REVISION_PREFIX: &str = "# v2-shared-yaml-revision: ";
 

@@ -1,7 +1,7 @@
 //! v2-owned Windows resource lifetime markers and multi-object waits.
 use std::{
     ffi::c_void, io, marker::PhantomData, os::windows::io::{AsHandle, AsRawHandle},
-    path::{Path, PathBuf}, ptr, rc::Rc, sync::{Arc, atomic::{AtomicBool, Ordering}},
+    path::PathBuf, ptr, rc::Rc, sync::{Arc, atomic::{AtomicBool, Ordering}},
 };
 
 use super::{StopEvent, lock_yaml_until};
@@ -65,38 +65,42 @@ impl Drop for MutexGuard { fn drop(&mut self) { unsafe { ReleaseMutex(self.handl
 /// Bridges SharedYAML notifications into the v2 wait that also watches
 /// owner release, process exit, and cancellation.
 pub(in crate::infrastructure) struct CommitWake {
-    path: PathBuf,
+    paths: [PathBuf; 2],
     event: Arc<Handle>,
     failed: Arc<AtomicBool>,
-    _subscription: shared_yaml::Subscription,
+    _subscriptions: Vec<shared_yaml::Subscription>,
 }
 
 impl CommitWake {
     pub(in crate::infrastructure) fn register(
-        path: &Path,
+        paths: [PathBuf; 2],
         deadline: std::time::Instant,
         stop: &StopEvent,
     ) -> Result<Option<Self>, String> {
         if stop.is_stopped() || std::time::Instant::now() >= deadline {
             return Ok(None);
         }
-        let reader = shared_yaml::open(path).map_err(|error| error.to_string())?;
         // The initial snapshot also signals the event, including when a
         // commit happened before the subscription finished starting.
         let event = Arc::new(Handle::new(unsafe { CreateEventW(ptr::null_mut(), 0, 0, ptr::null()) })
             .map_err(|error| error.to_string())?);
         let failed = Arc::new(AtomicBool::new(false));
-        let callback_event = Arc::clone(&event);
-        let callback_failed = Arc::clone(&failed);
-        let subscription = reader.watch(&[], move |change| {
-            if matches!(change, shared_yaml::Change::Stopped(_)) {
-                callback_failed.store(true, Ordering::Release);
-            }
-            if unsafe { SetEvent(callback_event.0) } == 0 {
-                callback_failed.store(true, Ordering::Release);
-            }
-        }).map_err(|error| error.to_string())?;
-        Ok(Some(Self { path: path.to_owned(), event, failed, _subscription: subscription }))
+        let mut subscriptions = Vec::with_capacity(paths.len());
+        for path in &paths {
+            let reader = shared_yaml::open(path).map_err(|error| error.to_string())?;
+            let callback_event = Arc::clone(&event);
+            let callback_failed = Arc::clone(&failed);
+            let subscription = reader.watch(&[], move |change| {
+                if matches!(change, shared_yaml::Change::Stopped(_)) {
+                    callback_failed.store(true, Ordering::Release);
+                }
+                if unsafe { SetEvent(callback_event.0) } == 0 {
+                    callback_failed.store(true, Ordering::Release);
+                }
+            }).map_err(|error| error.to_string())?;
+            subscriptions.push(subscription);
+        }
+        Ok(Some(Self { paths, event, failed, _subscriptions: subscriptions }))
     }
 
     pub(in crate::infrastructure) fn wait_for_resource(
@@ -110,7 +114,10 @@ impl CommitWake {
         &self, deadline: std::time::Instant, stop: &StopEvent,
     ) -> Result<bool, String> {
         if self.failed.load(Ordering::Acquire) { return Ok(false); }
-        Ok(lock_yaml_until(&self.path, deadline, stop)?.is_some())
+        for path in &self.paths {
+            if lock_yaml_until(path, deadline, stop)?.is_none() { return Ok(false); }
+        }
+        Ok(true)
     }
 }
 

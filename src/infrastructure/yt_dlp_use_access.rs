@@ -227,7 +227,8 @@ impl ManagedYtDlpPublication {
             let usage = super::yaml_resource_usage::ResourceUsage::for_lock(&application_root(), LOCK_NAME)?
                 .ok_or_else(|| io::Error::other("Missing managed yt-dlp resource"))?;
             let Some(stop) = super::passive_use_events::maintenance_stop() else { return Ok(None); };
-            let Some(wake) = super::yaml_store::CommitWake::register(&super::config::runtime_config_file_path(), deadline, stop)
+            let paths = super::config::runtime_config_paths().map_err(io::Error::other)?;
+            let Some(wake) = super::yaml_store::CommitWake::register(paths, deadline, stop)
                 .map_err(io::Error::other)? else { return Ok(None); };
             // Registration precedes the next authorization check so a commit
             // cannot fall between that check and the wait.

@@ -158,7 +158,7 @@ pub(super) fn titlebar_separator_stroke_width() -> f32 {
     standard_paint_hairline_stroke_width()
 }
 pub(super) const MAIN_INLINE_CONTROL_GAP_SCALE_FROM_ITEM_SPACING: f32 = 0.5;
-// Dev uses egui 0.37 Spacing::interact_size.y for the player and volume slider.
+// Keep the player and volume slider at the same control height.
 // Keep all player geometry in logical points until the GPUI element boundary.
 pub(super) const DEV_INTERACT_HEIGHT: f32 = 20.0;
 pub(super) const MAIN_MUSIC_PANEL_HORIZONTAL_PADDING: f32 = 8.0;

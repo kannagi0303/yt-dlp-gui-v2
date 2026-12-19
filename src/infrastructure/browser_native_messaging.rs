@@ -100,6 +100,7 @@ const NATIVE_CAPABILITIES: &[&str] = &[
     "application.update.v1",
 ];
 
+#[cfg(feature = "desktop")]
 pub use super::native_host_registration::{browser_integration_status, synchronize_browser_integration};
 
 #[derive(Serialize)]

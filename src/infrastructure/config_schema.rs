@@ -318,16 +318,6 @@ pub(super) const FIELDS: &[Field] = &[
         comment: "User interface scale in percent, from 80 to 200.",
     },
     Field {
-        source: "render_backend",
-        path: "interface.graphics.backend",
-        comment: "Rendering backend: glow | wgpu. Applied on the next launch.",
-    },
-    Field {
-        source: "wgpu_api",
-        path: "interface.graphics.wgpu_api",
-        comment: "Wgpu API: auto | dx12 | vulkan | open_gl. Applied on the next launch.",
-    },
-    Field {
         source: "keep_window_on_top",
         path: "window.always_on_top",
         comment: "Keep the window above other windows.",
@@ -354,7 +344,7 @@ pub(super) const FIELDS: &[Field] = &[
     },
     Field {
         source: "host_update_cache",
-        path: "updates.host_app",
+        path: "state.host_app",
         comment: "Native Host application update history.",
     },
     Field {
@@ -409,10 +399,6 @@ pub(super) const GROUPS: &[(&str, &str)] = &[
     ("interface", "Interface and appearance preferences."),
     ("integration", "Connections to external applications."),
     ("integration.browser", "Browser extension connection."),
-    (
-        "interface.graphics",
-        "Graphics settings. Changes take effect on the next launch.",
-    ),
     ("window", "Window preferences."),
     ("updates", "Dependency maintenance preferences."),
     ("state", "Automatically saved application state."),
