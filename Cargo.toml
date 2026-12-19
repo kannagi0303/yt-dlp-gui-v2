@@ -1,7 +1,7 @@
 [workspace]
 members = ["host"]
 default-members = [".", "host"]
-exclude = ["extension/xmp-wasm", "vendor/gpui_renderer_d3d11"]
+exclude = ["extension/xmp-wasm"]
 resolver = "3"
 
 [workspace.dependencies]
@@ -42,7 +42,7 @@ required-features = ["desktop"]
 [features]
 default = ["desktop"]
 desktop = [
-    "dep:gpui_renderer_d3d11", "dep:gpui", "dep:gpui_platform_windows", "dep:gpui-component", "dep:gpui-base",
+    "dep:gpui-vitra", "dep:gpui", "dep:gpui-component",
     "dep:gpui-kit-assets", "dep:smol",
     "dep:arboard", "dep:cpal",
     "dep:raw-window-handle", "dep:symphonia",
@@ -83,11 +83,9 @@ incremental = false
 
 raw-window-handle = { version = "0.6.2", optional = true }
 shared-yaml.workspace = true
-gpui_renderer_d3d11 = { version = "=0.3.0", optional = true }
+gpui-vitra = { git = "https://github.com/kannagi0303/gpui-vitra.git", rev = "c4f7c4ef7c0abdc3ebc90f5f0284f3bb16ecc8c9", optional = true }
 gpui = { version = "=0.3.0", optional = true }
-gpui_platform_windows = { version = "=0.3.0", optional = true }
 gpui-component = { version = "1.0.0", optional = true }
-gpui-base = { version = "1.0.0", optional = true, default-features = false, features = ["gpui-pre"] }
 gpui-kit-assets = { version = "1.0.0", optional = true }
 smol = { version = "2", optional = true }
 localeyaml.workspace = true
@@ -98,6 +96,3 @@ windows-sys.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
 winres.workspace = true
-
-[patch.crates-io]
-gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }

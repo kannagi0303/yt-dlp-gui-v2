@@ -70,13 +70,14 @@ impl WindowFrame {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .bg(if !cx.theme().is_dark() {
-                crate::app::gpui_preferences::light_panel(accent)
-            } else if background == BackgroundLight::Solid {
-                crate::app::gpui_preferences::dark_panel(accent, layers.progress)
-            } else {
-                crate::app::gpui_preferences::dark_panel(accent, 1.)
-            })
+            .bg(gpui_vitra::theme::Palette::current(cx).panel(
+                cx.theme().is_dark(),
+                if background == BackgroundLight::Solid {
+                    layers.progress
+                } else {
+                    1.
+                },
+            ))
             .child(self.wheel.listener())
             .children(backdrop)
             .when(style == crate::infrastructure::InterfaceStyle::Glass, |d| {

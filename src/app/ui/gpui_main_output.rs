@@ -86,17 +86,11 @@ impl OutputRow {
                     .min_w_0()
                     .h_full()
                     .when(glass, |d| d.child(material::field_panel()))
-                    .child(
-                        Input::new(&self.path)
-                            .readonly(true)
-                            .cleanable(false)
-                            .size_full()
-                            .appearance(!glass)
-                            .rounded(px(0.))
-                            .text_size(px(material::FIELD_FONT * scale))
-                            .px(material::FIELD_SIZE.input_px())
-                            .py_0(),
-                    ),
+                    .child(material::field_input(
+                        Input::new(&self.path).readonly(true).cleanable(false),
+                        scale,
+                        glass,
+                    )),
             );
         if let Some(picker) = DownloadContainerPicker::resolve(state) {
             let auto = state.languages.current().scope("output").text("Auto");

@@ -10,7 +10,7 @@ use crate::app::{
     language::text,
     state::MusicMixMode,
     ui::{
-        controls::{Button, progress},
+        controls::{Button, progress, slider},
         gpui_template,
     },
     widgets::url_input::accent_blue_rgb,
@@ -19,7 +19,6 @@ use gpui::{
     AnyElement, App, Context, Entity, Subscription, Window, div, prelude::*, px, relative, rgb,
     rgba,
 };
-use gpui_base::slider::{Slider as BaseSlider, SliderIndicator, SliderThumb, SliderTrack};
 use gpui_component::{
     ActiveTheme,
     button::Button as ComponentButton,
@@ -122,7 +121,7 @@ impl Controls {
         let button = |id: &'static str, selected: bool, content: AnyElement| {
             Button::new(id)
                 .scale(scale)
-                .player(height, selected.then(|| accent.into()), content)
+                .round(height, selected.then(|| accent.into()), content)
         };
         let dt = self.tick.elapsed().as_secs_f32().min(0.05);
         self.tick = Instant::now();
@@ -392,45 +391,36 @@ impl Controls {
                         })
                 };
                 let dragging = state.music_seek_drag_ratio().is_some();
-                let track =
-                    SliderIndicator::new(&self.seek)
-                        .relative()
+                let track = slider::rail(
+                    &self.seek,
+                    unit(4.),
+                    glass,
+                    rgb(if dark { 0x454545 } else { 0xe6e6e6 }),
+                )
+                .group_hover("music-seek", |s| s.h(unit(5.)))
+                .children(
+                    playable
+                        .map(|range| band(range, rgba(u32::from_be_bytes([r, g, b, 84])), true)),
+                )
+                .children(played.map(|range| band(range, accent, false)))
+                .children(mix.map(|range| band(range, rgb(0xf2a83a), true)))
+                .child(
+                    div()
+                        .absolute()
+                        .left(relative(ratio))
+                        .w_0()
+                        .h_full()
                         .flex()
                         .items_center()
-                        .w_full()
-                        .h(unit(4.))
-                        .group_hover("music-seek", |s| s.h(unit(5.)))
-                        .rounded_full()
-                        .bg(progress::rail(
-                            glass,
-                            rgb(if dark { 0x454545 } else { 0xe6e6e6 }),
-                        ))
-                        .children(playable.map(|range| {
-                            band(range, rgba(u32::from_be_bytes([r, g, b, 84])), true)
-                        }))
-                        .children(played.map(|range| band(range, accent, false)))
-                        .children(mix.map(|range| band(range, rgb(0xf2a83a), true)))
+                        .justify_center()
                         .child(
-                            div()
-                                .absolute()
-                                .left(relative(ratio))
-                                .w_0()
-                                .h_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(
-                                    SliderThumb::new(&self.seek)
-                                        .start(false)
-                                        .flex_none()
-                                        .rounded_full()
-                                        .bg(progress::segment(glass, accent))
-                                        .size(unit(if dragging { 12. } else { 9. }))
-                                        .when(!dragging, |s| {
-                                            s.group_hover("music-seek", |s| s.size(unit(11.)))
-                                        }),
-                                ),
-                        );
+                            slider::thumb(&self.seek, glass, accent)
+                                .size(unit(if dragging { 12. } else { 9. }))
+                                .when(!dragging, |s| {
+                                    s.group_hover("music-seek", |s| s.size(unit(11.)))
+                                }),
+                        ),
+                );
                 let hint = seek_range_hover_text(&ranges, duration);
                 div()
                     .size_full()
@@ -450,16 +440,7 @@ impl Controls {
                                 })
                             })
                             .child(
-                                BaseSlider::new(&self.seek)
-                                    .track_focus(&self.seek_focus)
-                                    .size_full()
-                                    .child(
-                                        SliderTrack::new(&self.seek)
-                                            .flex()
-                                            .items_center()
-                                            .size_full()
-                                            .child(track),
-                                    ),
+                                slider::horizontal(&self.seek, track).track_focus(&self.seek_focus),
                             ),
                     )
                     .into_any_element()

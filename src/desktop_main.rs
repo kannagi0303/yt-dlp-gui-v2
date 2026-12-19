@@ -1,5 +1,5 @@
 use crate::infrastructure;
-use gpui::{AppContext, Application, Bounds, WindowBounds, WindowOptions, point, px, size};
+use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, point, px, size};
 use gpui_component::{Root, TitleBar};
 
 use crate::infrastructure::{AppConfig, WindowPosition, WindowSize};
@@ -101,52 +101,47 @@ pub(super) fn run() -> Result<(), String> {
     }
     let startup =
         StartupWindowOptions::from_config(&config, infrastructure::runtime_window_title());
-    let platform = gpui_platform_windows::WindowsPlatform::new(false).map_err(|e| e.to_string())?;
     let failure = std::rc::Rc::new(std::cell::RefCell::new(None));
     let error = failure.clone();
-    Application::with_platform(std::rc::Rc::new(platform))
-        .with_assets(gpui_kit_assets::AllAssets)
-        .run(move |cx| {
-            gpui_component::init(cx);
-            let preferred = startup
-                .window_size
-                .map(|s| size(px(s.width), px(s.height)))
-                .unwrap_or_else(|| {
-                    let factor = ui_scale_factor(startup.ui_scale_percent);
-                    size(px(480. * factor), px(280. * factor))
-                });
-            let bounds = match startup.window_position {
-                Some(p) => Bounds::new(point(px(p.x), px(p.y)), preferred),
-                None => Bounds::centered(None, preferred, cx),
-            };
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..TitleBar::window_options()
-            };
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit()
-                }
-            })
-            .detach();
-            let open = cx.open_window(options, move |window, cx| {
-                window.set_window_title(&startup.window_title);
-                let view = cx.new(|cx| {
-                    crate::app::ui::desktop::Desktop::new(config, tool_paths, window, cx)
-                });
-                cx.new(|cx| Root::new(view, window, cx))
+    gpui_vitra::Vitra::run(move |cx| {
+        let preferred = startup
+            .window_size
+            .map(|s| size(px(s.width), px(s.height)))
+            .unwrap_or_else(|| {
+                let factor = ui_scale_factor(startup.ui_scale_percent);
+                size(px(480. * factor), px(280. * factor))
             });
-            cx.spawn(async move |cx| {
-                if let Err(e) = open.await {
-                    infrastructure::record_startup_error("gpui", e.to_string());
-                    *error.borrow_mut() = Some(e.to_string());
-                    cx.update(|cx| cx.quit());
-                } else {
-                    cx.update(|cx| cx.activate(true));
-                }
-            })
-            .detach();
+        let bounds = match startup.window_position {
+            Some(p) => Bounds::new(point(px(p.x), px(p.y)), preferred),
+            None => Bounds::centered(None, preferred, cx),
+        };
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..TitleBar::window_options()
+        };
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit()
+            }
+        })
+        .detach();
+        let open = cx.open_window(options, move |window, cx| {
+            window.set_window_title(&startup.window_title);
+            let view =
+                cx.new(|cx| crate::app::ui::desktop::Desktop::new(config, tool_paths, window, cx));
+            cx.new(|cx| Root::new(view, window, cx))
         });
+        cx.spawn(async move |cx| {
+            if let Err(e) = open.await {
+                infrastructure::record_startup_error("gpui", e.to_string());
+                *error.borrow_mut() = Some(e.to_string());
+                cx.update(|cx| cx.quit());
+            } else {
+                cx.update(|cx| cx.activate(true));
+            }
+        })
+        .detach();
+    })?;
     let result = failure.take().map_or(Ok(()), Err);
     infrastructure::cleanup_applied_update();
     if let Ok((config, tools)) = AppConfig::load_runtime() {

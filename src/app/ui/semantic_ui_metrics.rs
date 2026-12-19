@@ -1,4 +1,12 @@
 //! Dev control dimensions shared by GPUI page templates.
+pub(super) use gpui_vitra::theme::metrics::{
+    ACTION_HEIGHT, ICON_TEXT_MIN_WIDTH as STANDARD_ICON_TEXT_BUTTON_WIDTH_MINIMUM,
+    ROUND_INSET as MAIN_MUSIC_ROUND_BUTTON_RADIUS_INSET,
+};
+use gpui_vitra::theme::metrics::{
+    FIELD_HEIGHT as ITEM_CARD_FIELD_ROW_HEIGHT, HAIRLINE as STANDARD_PAINT_HAIRLINE_STROKE_WIDTH,
+};
+
 pub(super) fn main_section_vertical_spacing() -> f32 {
     MAIN_SECTION_VERTICAL_SPACING
 }
@@ -56,16 +64,6 @@ pub(super) fn main_music_player_analysis_pearl_max_lift() -> f32 {
 }
 pub(super) fn main_music_player_volume_popup_width() -> f32 {
     MAIN_MUSIC_PLAYER_VOLUME_POPUP_WIDTH
-}
-pub(super) fn music_button_fill_alpha(active: bool, pressed: bool, hovered: bool) -> u8 {
-    match (active, pressed, hovered) {
-        (true, true, _) => MAIN_MUSIC_BUTTON_ACTIVE_PRESSED_FILL_ALPHA,
-        (true, false, true) => MAIN_MUSIC_BUTTON_ACTIVE_HOVER_FILL_ALPHA,
-        (true, false, false) => MAIN_MUSIC_BUTTON_ACTIVE_FILL_ALPHA,
-        (false, true, _) => MAIN_MUSIC_BUTTON_PRESSED_FILL_ALPHA,
-        (false, false, true) => MAIN_MUSIC_BUTTON_HOVER_FILL_ALPHA,
-        (false, false, false) => MAIN_MUSIC_BUTTON_IDLE_FILL_ALPHA,
-    }
 }
 pub(super) fn main_missing_yt_dlp_callout_width() -> f32 {
     MAIN_MISSING_YT_DLP_CALLOUT_WIDTH
@@ -159,8 +157,6 @@ pub(super) fn titlebar_app_title_font_size() -> f32 {
 pub(super) fn titlebar_separator_stroke_width() -> f32 {
     standard_paint_hairline_stroke_width()
 }
-pub(super) const ACTION_HEIGHT: f32 = 25.0;
-pub(super) const STANDARD_ICON_TEXT_BUTTON_WIDTH_MINIMUM: f32 = 64.0;
 pub(super) const MAIN_INLINE_CONTROL_GAP_SCALE_FROM_ITEM_SPACING: f32 = 0.5;
 // Dev uses egui 0.37 Spacing::interact_size.y for the player and volume slider.
 // Keep all player geometry in logical points until the GPUI element boundary.
@@ -171,14 +167,8 @@ pub(super) const MAIN_MUSIC_LYRICS_FONT_SIZE_DELTA_FROM_BODY: f32 = 4.5;
 pub(super) const MAIN_MUSIC_LYRICS_ROW_EXTRA_HEIGHT_FROM_TEXT_METRICS: f32 = 8.0;
 pub(super) const MAIN_MUSIC_SEEK_BAR_HORIZONTAL_INSET: f32 = 2.0;
 pub(super) const MAIN_MUSIC_PLAYER_CONTROL_SPACING_MINIMUM: f32 = 8.0;
-pub(super) const MAIN_MUSIC_ROUND_BUTTON_RADIUS_INSET: f32 = 1.0;
 pub(super) const MAIN_MUSIC_PLAYBACK_ICON_SCALE_FROM_BUTTON: f32 = 0.64;
 pub(super) const MAIN_MUSIC_STAGE_LABEL_SCALE_FROM_BUTTON: f32 = 0.46;
-pub(super) const MAIN_MUSIC_BUTTON_IDLE_STROKE_ALPHA: u8 = 54;
-pub(super) const MAIN_MUSIC_BUTTON_HOVER_STROKE_ALPHA: u8 = 88;
-pub(super) const MAIN_MUSIC_BUTTON_ACTIVE_STROKE_ALPHA: u8 = 154;
-pub(super) const MAIN_MUSIC_BUTTON_IDLE_FOREGROUND_ALPHA: u8 = 216;
-pub(super) const MAIN_MUSIC_BUTTON_HOVER_FOREGROUND_ALPHA: u8 = 244;
 pub(super) const MAIN_MISSING_YT_DLP_CALLOUT_VERTICAL_OFFSET_FROM_ANCHOR: f32 = 6.0;
 pub(super) fn item_card_thumbnail_width() -> f32 {
     ITEM_CARD_THUMBNAIL_WIDTH
@@ -217,12 +207,6 @@ const MAIN_MUSIC_PLAYER_ANALYSIS_PEARL_RADIUS_GAIN: f32 = 1.35;
 const MAIN_MUSIC_PLAYER_ANALYSIS_PEARL_MAX_LIFT: f32 = 6.5;
 const MAIN_MUSIC_PLAYER_TIME_TEXT_WIDTH: f32 = 108.0;
 const MAIN_MUSIC_PLAYER_VOLUME_POPUP_WIDTH: f32 = 144.0;
-const MAIN_MUSIC_BUTTON_IDLE_FILL_ALPHA: u8 = 42;
-const MAIN_MUSIC_BUTTON_HOVER_FILL_ALPHA: u8 = 76;
-const MAIN_MUSIC_BUTTON_PRESSED_FILL_ALPHA: u8 = 104;
-const MAIN_MUSIC_BUTTON_ACTIVE_FILL_ALPHA: u8 = 68;
-const MAIN_MUSIC_BUTTON_ACTIVE_HOVER_FILL_ALPHA: u8 = 96;
-const MAIN_MUSIC_BUTTON_ACTIVE_PRESSED_FILL_ALPHA: u8 = 124;
 const MAIN_MISSING_YT_DLP_CALLOUT_WIDTH: f32 = 320.0;
 const MUSIC_COMPACT_ROW_HEIGHT: f32 = 40.0;
 const MUSIC_COMPACT_COVER_SIZE: f32 = 32.0;
@@ -238,11 +222,9 @@ pub(super) const SINGLE_MODE_INFO_LABEL_TO_VALUE_HORIZONTAL_GAP: f32 = 2.0;
 const SINGLE_MODE_INFO_BOTTOM_MARGIN: f32 = 4.0;
 const SINGLE_MODE_RIGHT_INFO_VISIBLE_LINE_COUNT: usize = 8;
 const SINGLE_MODE_THUMBNAIL_ASPECT_RATIO: f32 = 16.0 / 9.0;
-const ITEM_CARD_FIELD_ROW_HEIGHT: f32 = 18.0;
 const ITEM_CARD_FIELD_ROW_VERTICAL_PADDING: f32 = 0.0;
 const ITEM_CARD_DETAIL_ROW_GAP: f32 = 3.0;
 const ITEM_CARD_OUTPUT_CONTAINER_PICKER_WIDTH: f32 = 68.0;
-const STANDARD_PAINT_HAIRLINE_STROKE_WIDTH: f32 = 1.0;
 const ITEM_CARD_THUMBNAIL_WIDTH: f32 = 128.0;
 const ITEM_CARD_THUMBNAIL_HEIGHT_RATIO_FROM_WIDTH: f32 = 9.0 / 16.0;
 
@@ -250,18 +232,8 @@ const SETTINGS_FORM_SECTION_BEFORE_TITLE_VERTICAL_SPACING: f32 = 2.0;
 const SETTINGS_FORM_SECTION_AFTER_SEPARATOR_VERTICAL_SPACING: f32 = 2.0;
 const SETTINGS_FORM_SECTION_AFTER_BODY_VERTICAL_SPACING: f32 = 8.0;
 const ITEM_CARD_DETAIL_COLUMN_GAP: f32 = 3.0;
-const ITEM_CARD_ICON_BUTTON_CORNER_RADIUS: f32 = 2.0;
-const ITEM_CARD_DOWNLOAD_ICON_HEIGHT_REDUCTION_FROM_ROW_HEIGHT: f32 = 2.0;
-const ITEM_CARD_DOWNLOAD_ICON_SIZE_MINIMUM: f32 = 10.0;
 pub(super) fn item_card_detail_column_gap() -> f32 {
     ITEM_CARD_DETAIL_COLUMN_GAP
-}
-pub(super) fn item_card_icon_button_corner_radius() -> f32 {
-    ITEM_CARD_ICON_BUTTON_CORNER_RADIUS
-}
-pub(super) fn item_card_download_icon_size_for_row_height(row_height: f32) -> f32 {
-    (row_height - ITEM_CARD_DOWNLOAD_ICON_HEIGHT_REDUCTION_FROM_ROW_HEIGHT)
-        .max(ITEM_CARD_DOWNLOAD_ICON_SIZE_MINIMUM)
 }
 
 const ADVANCE_FORM_STANDARD_TEXT_FIELD_WIDTH: f32 = 280.0;

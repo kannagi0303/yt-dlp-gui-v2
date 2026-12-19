@@ -13,7 +13,7 @@ use crate::app::{
 };
 use gpui::{App, IntoElement, Styled, Window, canvas, fill, rgba};
 use gpui_component::ActiveTheme;
-use gpui_renderer_d3d11::AuraLayer;
+use gpui_vitra::AuraLayer;
 use std::{
     cell::Cell,
     rc::Rc,

@@ -1,4 +1,3 @@
-use super::super::controls::SelectionControl;
 use super::super::{controls::Button as UiButton, material};
 use crate::app::{language::text, state::AppState};
 use gpui::{AnyElement, App, Div, Entity, SharedString, Window, div, prelude::*, px};
@@ -7,6 +6,7 @@ use gpui_component::{
     button::Button,
     input::{Input, InputEvent, InputState},
 };
+use gpui_vitra::controls::{Checkbox, Select};
 use std::collections::HashMap;
 
 // Component updates share a worker. Track only the initiating UI control,
@@ -129,14 +129,18 @@ impl View {
         label: impl Into<SharedString>,
         checked: bool,
         change: impl Fn(&mut AppState, bool) + 'static,
-    ) -> SelectionControl {
+    ) -> Checkbox {
         let model = self.model.clone();
-        SelectionControl::checkbox(id.into(), label.into(), checked, move |value, cx| {
-            model.update(cx, |s, cx| {
-                change(s, value);
-                cx.notify();
+        let id: SharedString = id.into();
+        Checkbox::new(id)
+            .label(label)
+            .checked(checked)
+            .on_change(move |value, _, cx| {
+                model.update(cx, |s, cx| {
+                    change(s, value);
+                    cx.notify();
+                })
             })
-        })
     }
 }
 pub fn row() -> Div {
@@ -354,20 +358,21 @@ impl Fields {
                 "proxy" | "impersonate" | "rate" | "cookie-path" | "limit" | "scale"
             ) || id.starts_with("path-"));
         let square = page_panel || settings_panel;
-        let editor = Input::new(&input)
-            .appearance(!(square && glass))
-            .rounded(px(if square { 0. } else { material::WINDOW_RADIUS }))
-            .text_size(px(material::FIELD_FONT * v.scale))
-            .px(if square {
-                material::FIELD_SIZE.input_px()
-            } else {
-                px(6. * v.scale)
-            })
-            .py_0()
-            .disabled(id == "cookie-path")
-            .readonly(change.is_none())
-            .cleanable(false)
-            .size_full();
+        let input = Input::new(&input);
+        let editor = if square {
+            material::field_input(input, v.scale, glass)
+        } else {
+            input
+                .appearance(true)
+                .rounded(px(material::WINDOW_RADIUS))
+                .text_size(px(material::FIELD_FONT * v.scale))
+                .px(px(6. * v.scale))
+                .py_0()
+                .size_full()
+        }
+        .disabled(id == "cookie-path")
+        .readonly(change.is_none())
+        .cleanable(false);
         if settings_panel {
             material::field_surface(editor, glass).into_any_element()
         } else {
@@ -408,46 +413,17 @@ pub fn choice_menu<T: Clone + PartialEq + 'static>(
     display: Option<String>,
     tooltip: Option<String>,
 ) -> Div {
-    use gpui_component::menu::PopupMenuItem;
-    let items: Vec<_> = items.into_iter().collect();
-    let label = display
-        .or_else(|| {
-            items
-                .iter()
-                .find(|(t, _)| *t == current)
-                .map(|(_, label)| label.clone())
-        })
-        .unwrap_or_default();
     let owner = v.model.clone();
     div().min_w_0().max_w_full().child(
-        UiButton::new(key)
-            .scale(v.scale)
-            .compact_surface()
-            .py_0()
-            .h(px(v.height()))
-            .px(px(8. * v.scale))
-            .min_w(px(100. * v.scale))
-            .max_w_full()
-            .label(label)
-            .when_some(tooltip, |b, hint| b.tooltip(hint))
-            .dropdown_caret(true)
-            .dropdown_menu(move |mut menu, _, _| {
-                for (value, label) in &items {
-                    let target = owner.clone();
-                    let value = value.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(label.clone())
-                            .checked(value == current)
-                            .on_click(move |_, _, cx| {
-                                target.update(cx, |s, cx| {
-                                    set(s, value.clone());
-                                    cx.notify();
-                                })
-                            }),
-                    )
-                }
-                menu
-            }),
+        Select::new(key, current, items, move |value, _, cx| {
+            owner.update(cx, |s, cx| {
+                set(s, value);
+                cx.notify();
+            })
+        })
+        .scale(v.scale)
+        .when_some(display, |b, text| b.label(text))
+        .when_some(tooltip, |b, hint| b.tooltip(hint)),
     )
 }
 

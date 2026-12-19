@@ -142,15 +142,7 @@ impl MainUrlRow {
                     .min_w_0()
                     .h_full()
                     .when(glass, |d| d.child(material::field_panel()))
-                    .child(
-                        editor
-                            .size_full()
-                            .appearance(!glass)
-                            .rounded(px(0.))
-                            .text_size(px(material::FIELD_FONT * scale))
-                            .px(material::FIELD_SIZE.input_px())
-                            .py_0(),
-                    ),
+                    .child(material::field_input(editor, scale, glass)),
             )
             .child(toggle)
             .child(start);

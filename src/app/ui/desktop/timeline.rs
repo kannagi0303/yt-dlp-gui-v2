@@ -1,10 +1,9 @@
-use super::super::controls::progress;
+use super::super::controls::{progress, slider};
 use super::controls::*;
 use crate::app::state::AppState;
 use crate::domain::{ChapterOption, format_download_range_timestamp as stamp};
 use gpui::{AnyElement, App, Entity, Window, canvas, div, prelude::*};
 use gpui::{px, relative};
-use gpui_base::slider::{Slider, SliderIndicator, SliderThumb, SliderTrack};
 use gpui_component::ActiveTheme;
 use gpui_component::slider::{SliderEvent, SliderState, SliderValue};
 use std::cell::Cell;
@@ -138,14 +137,7 @@ pub(super) fn render(
             .rounded(px(2.))
             .bg(progress::segment(glass, color.to_rgb()))
     };
-    let mut track = SliderIndicator::new(&slider)
-        .relative()
-        .w_full()
-        .h(px(6.))
-        .flex()
-        .items_center()
-        .rounded_full()
-        .bg(progress::rail(glass, cx.theme().border.to_rgb()));
+    let mut track = slider::rail(&slider, px(6.), glass, cx.theme().border.to_rgb());
     for (a, b) in draft
         .selection
         .grouped_selected_chapter_spans(chapters.len())
@@ -229,16 +221,8 @@ pub(super) fn render(
             ),
         );
     }
-    track = track.child(
-        position(value).child(
-            SliderThumb::new(&slider)
-                .start(false)
-                .flex_none()
-                .rounded_full()
-                .size(px(12.))
-                .bg(progress::segment(glass, accent.to_rgb())),
-        ),
-    );
+    track = track
+        .child(position(value).child(slider::thumb(&slider, glass, accent.to_rgb()).size(px(12.))));
     Some(
         col()
             .flex_none()
@@ -262,15 +246,7 @@ pub(super) fn render(
                                 .absolute()
                                 .size_full(),
                             )
-                            .child(
-                                Slider::new(&slider).size_full().child(
-                                    SliderTrack::new(&slider)
-                                        .size_full()
-                                        .flex()
-                                        .items_center()
-                                        .child(track),
-                                ),
-                            ),
+                            .child(slider::horizontal(&slider, track)),
                     )
                     .child(
                         row()

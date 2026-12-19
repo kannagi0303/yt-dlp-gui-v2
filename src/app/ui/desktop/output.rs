@@ -88,17 +88,11 @@ pub(super) fn render(
     let h = px(metrics::item_card_field_row_height() * v.scale);
     let name = standard_card::filename(enabled, progress, cx)
         .id(format!("name-{id}"))
-        .child(
-            Input::new(&input)
-                .cleanable(false)
-                .readonly(!enabled)
-                .appearance(false)
-                .rounded(px(0.))
-                .text_size(px(material::FIELD_FONT * v.scale))
-                .px(material::FIELD_SIZE.input_px())
-                .py_0()
-                .size_full(),
-        )
+        .child(material::field_input(
+            Input::new(&input).cleanable(false).readonly(!enabled),
+            v.scale,
+            true,
+        ))
         .when_some(conflict, |d, p| {
             d.border_1()
                 .border_color(cx.theme().danger)
