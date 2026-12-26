@@ -194,19 +194,25 @@ impl Titlebar {
                 WindowControlArea::Min => "window-min",
                 _ => "window-max",
             };
-            row = row.child(
-                caption(id, 34.)
-                    .accessibility_label(titlebar.text(hint))
-                    .window_control_area(area)
+            let button = caption(id, 34.)
+                .accessibility_label(titlebar.text(hint))
+                .window_control_area(area)
+                .child(icon(symbol, metrics::titlebar_window_button_icon_size()));
+            // Windows handles both maximize and restore through HTMAXBUTTON.
+            // Consuming mouse-down here prevents GPUI from recording the press.
+            let button = if cfg!(windows) && matches!(area, WindowControlArea::Max) {
+                button
+            } else {
+                button
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .child(icon(symbol, metrics::titlebar_window_button_icon_size()))
                     .on_click(move |_, window, _| match area {
                         WindowControlArea::Min => window.minimize_window(),
                         WindowControlArea::Max => window.zoom_window(),
                         WindowControlArea::Close => window.remove_window(),
                         _ => {}
-                    }),
-            );
+                    })
+            };
+            row = row.child(button);
         }
         row
     }

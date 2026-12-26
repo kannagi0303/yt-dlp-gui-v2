@@ -1,6 +1,7 @@
 pub(crate) mod audio_queue_snapshot;
 mod download_container;
 mod download_range;
+pub(crate) mod format_solver;
 mod gallery;
 mod gallery_download_range;
 pub use gallery_download_range::GalleryDownloadRange;
@@ -9,6 +10,7 @@ pub use gallery_download_range::parse_gallery_date;
 mod gallery_metadata;
 mod gallery_source_scope;
 mod models;
+pub(crate) mod standard_formats;
 mod persistent_item_id;
 pub use persistent_item_id::PersistentItemId;
 pub(crate) mod queue_preview;

@@ -1,4 +1,5 @@
-import { get, writable } from 'svelte/store';
+import { requestRecognition } from '../shared/recognition-client.js';
+import { downloadSourceKey } from '../shared/download-identity.js';
 import { validateUrl } from '../shared/url-validation.js';
 import { builtinSiteIconPath } from '../shared/builtin-site-icons.js';
 import { galleryPostGroups, galleryAlbumPayload } from '../shared/gallery-post-groups.js';
@@ -12,7 +13,7 @@ import {
   galleryNativeRequests,
 } from '../shared/gallery-download-mode.js';
 import { normalizeRecognitionForAnalysis } from '../shared/analysis-backend-routing.js';
-import { completeBackendFailure, pendingBackendAnalyses, shouldAcceptBackendUpdate } from '../shared/analysis-state.js';
+import { analysisIssues, canRetryAnalysis, completeBackendFailure, pendingBackendAnalyses, shouldAcceptBackendUpdate } from '../shared/analysis-state.js';
 import {
   buildDownloadRequest,
   pageDownloadScope,
@@ -34,9 +35,9 @@ import { rangeForTimeline, timelineRange } from '../shared/gallery-timeline-rang
 import { optionsSourceUrl } from '../options/options-source.js';
 
 import { galleryItemLocked, galleryOutputRecord, itemOutputRecord, itemTaskState, videoItemLocked } from './popup-view-model.js';
+import { DEFAULT_PLAYLIST_SIZE, PLAYLIST_SIZE_KEY, normalizePlaylistSize } from '../shared/playlist-settings.js';
 
 const ANALYSIS_EVENT = 'YT_DLP_GUI_ANALYSIS_EVENT';
-const PLAYLIST_ITEM_LIMIT = 32;
 
 function initialState() {
   return {
@@ -45,13 +46,13 @@ function initialState() {
     recognitionPending: true,
     analysis: null,
     unifiedAnalysis: null,
-    analysisStorageScope: null,
     analysisByBackend: { y: null, g: null },
     analysisErrors: { y: '', g: '' },
     selectionsByBackend: { y: new Set(), g: new Set() },
     knownCountsByBackend: { y: 0, g: 0 },
     busy: false,
     analysisRunning: false,
+    analysisStopping: false,
     downloadRunning: false,
     currentTask: { state: 'idle' },
     browserDownloadTask: { state: 'idle' },
@@ -65,7 +66,8 @@ function initialState() {
     choices: {},
     removedQueueItems: null,
     playlistScope: 'current',
-    playlistSelectable: false,
+    playlistSize: DEFAULT_PLAYLIST_SIZE,
+    pendingPlaylistIndex: null,
     outputDirectory: '',
     galleryDownloadMode: 'browser-files',
     galleryModes: {},
@@ -86,8 +88,29 @@ function initialState() {
   };
 }
 
-function nativeRequest(request) {
-  return chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_NATIVE_REQUEST', request }).then(response => {
+// Only selected specifications cross the native boundary. No player URLs or ranking hints.
+function pageSelection(item, choice, saved) {
+  const override = savedChoiceForPopupItem(item, saved);
+  const manual = Boolean(override.videoFormat || override.audioFormat);
+  const spec = id => {
+    const row = item.formats.find(format => format.id === id);
+    if (!row) return null;
+    const { kind, ext, codec, resolution, fps, dynamicRange, audioCodec, language, sampleRate } = row;
+    return { id, kind, ext, codec, resolution, fps, dynamicRange, audioCodec, language, sampleRate };
+  };
+  // An MKV forced by thumbnail embedding must survive a switch to WebM tracks.
+  const explicitOutput = override.outputFormat === choice.outputFormat
+    || (choice.thumbnailMode === 'embed' && choice.outputFormat === 'mkv');
+  return { id: item.id, manual, explicitOutput,
+    ...(manual && { video: spec(choice.videoFormatId), audio: spec(choice.audioFormatId) }) };
+}
+
+function downloadView({ unifiedAnalysis, choices, removedQueueItems, galleryModes, galleryRanges, selectionsByBackend }) {
+  return { unifiedAnalysis, choices, removedQueueItems, galleryModes, galleryRanges, selectedGallery: [...selectionsByBackend.g] };
+}
+
+function nativeRequest(request, view) {
+  return chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_NATIVE_REQUEST', request, downloadView: view }).then(response => {
     if (!response?.ok) {
       const error = new Error(response?.message || t('hostRejected'));
       error.helpUrl = response?.helpUrl || '';
@@ -98,53 +121,75 @@ function nativeRequest(request) {
 }
 
 export function createPopupController() {
-  const state = writable(initialState());
-  let matcherWorker;
-  const matcherIndexUrl = chrome.runtime.getURL('resources/extractor-index.json');
   let recognitionRevision = 0;
   let restoreRevision = 0;
-  let matcherFailure = '';
+  const dismissedErrors = new Map();
+  let analysisCommandPending = false;
+
   let destroyed = false;
 
-  const patch = values => state.update(current => ({ ...current, ...values }));
+  let snapshot = initialState();
+  const currentState = () => snapshot;
+  const listeners = new Set();
+  function subscribe(listener) {
+    listeners.add(listener);
+    listener(snapshot);
+    return () => listeners.delete(listener);
+  }
+  const patch = values => {
+    snapshot = { ...snapshot, ...values };
+    listeners.forEach(listener => listener(snapshot));
+  };
   const pageSource = createPopupPageSource({
     captureSnapshot: capturePagePreview,
     onPage(tab, changed, documentReset) {
-      patch({ sourceTabId: tab.id, sourceUrl: tab.url || '' });
-      if (!changed) return;
-      const current = get(state);
+      const source = { sourceTabId: tab.id, sourceUrl: tab.url || '' };
+      if (!changed && downloadSourceKey(source.sourceUrl) === downloadSourceKey(currentState().sourceUrl)) return patch(source);
+      const current = currentState();
+      const releaseAnalysisLock = analysisCommandPending;
+      analysisCommandPending = false;
+      dismissedErrors.clear();
       patch({
+        ...source, currentTask: { state: 'idle' }, browserDownloadTask: { state: 'idle' },
+        downloadRunning: false, taskNotice: false,
         pageResetRevision: current.pageResetRevision + (documentReset ? 1 : 0),
         sourcePageSnapshot: null,
         sourcePageTitle: '',
         sourceSiteIconUrl: chrome.runtime.getURL(builtinSiteIconPath(tab.url || '') || 'resources/site-icons/Web.svg'),
         analysisRunning: false,
-        busy: current.analysisRunning ? false : current.busy,
+        analysisStopping: false,
+        busy: releaseAnalysisLock ? false : current.busy,
         messageText: '', messageError: false, helpUrl: '',
       });
+      void restoreTask().catch(error => console.warn('[download-status]', error?.name || 'Error'));
       void recognizeUrl(tab.url || '').catch(error => {
-        if (!destroyed && get(state).sourceUrl === (tab.url || '')) message(error.message, true);
+        if (!destroyed && currentState().sourceUrl === (tab.url || '')) message(error.message, true);
       });
     },
-    onSnapshot(tab, snapshot) {
+    onSnapshot(tab, snapshot, youtube) {
+      if (youtube) {
+        // Tab titles may still describe the previous video after SPA navigation.
+        // Retain good fields on same-page refreshes only (onPage clears them).
+        const previous = currentState().sourcePageSnapshot;
+        const title = snapshot.title?.trim() || previous?.title || '';
+        const images = snapshot.thumbnailUrl || snapshot.thumbnailCandidates?.length ? snapshot : previous;
+        patch({ sourcePageTitle: title, sourcePageSnapshot: {
+          ...snapshot, title, thumbnailUrl: images?.thumbnailUrl,
+          thumbnailCandidates: images?.thumbnailCandidates,
+          mediaDurationSeconds: snapshot.mediaDurationSeconds ?? previous?.mediaDurationSeconds,
+          creator: snapshot.creator || previous?.creator,
+        } });
+        return;
+      }
       patch({ sourcePageSnapshot: snapshot,
         sourcePageTitle: String(snapshot?.title || tab.title || '').trim() });
     },
     onError(error) { message(error.message, true); },
   });
 
-  const onMatcherError = event => {
-    matcherFailure = event.message || t('matcherIndexLoadFailed');
-    if (destroyed) return;
-    patch({
-      recognized: null,
-      recognitionPending: false,
-      recognitionText: matcherFailure,
-      recognitionVisible: true,
-    });
-  };
-  const message = (text = '', error = false, helpUrl = '') => patch({
+  const message = (text = '', error = false, helpUrl = '', taskNotice = false) => patch({
     messageText: text,
+    taskNotice,
     messageError: error,
     helpUrl,
   });
@@ -152,8 +197,8 @@ export function createPopupController() {
     const detail = String(rawMessage || '').trim();
     message(t('analysisFailed', { message: detail }), true, helpUrl);
   };
-  const scopedStorageKey = (prefix, current = get(state)) =>
-    `${prefix}:tab:${current.sourceTabId}:${current.analysisStorageScope ?? current.playlistScope}:${pageCacheUrl(current.sourceUrl)}`;
+  const scopedStorageKey = (prefix, current = currentState()) =>
+    `${prefix}:tab:${current.sourceTabId}:source:${pageCacheUrl(current.sourceUrl)}`;
 
   function persistChoices(choices) {
     patch({ choices });
@@ -161,7 +206,7 @@ export function createPopupController() {
   }
 
   function setSubtitle(index, key) {
-    const current = get(state);
+    const current = currentState();
     const item = current.analysis?.items?.[index];
     if (!item) return;
     const subtitle = subtitleChoices(item).find(option => subtitleTrackKey(option) === key);
@@ -171,7 +216,7 @@ export function createPopupController() {
   }
 
   function setChoice(index, values) {
-    const current = get(state);
+    const current = currentState();
     const item = current.analysis?.items?.[index];
     if (!item || videoItemLocked(current, index)) return;
     const existing = savedChoiceForPopupItem(item, current.choices[index]);
@@ -183,7 +228,7 @@ export function createPopupController() {
   }
 
   function toggleGalleryGroup(index, selected) {
-    const current = get(state);
+    const current = currentState();
     const result = popupResultItems(current).find(item => item.backend === 'g' && item.index === index);
     if (galleryItemLocked(current, result)) return;
     const selectedIndices = new Set(current.selectionsByBackend.g);
@@ -199,7 +244,7 @@ export function createPopupController() {
     });
   }
 
-  function applyPageSnapshotFallback(data, current = get(state)) {
+  function applyPageSnapshotFallback(data, current = currentState()) {
     if (current.playlistScope !== 'current' || data.items?.length !== 1 || !current.sourcePageSnapshot) return;
     const item = data.items[0];
     if (!String(item.title || '').trim() && current.sourcePageSnapshot.title) {
@@ -226,16 +271,19 @@ export function createPopupController() {
       return;
     }
     const document = response.data;
-    const current = get(state);
+    const current = currentState();
     const live = current.unifiedAnalysis ? { ok: true, data: current.unifiedAnalysis } : null;
     if (preferFreshUnifiedAnalysisResponse(live, response)?.data !== document) return;
-    patch({ unifiedAnalysis: document,
-      analysisStorageScope: document.request.playlistScope ?? current.analysisStorageScope ?? current.playlistScope });
+    const dismissed = backend => dismissedErrors.has(backend)
+      && dismissedErrors.get(backend) === document.request.startedAt;
+    const playlistScope = document.request.playlistScope ?? current.playlistScope;
+    patch({ unifiedAnalysis: document, playlistScope, scopeLabel: t(scopeLabelKey(current.sourceUrl, playlistScope)) });
+    const issues = analysisIssues(document, t('nativeAnalysisFailed'));
     for (const backend of ['y', 'g']) {
       const group = document[backend === 'y' ? 'yt-dlp' : 'gallery-dl'];
       const status = group?.status || 'pending';
       const info = group?.info || {};
-      const pending = ['pending', 'analyzing'].includes(status);
+      const pending = document.request.status === 'analyzing' && ['pending', 'analyzing'].includes(status);
       const mapped = {
         ...info, items: group?.items || [], backend,
         status, analyzing: pending,
@@ -246,69 +294,61 @@ export function createPopupController() {
         updatedAt: document.request.updatedAt,
       };
       renderBackendAnalysis(backend, mapped);
-      patch({ analysisErrors: { ...get(state).analysisErrors,
-        [backend]: (['failed', 'interrupted'].includes(status) || (status === 'unavailable' && document.request.status === 'unavailable'))
-          ? info.message || document.request.message || t('nativeAnalysisFailed') : '' } });
+      if (dismissed(backend)) issues[backend] = '';
     }
-    const available = ['y', 'g'].filter(backend =>
-      !['notMatched', 'disabled', 'pending', 'unavailable'].includes(document[backend === 'y' ? 'yt-dlp' : 'gallery-dl']?.status));
     const running = document.request.status === 'analyzing';
-    patch({ analysisRunning: running });
-    if (!running && document['yt-dlp']?.info?.playlistRequired) {
-      patch({ playlistScope: 'playlist', playlistSelectable: false, scopeLabel: t('fullPlaylist') });
-    }
-    if (!running && document.request.status === 'notFound') {
+    patch({ analysisRunning: running, analysisErrors: issues });
+    if (!running && document['yt-dlp']?.info?.repeatedPage) {
+      message(t('playlistRepeated'));
+    } else if (!running && document['yt-dlp']?.info?.warning) {
+      message(document['yt-dlp'].info.warning, true);
+    } else if (!running && document.request.status === 'notFound') {
       message(t('noDownloadableMedia'));
-    } else if (!running && document.request.status === 'unavailable') {
-      // The dependency-specific error card provides the installation action.
-      message();
+    } else if (!running && document.request.status === 'unsupported') {
+      message(t('analysisUnsupported'));
     } else if (!running && document.request.status === 'notMatched') {
       patch({ analysis: null, analysisView: 'idle' });
       message(t('noMatchingExtractor'), true);
-    } else if (!running && available.length && !available.some(backend =>
-      get(state).analysisByBackend[backend]?.items?.length)) {
-      const detail = available.map(backend => {
-        const group = document[backend === 'y' ? 'yt-dlp' : 'gallery-dl'];
-        return group?.info?.message || '';
-      }).filter(Boolean).join(' / ');
-      if (detail && !Object.values(get(state).analysisErrors).some(Boolean)) showAnalysisFailure(detail, response.helpUrl);
+    } else if (!running && Object.values(issues).some(Boolean)) {
+      message();
     }
   }
 
   function renderBackendAnalysis(backend, data) {
     if (!['y', 'g'].includes(backend)) return;
-    const current = get(state);
+    const current = currentState();
     if (!shouldAcceptBackendUpdate(current, backend, data)) return;
     if (backend === 'y') applyPageSnapshotFallback(data, current);
     const analysisByBackend = { ...current.analysisByBackend, [backend]: data };
-    const selectedIndices = new Set(current.selectionsByBackend[backend]);
-    const knownCount = current.knownCountsByBackend[backend] || 0;
-    for (let index = knownCount; index < data.items.length; index += 1) {
-      selectedIndices.add(index);
-    }
-    for (const index of selectedIndices) {
-      if (index >= data.items.length) selectedIndices.delete(index);
+    const selectedIndices = new Set(current.selectionsByBackend.g);
+    const knownCount = current.knownCountsByBackend.g || 0;
+    if (backend === 'g') {
+      for (let index = knownCount; index < data.items.length; index += 1) selectedIndices.add(index);
+      for (const index of selectedIndices) {
+        if (index >= data.items.length) selectedIndices.delete(index);
+      }
     }
     const running = Object.values(analysisByBackend).some(result => Boolean(result?.analyzing));
     patch({
       analysisByBackend,
       // Existing yt-dlp settings pages keep an explicit yt-dlp-only projection.
       analysis: analysisByBackend.y,
-      selectionsByBackend: { ...current.selectionsByBackend, [backend]: selectedIndices },
-      knownCountsByBackend: { ...current.knownCountsByBackend, [backend]: Math.max(knownCount, data.items.length) },
+      ...(backend === 'g' && {
+        selectionsByBackend: { ...current.selectionsByBackend, g: selectedIndices },
+        knownCountsByBackend: { ...current.knownCountsByBackend, g: data.items.length },
+      }),
       analysisView: Object.values(analysisByBackend).some(result => result?.items?.length)
         ? 'results' : running ? 'loading' : 'idle',
       analysisRunning: running,
     });
-    if (!data.analyzing && !data.stopped) {
-      const key = `${scopedStorageKey('selection')}${backend === 'g' ? ':g' : ''}`;
-      chrome.storage.session.set({ [key]: [...selectedIndices].sort((a, b) => a - b) });
+    if (backend === 'g' && !data.analyzing && !data.stopped) {
+      chrome.storage.session.set({ [`${scopedStorageKey('selection')}:g`]: [...selectedIndices].sort((a, b) => a - b) });
     }
   }
 
   async function restoreScopedPageState(expectedRevision = recognitionRevision) {
     const expectedRestore = ++restoreRevision;
-    const current = get(state);
+    const current = currentState();
     if (!Number.isInteger(current.sourceTabId) || !current.sourceUrl) return;
     const choicesKey = scopedStorageKey('choices', current);
     const removedKey = scopedStorageKey('removedVideoItems', current);
@@ -318,26 +358,25 @@ export function createPopupController() {
     // popup-owned cache and no second copy of a completed result in local.
     const [saved, snapshot] = await Promise.all([
       chrome.storage.session.get([
-        choicesKey, removedKey, selectionKey, `${selectionKey}:g`, galleryModesKey, scopedStorageKey('galleryRanges', current),
+        choicesKey, removedKey, `${selectionKey}:g`, galleryModesKey, scopedStorageKey('galleryRanges', current),
       ]),
       chrome.runtime.sendMessage({
         type: 'YT_DLP_GUI_ANALYSIS_SNAPSHOT',
         request: {
           sourceTabId: current.sourceTabId,
-          playlistScope: current.analysisStorageScope ?? current.playlistScope,
+          playlistScope: current.playlistScope,
           url: current.sourceUrl,
         },
       }).catch(() => null),
     ]);
     if (destroyed || expectedRevision !== recognitionRevision || expectedRestore !== restoreRevision) return;
-    const previous = get(state);
+    const previous = currentState();
     if (previous.unifiedAnalysis !== current.unifiedAnalysis) return; // A live frame already owns newer state.
     if (previous.sourceTabId !== current.sourceTabId
-        || previous.playlistScope !== current.playlistScope
         || pageCacheUrl(previous.sourceUrl) !== pageCacheUrl(current.sourceUrl)) return;
 
     const restoredSelected = {
-      y: new Set(saved[selectionKey] || []),
+      y: new Set(),
       g: new Set(saved[`${selectionKey}:g`] || []),
     };
     patch({
@@ -347,10 +386,9 @@ export function createPopupController() {
       galleryRanges: saved[scopedStorageKey('galleryRanges', current)] || {},
       selectionsByBackend: restoredSelected,
       knownCountsByBackend: {
-        y: Array.isArray(saved[selectionKey]) ? snapshot?.data?.data?.['yt-dlp']?.items?.length || 0 : 0,
+        y: 0,
         g: Array.isArray(saved[`${selectionKey}:g`]) ? snapshot?.data?.data?.['gallery-dl']?.items?.length || 0 : 0,
       },
-      analysisStorageScope: current.analysisStorageScope ?? current.playlistScope,
       analysisByBackend: { y: null, g: null },
       unifiedAnalysis: null,
       analysisErrors: { y: '', g: '' },
@@ -359,12 +397,14 @@ export function createPopupController() {
   }
 
   function renderTask(task = { state: 'idle' }) {
-    const previous = get(state).currentTask;
+    if (!matchesSource(task)) return;
+    const previous = currentState().currentTask;
     if (previous.id && (!task.id || (task.id !== previous.id && (task.startedAt || 0) < (previous.startedAt || 0)))) return;
     if (task.id && task.id === previous.id && (task.revision || 0) <= (previous.revision || 0)) return;
     const downloadRunning = ['running', 'stopping'].includes(task.state)
-      || ['running', 'stopping'].includes(get(state).browserDownloadTask.state);
+      || ['running', 'stopping'].includes(currentState().browserDownloadTask.state);
     patch({ currentTask: task, downloadRunning });
+    const taskMessage = text => message(text, false, '', true);
     if (task.state === 'running') {
       const percent = Math.max(0, Math.min(100, Number(task.percent) || 0));
       const batch = task.itemCount > 1 ? `${Math.min(task.itemCount, task.itemIndex || task.completedItems + 1)} / ${task.itemCount}` : '';
@@ -374,13 +414,13 @@ export function createPopupController() {
         task.speed,
         task.eta ? t('remaining', { eta: task.eta }) : '',
       ].filter(Boolean).join(' · ');
-      message(`${task.title || t('downloading')} · ${percent.toFixed(0)}%${detail ? ` · ${detail}` : ''}`);
+      taskMessage(`${task.title || t('downloading')} · ${percent.toFixed(0)}%${detail ? ` · ${detail}` : ''}`);
     } else if (task.state === 'stopping') {
-      message(t('downloadStopping'));
+      taskMessage(t('downloadStopping'));
     } else if (task.state === 'stopped') {
-      message(task.dialogDismissed ? '' : t('downloadStopped'));
+      taskMessage(task.dialogDismissed ? '' : t('downloadStopped'));
     } else if (task.state === 'completed') {
-      message(task.itemCount > 1
+      taskMessage(task.itemCount > 1
         ? t('completedItems', { count: task.itemCount })
         : t('completedValue', { value: task.outputPath || task.title || t('downloadComplete') }));
     } else if (task.state === 'failed') {
@@ -389,7 +429,7 @@ export function createPopupController() {
   }
 
   function scopeLabelKey(url, scope) {
-    if (scope.value === 'playlist') return 'fullPlaylist';
+    if (scope === 'playlist') return 'fullPlaylist';
     try {
       const host = new URL(url).hostname.toLowerCase().replace(/^www\./, '');
       if (host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtu.be') {
@@ -405,9 +445,9 @@ export function createPopupController() {
     patch({
       recognized: null,
       recognitionPending: true,
+      pendingPlaylistIndex: null,
       analysis: null,
       unifiedAnalysis: null,
-      analysisStorageScope: null,
       analysisByBackend: { y: null, g: null },
       analysisErrors: { y: '', g: '' },
       selectionsByBackend: { y: new Set(), g: new Set() },
@@ -427,12 +467,11 @@ export function createPopupController() {
       const scope = pageDownloadScope(sourceUrl);
       const parsedHostname = new URL(sourceUrl).hostname.toLowerCase();
       const hostname = parsedHostname.startsWith('www.') ? parsedHostname.slice(4) : parsedHostname;
-      const snapshotSiteName = String(get(state).sourcePageSnapshot?.siteName || '').trim();
+      const snapshotSiteName = String(currentState().sourcePageSnapshot?.siteName || '').trim();
       patch({
         sourceSiteName: snapshotSiteName || hostname || t('genericDownload'),
         playlistScope: scope.value,
-        playlistSelectable: scope.selectable,
-        scopeLabel: t(scopeLabelKey(sourceUrl, scope)),
+        scopeLabel: t(scopeLabelKey(sourceUrl, scope.value)),
       });
     } catch (error) {
       patch({
@@ -444,19 +483,13 @@ export function createPopupController() {
       });
       return;
     }
-    if (matcherFailure) {
-      patch({
-        recognitionPending: false,
-        recognitionText: matcherFailure,
-        recognitionVisible: true,
-      });
-    } else {
-      matcherWorker.postMessage({ id, url: sourceUrl, indexUrl: matcherIndexUrl });
-    }
+    void requestRecognition(sourceUrl)
+      .then(value => onMatcherMessage({ data: { id, ...value } }))
+      .catch(error => onMatcherMessage({ data: { id, error: error.message || t('matcherIndexLoadFailed') } }));
     await restoreScopedPageState(id);
   }
 
-  const onMatcherMessage = async ({ data }) => {
+  const onMatcherMessage = ({ data }) => {
     if (destroyed || data.id !== recognitionRevision) return;
     if (data.error) {
       patch({
@@ -467,13 +500,12 @@ export function createPopupController() {
       });
       return;
     }
-    const recognized = normalizeRecognitionForAnalysis(data.result, get(state).sourceUrl);
+    const recognized = normalizeRecognitionForAnalysis(data.result, currentState().sourceUrl);
     const matchedName = String(recognized.name || '').trim();
-    const current = get(state);
+    const current = currentState();
     const snapshotSiteName = String(current.sourcePageSnapshot?.siteName || '').trim();
-    const scope = current.unifiedAnalysis?.['yt-dlp']?.info?.playlistRequired
-      ? { value: 'playlist', selectable: false }
-      : pageDownloadScope(current.sourceUrl, recognized.y?.sourceScope);
+    const scope = current.analysisRunning || current.unifiedAnalysis
+      ? current.playlistScope : pageDownloadScope(current.sourceUrl, recognized.y?.sourceScope).value;
     let hostname = '';
     try {
       hostname = new URL(current.sourceUrl).hostname.toLowerCase().replace(/^www\./, '');
@@ -484,23 +516,24 @@ export function createPopupController() {
       : snapshotSiteName || hostname || t('genericDownload');
     patch({
       recognized,
-      playlistScope: scope.value,
-      playlistSelectable: scope.selectable,
+      playlistScope: scope,
       scopeLabel: t(scopeLabelKey(current.sourceUrl, scope)),
       recognitionPending: false,
       sourceSiteName,
       recognitionText: recognized.kind === 'known' ? '' : t('generic'),
       recognitionVisible: recognized.kind !== 'known',
     });
-    if (scope.value !== current.playlistScope && !current.unifiedAnalysis) {
-      patch({ analysisStorageScope: scope.value });
-      await restoreScopedPageState(data.id);
-    }
   };
 
+  function matchesSource(task) {
+    const key = downloadSourceKey(task?.sourcePageUrl);
+    return !destroyed && !!key && key === downloadSourceKey(currentState().sourceUrl);
+  }
+
   function renderBrowserDownloadTask(task = { state: 'idle' }) {
-    const current = get(state);
-    if ((task.revision || 0) < (current.browserDownloadTask.revision || 0)) return;
+    if (!matchesSource(task)) return;
+    const current = currentState();
+    if (current.browserDownloadTask.traceId && (task.revision || 0) <= (current.browserDownloadTask.revision || 0)) return;
     patch({ browserDownloadTask: task, downloadRunning: ['running', 'stopping'].includes(task.state)
       || ['running', 'stopping'].includes(current.currentTask.state) });
     if (task.state === 'failed') message(task.message || t('downloadFailed'), true);
@@ -508,7 +541,7 @@ export function createPopupController() {
 
   const runtimeListener = value => {
     if (value?.type === 'YT_DLP_GUI_TASK_EVENT') {
-      renderTask(value.task);
+      receiveTask(value.task);
     } else if (value?.type === 'YT_DLP_GUI_BROWSER_DOWNLOAD_EVENT') {
       renderBrowserDownloadTask(value.task);
     } else if (value?.type === ANALYSIS_EVENT) {
@@ -521,9 +554,9 @@ export function createPopupController() {
   const storageListener = (changes, area) => {
     // The committed session snapshot is authoritative even if the popup
     // misses a runtime message while losing focus or restoring its page.
-    if (area === 'session' && changes.activeTask?.newValue) renderTask(changes.activeTask.newValue);
-    if (area === 'session' && changes.browserDownloadTask?.newValue) renderBrowserDownloadTask(changes.browserDownloadTask.newValue);
-    if (area === 'local' && (changes.v2DownloadDirectory || changes[GALLERY_DOWNLOAD_STORAGE_KEY]
+    if (area === 'session' && changes.nativeDownloadTasks?.newValue) receiveTask(changes.nativeDownloadTasks.newValue.find(matchesSource));
+    if (area === 'session' && changes.browserDownloadTasks?.newValue) renderBrowserDownloadTask(changes.browserDownloadTasks.newValue.find(matchesSource));
+    if (area === 'local' && (changes[PLAYLIST_SIZE_KEY] || changes.v2DownloadDirectory || changes[GALLERY_DOWNLOAD_STORAGE_KEY]
         || changes[ANALYSIS_DETECTION_KEY] || changes[ALBUM_WHEEL_KEY])) {
       loadPreferences();
     }
@@ -531,10 +564,11 @@ export function createPopupController() {
 
   async function loadPreferences() {
     const saved = await chrome.storage.local.get([
-      'v2DownloadDirectory', GALLERY_DOWNLOAD_STORAGE_KEY, ANALYSIS_DETECTION_KEY, ALBUM_WHEEL_KEY,
+      'v2DownloadDirectory', GALLERY_DOWNLOAD_STORAGE_KEY, ANALYSIS_DETECTION_KEY, ALBUM_WHEEL_KEY, PLAYLIST_SIZE_KEY,
     ]);
     patch({
       outputDirectory: saved.v2DownloadDirectory || '',
+      playlistSize: normalizePlaylistSize(saved[PLAYLIST_SIZE_KEY]),
       galleryDownloadMode: normalizeGalleryDownloadMode(saved[GALLERY_DOWNLOAD_STORAGE_KEY]),
       albumWheelMode: normalizedAlbumWheelMode(saved[ALBUM_WHEEL_KEY]),
       toolDetection: saved[ANALYSIS_DETECTION_KEY] || null,
@@ -543,7 +577,7 @@ export function createPopupController() {
   }
 
   async function setAlbumWheelMode(value) {
-    const current = get(state);
+    const current = currentState();
     if (!current.preferencesLoaded || current.albumPreferenceSaving) return;
     const albumWheelMode = normalizedAlbumWheelMode(value);
     patch({ albumWheelMode, albumPreferenceSaving: true, albumSettingsMessage: '' });
@@ -553,12 +587,12 @@ export function createPopupController() {
     finally { patch({ albumPreferenceSaving: false }); }
   }
 
-  function galleryModeForGroup(group, current = get(state)) {
+  function galleryModeForGroup(group, current = currentState()) {
     return normalizeGalleryDownloadMode(current.galleryModes[group.key] ?? current.galleryDownloadMode);
   }
 
   async function setGalleryRange(key, value) {
-    const current = get(state);
+    const current = currentState();
     const result = popupResultItems(current).find(item => item.key === `g:${key}`);
     if (galleryItemLocked(current, result) || result.item.sourceScope !== 'timeline') return;
     const galleryRanges = { ...current.galleryRanges, [key]: timelineRange(value) };
@@ -575,7 +609,7 @@ export function createPopupController() {
   }
 
   async function setGalleryDownloadMode(mode, postKey) {
-    const current = get(state);
+    const current = currentState();
     const result = popupResultItems(current).find(item => item.key === `g:${postKey}`);
     if (galleryItemLocked(current, result)) return;
     const value = normalizeGalleryDownloadMode(mode);
@@ -603,41 +637,184 @@ export function createPopupController() {
     }
   }
 
+  function receiveTask(task) {
+    if (!matchesSource(task)) return;
+    const previous = currentState().currentTask;
+    renderTask(task);
+    if (task.id !== previous.id && currentState().currentTask.id === task.id && task.state === 'running') {
+      refreshTaskOnVisibility();
+    }
+  }
+
   async function restoreTask() {
+    const { sourceUrl } = currentState();
+    if (!sourceUrl) return;
     await Promise.all([
-      chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_TASK_STATUS' })
-        .then(response => { if (response?.ok) renderTask(response.data.task); }),
-      chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_BROWSER_DOWNLOAD_STATUS' })
+      chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_TASK_STATUS', sourceUrl })
+        .then(response => {
+          if (!response?.ok) return;
+          const { task, downloadView: view } = response.data;
+          renderTask(task);
+          const current = currentState();
+          if (!matchesSource(task) || task.id !== current.currentTask.id || !view?.unifiedAnalysis
+              || !['running', 'stopping'].includes(current.currentTask.state)
+              || current.unifiedAnalysis?.request?.startedAt === task.sourceAnalysisStartedAt) return;
+          // A different tab or a navigation reset may have no matching analysis.
+          // Restore the exact batch ordering so item controls target the same rows.
+          ++restoreRevision;
+          patch({ unifiedAnalysis: null, analysisByBackend: { y: null, g: null },
+            choices: view.choices, removedQueueItems: view.removedQueueItems,
+            galleryModes: view.galleryModes, galleryRanges: view.galleryRanges,
+            selectionsByBackend: { y: new Set(), g: new Set(view.selectedGallery) },
+            knownCountsByBackend: { y: 0, g: view.unifiedAnalysis['gallery-dl']?.items?.length || 0 } });
+          renderUnifiedAnalysisResponse({ ok: true, data: view.unifiedAnalysis });
+        }),
+      chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_BROWSER_DOWNLOAD_STATUS', sourceUrl })
         .then(response => { if (response?.ok) renderBrowserDownloadTask(response.task); }),
     ]);
   }
 
-  async function analyze(retryBackend = null) {
-    const current = get(state);
+  function playlistResolving(current) {
+    return current.pendingPlaylistIndex != null
+      || Boolean(current.analysis?.items?.some(item => item.resolution === 'resolving'));
+  }
+
+  // The background owns the parent document and updates it via ordinary
+  // analysis events. Never clear items, choices or selections on continuation.
+  let bulkReader;
+  function playlistRequest(current, fields) {
+    const request = {
+      action: 'analyzeIndexedSources', standardAdd: true,
+      scopeChoice: 'playlist', playlistScope: 'playlist',
+      analysisTools: ['y'], toolsChosen: true,
+      url: current.sourceUrl, sourceTabId: current.sourceTabId,
+      previousStartedAt: current.unifiedAnalysis.request.startedAt,
+      ...fields,
+    };
+    if (!['batch', 'all'].includes(request.playlistMode)) return nativeRequest(request);
+    // Keep a page lifetime signal only for bulk reads. Native streams and
+    // snapshots are still owned by Background, including the partial result.
+    return new Promise((resolve, reject) => {
+      bulkReader?.disconnect();
+      const port = chrome.runtime.connect({ name: 'playlist.bulk' });
+      bulkReader = port;
+      port.onMessage.addListener(reply => {
+        if (reply?.ok) resolve(reply);
+        else reject(Error(reply?.message || t('analysisStartFailed')));
+      });
+      port.onDisconnect.addListener(() => {
+        if (port === bulkReader) bulkReader = null;
+        reject(Error(chrome.runtime.lastError?.message || t('analysisStoppedStatus')));
+      });
+      port.postMessage(request);
+    });
+  }
+
+  function playlistCurrent(current, revision) {
+    const live = currentState();
+    return !destroyed && revision === recognitionRevision && live.sourceTabId === current.sourceTabId
+      && live.sourceUrl === current.sourceUrl
+      && live.unifiedAnalysis?.request?.startedAt === current.unifiedAnalysis.request.startedAt;
+  }
+
+  async function resolvePlaylistItem(index) {
+    const current = currentState();
+    const item = current.analysis?.items?.[index];
+    if (!Number.isInteger(index) || !item || !current.unifiedAnalysis?.request
+        || videoItemLocked(current, index)
+        || !['basic', 'failed'].includes(item.resolution)) return false;
+    // One native analysis channel per page. Other rows remain editable.
+    if (playlistResolving(current)) throw Error(t('analysisAlreadyRunning'));
+    const revision = recognitionRevision;
+    // Lock only this row across permission checks and the first progress event.
+    patch({ pendingPlaylistIndex: index });
+    try {
+      validateUrl(item.url);
+      const allowed = await ensureSitePermissions([new URL(item.url).origin + '/*']);
+      if (!playlistCurrent(current, revision)) return false;
+      if (!allowed) {
+        message(t('permissionRequired'), true);
+        return false;
+      }
+      const live = currentState();
+      const target = live.analysis?.items?.[index];
+      if (videoItemLocked(live, index) || target?.url !== item.url
+          || !['basic', 'failed'].includes(target.resolution)) return false;
+      const reply = await playlistRequest(current, { resolveIndex: index });
+      if (!playlistCurrent(current, revision)) return false;
+      if (!reply.data?.ok || !reply.data.data?.request) throw Error(reply.data?.message || t('playlistResolveFailed'));
+      renderUnifiedAnalysisResponse(reply.data);
+      return currentState().analysis?.items?.[index]?.resolution === 'resolved';
+    } catch (error) {
+      if (playlistCurrent(current, revision)) message(error.message || t('playlistResolveFailed'), true, error.helpUrl);
+      return false;
+    } finally {
+      if (!destroyed && revision === recognitionRevision) patch({ pendingPlaylistIndex: null });
+    }
+  }
+
+  /** @param {'page'|'batch'|'all'} mode @param {number} [size] */
+  async function loadMorePlaylist(mode = 'page', size, confirmed = false) {
+    const current = currentState();
+    const playlistStart = current.analysis?.nextPlaylistStart;
+    if (!current.unifiedAnalysis?.request || current.busy || current.analysisRunning || current.downloadRunning
+        || playlistResolving(current) || !Number.isSafeInteger(playlistStart) || playlistStart <= 1) return;
+    const revision = recognitionRevision;
+    analysisCommandPending = true;
+    patch({busy: true});
+    message();
+    try {
+      const allowed = await ensureSitePermissions([new URL(current.sourceUrl).origin + '/*']);
+      if (!playlistCurrent(current, revision)) return;
+      if (!allowed) {
+        message(t('permissionRequired'), true);
+        return;
+      }
+      const live = currentState();
+      if (live.analysisRunning || live.downloadRunning || playlistResolving(live)
+          || live.analysis?.nextPlaylistStart !== playlistStart) return;
+      const reply = await playlistRequest(current, { playlistStart, playlistMode: mode,
+        ...(mode === 'all' ? { playlistTotal: current.analysis.playlistCount, playlistConfirmed: confirmed }
+          : { playlistSize: mode === 'batch' ? size : live.playlistSize }) });
+      if (!playlistCurrent(current, revision)) return;
+      if (!reply.data?.ok || !reply.data.data?.request) throw Error(reply.data?.message || t('analysisStartFailed'));
+      renderUnifiedAnalysisResponse(reply.data);
+    } catch (error) {
+      if (playlistCurrent(current, revision)) showAnalysisFailure(error.message, error.helpUrl);
+    } finally {
+      if (!destroyed && revision === recognitionRevision) {
+        analysisCommandPending = false;
+        patch({busy: false});
+      }
+    }
+  }
+
+  /** @param {string|null} retryBackend @param {string[]|null} chosenTools @param {string} scopeChoice */
+  async function analyze(retryBackend = null, chosenTools = null, scopeChoice = 'auto') {
+    const current = currentState();
     const expectedRevision = recognitionRevision;
-    if (!current.preferencesLoaded || current.busy
-        || current.analysisRunning || current.downloadRunning || current.recognitionPending || !current.recognized) return;
-    if (retryBackend != null && (!['y', 'g'].includes(retryBackend) || !current.analysisErrors[retryBackend])) return;
-    const analysisTools = retryBackend ? [retryBackend] : ['y', 'g'];
+    if (!current.preferencesLoaded || current.busy || playlistResolving(current)
+        || current.analysisRunning || current.downloadRunning || !current.sourceUrl) return;
+    validateUrl(current.sourceUrl);
+    if (retryBackend != null && (!['y', 'g'].includes(retryBackend) || !canRetryAnalysis(current, retryBackend, popupResultItems(current)))) return;
+    const analysisTools = retryBackend ? [retryBackend] : chosenTools ?? ['y', 'g'];
     if (!await ensureSitePermissions([new URL(current.sourceUrl).origin + '/*'])) {
       message(t('permissionRequired'), true);
       return;
     }
     if (destroyed || expectedRevision !== recognitionRevision) return;
-    const latest = get(state);
+    const latest = currentState();
     if (latest.busy || latest.analysisRunning || latest.downloadRunning
-        || latest.recognitionPending || latest.recognized !== current.recognized
-        || latest.playlistScope !== current.playlistScope
+        || playlistResolving(latest)
         || (retryBackend && latest.unifiedAnalysis !== current.unifiedAnalysis)) return;
-    const requestScope = retryBackend
-      ? current.analysisStorageScope ?? current.playlistScope : current.playlistScope;
-    const itemLimit = retryBackend ? current.unifiedAnalysis?.request?.itemLimit ?? PLAYLIST_ITEM_LIMIT : PLAYLIST_ITEM_LIMIT;
+    const requestScope = retryBackend ? current.playlistScope : scopeChoice === 'auto'
+      ? pageDownloadScope(latest.sourceUrl, latest.recognized?.y?.sourceScope).value : scopeChoice;
     restoreRevision += 1; // A new command supersedes any in-flight initial snapshot.
     // Choices saved by earlier releases were keyed by result index only.
     // Bind them to the old results before a new analysis can reorder the list.
     if (analysisTools.includes('y')) {
       patch({ removedQueueItems: null });
-      chrome.storage.session.remove(scopedStorageKey('removedVideoItems', { ...current, analysisStorageScope: requestScope })).catch(console.warn);
+      chrome.storage.session.remove(scopedStorageKey('removedVideoItems', current)).catch(console.warn);
       const choices = { ...latest.choices };
       for (const [index, choice] of Object.entries(choices)) {
         if (choice.sourceItemIdentity) continue;
@@ -647,12 +824,13 @@ export function createPopupController() {
       }
       persistChoices(choices);
     }
-    const pending = pendingBackendAnalyses(analysisTools, itemLimit === 'all' ? null : itemLimit);
+    const pending = pendingBackendAnalyses(analysisTools, null);
     const analysisByBackend = retryBackend
       ? { ...current.analysisByBackend, [retryBackend]: pending[retryBackend] } : pending;
+    analysisCommandPending = true;
     patch({
       busy: true,
-      analysisStorageScope: requestScope,
+      playlistScope: requestScope,
       unifiedAnalysis: retryBackend ? current.unifiedAnalysis : null,
       analysis: analysisByBackend.y,
       analysisByBackend,
@@ -668,70 +846,103 @@ export function createPopupController() {
     try {
       const response = await nativeRequest({
         action: 'analyzeIndexedSources',
+        standardAdd: true,
+        scopeChoice: retryBackend ? current.unifiedAnalysis?.request?.scopeChoice ?? scopeChoice : scopeChoice,
+        toolsChosen: !!chosenTools,
         analysisTools,
         ...(retryBackend ? { retryBackend, retryStartedAt: current.unifiedAnalysis?.request?.startedAt } : {}),
         url: current.sourceUrl,
         playlistScope: requestScope,
-        itemLimit,
-        usePlaylistSettings: requestScope === 'playlist',
+        ...(scopeChoice === 'playlist' || (retryBackend && requestScope === 'playlist')
+          ? { playlistMode: 'page', playlistSize: latest.playlistSize } : {}),
         sourceTabId: current.sourceTabId,
       });
-      if (!destroyed && expectedRevision === recognitionRevision && current.sourceUrl === get(state).sourceUrl) {
+      if (!destroyed && expectedRevision === recognitionRevision && current.sourceUrl === currentState().sourceUrl) {
+        if (!response.data?.ok || !response.data.data?.request) {
+          throw Error(response.data?.message || t('analysisStartFailed'));
+        }
         renderUnifiedAnalysisResponse(response.data);
       }
     } catch (error) {
-      if (!destroyed && expectedRevision === recognitionRevision && current.sourceUrl === get(state).sourceUrl) {
+      if (!destroyed && expectedRevision === recognitionRevision && current.sourceUrl === currentState().sourceUrl) {
+        // A terminal event may already have arrived before the admission reply.
+        if (!currentState().analysisRunning) return;
         if (retryBackend) {
-          const { switchTo: _switchTo, ...failed } = completeBackendFailure(get(state), retryBackend, error.message);
-          patch(failed);
+          const { switchTo: _switchTo, ...failed } = completeBackendFailure(currentState(), retryBackend, error.message);
+          patch({ ...failed, analysis: failed.analysisByBackend.y,
+            analysisView: Object.values(failed.analysisByBackend).some(job => job?.items?.length) ? 'results' : 'idle' });
         } else {
           // An admission failure can occur before the background owns an analysis.
-          if (!get(state).unifiedAnalysis) {
+          if (!currentState().unifiedAnalysis) {
             patch({ analysisRunning: false, analysisView: 'idle', analysis: null, analysisByBackend: { y: null, g: null } });
+          } else {
+            const live = currentState().analysisByBackend;
+            const settled = job => job?.analyzing ? { ...job, analyzing: false } : job;
+            const groups = { y: settled(live.y), g: settled(live.g) };
+            patch({ analysisRunning: false, analysisByBackend: groups, analysis: groups.y,
+              analysisView: groups.y?.items?.length || groups.g?.items?.length ? 'results' : 'idle' });
           }
           showAnalysisFailure(error.message, error.helpUrl);
         }
       }
     } finally {
-      if (!destroyed && expectedRevision === recognitionRevision && current.sourceUrl === get(state).sourceUrl) {
+      if (!destroyed && expectedRevision === recognitionRevision && current.sourceUrl === currentState().sourceUrl) {
+        analysisCommandPending = false;
         patch({ busy: false });
       }
     }
   }
 
+  function dismissAnalysisError(backend) {
+    const current = currentState();
+    if (!['y', 'g'].includes(backend) || !current.analysisErrors[backend]
+        || current.busy || current.analysisRunning || current.downloadRunning) return;
+    // Hide only this failure in this popup. Keep partial results and the other tool.
+    dismissedErrors.set(backend, current.unifiedAnalysis?.request?.startedAt);
+    patch({ analysisErrors: { ...current.analysisErrors, [backend]: '' } });
+  }
+
   async function stopAnalysis() {
-    const current = get(state);
+    const current = currentState();
     if (current.busy || !current.analysisRunning) return;
-    patch({ busy: true });
+    const revision = recognitionRevision;
+    analysisCommandPending = true;
+    patch({ busy: true, analysisStopping: true });
     try {
       try {
         const response = await nativeRequest({
           action: 'cancelAnalysis',
           url: current.sourceUrl,
-          playlistScope: current.analysisStorageScope ?? current.playlistScope,
+          playlistScope: current.playlistScope,
           sourceTabId: current.sourceTabId,
         });
-        renderUnifiedAnalysisResponse(response.data);
+        if (!destroyed && revision === recognitionRevision) renderUnifiedAnalysisResponse(response.data);
       } catch (error) {
-        showAnalysisFailure(error.message, error.helpUrl);
+        if (!destroyed && revision === recognitionRevision && currentState().analysisRunning) {
+          showAnalysisFailure(error.message, error.helpUrl);
+        }
       }
     } finally {
-      patch({ busy: false });
+      if (!destroyed && revision === recognitionRevision) {
+        analysisCommandPending = false;
+        patch({ busy: false, analysisStopping: false });
+      }
     }
   }
 
   async function queueItemAction(key) {
-    const current = get(state);
+    const current = currentState();
     const results = popupResultItems(current);
     const result = results.find(item => item.key === key);
-    if (!result || current.busy || current.analysisRunning) return;
+    if (!result || current.busy || current.analysisRunning || (result.backend === 'y'
+        && (result.item.resolution === 'resolving' || current.pendingPlaylistIndex === result.index))) return;
     const row = itemTaskState(current, result.index, key);
     const stop = row?.state === 'running';
     const queued = row?.state === 'queued';
     const browser = row?.transport === 'browser';
     const task = browser ? current.browserDownloadTask : current.currentTask;
     if (row?.state === 'stopping' || (queued && task.state !== 'running')) return;
-    if (!stop && results.length <= 1) return;
+    if (queued && results.length <= 1) return;
     const startedAt = current.unifiedAnalysis?.request?.startedAt;
     if (startedAt == null) return;
     const revision = recognitionRevision;
@@ -741,7 +952,7 @@ export function createPopupController() {
       const request = { sourceItemKey: key, operation: stop ? 'stop' : 'remove' };
       if ((stop || queued) && browser) {
         const response = await chrome.runtime.sendMessage({
-          type: 'YT_DLP_GUI_BROWSER_DOWNLOAD_ITEM', traceId: task.traceId, ...request,
+          type: 'YT_DLP_GUI_BROWSER_DOWNLOAD_ITEM', sourceUrl: current.sourceUrl, traceId: task.traceId, ...request,
         });
         if (!response?.ok) throw Error(response?.message || t('downloadItemChanged'));
         renderBrowserDownloadTask(response.task);
@@ -750,7 +961,7 @@ export function createPopupController() {
         renderTask(response.data.task);
       }
       if (!stop) {
-        const latest = get(state);
+        const latest = currentState();
         if (destroyed || revision !== recognitionRevision || startedAt !== latest.unifiedAnalysis?.request?.startedAt) return;
         const prior = latest.removedQueueItems?.startedAt === startedAt ? latest.removedQueueItems.items : {};
         const entry = result.backend === 'y' ? { [result.index]: popupChoiceItemIdentity(result.item) } : { [key]: true };
@@ -763,7 +974,7 @@ export function createPopupController() {
   }
 
   async function galleryOutputAction(index, expected) {
-    const current = get(state);
+    const current = currentState();
     const row = popupResultItems(current).find(result => result.backend === 'g' && result.index === index);
     if (galleryItemLocked(current, row)) return;
     const output = galleryOutputRecord(current, row.key, galleryModeForGroup(row.item, current));
@@ -781,7 +992,7 @@ export function createPopupController() {
   }
 
   async function outputItemAction(index, operation, expected) {
-    const current = get(state);
+    const current = currentState();
     const record = itemOutputRecord(current, index);
     if (!record || record.taskId !== expected?.taskId || record.path !== expected?.path || videoItemLocked(current, index)) return null;
     try {
@@ -798,21 +1009,25 @@ export function createPopupController() {
   }
 
   async function exportTrack(index, kind) {
-    const current = get(state);
+    const revision = recognitionRevision;
+    const current = currentState();
     if (current.busy || current.analysisRunning || current.downloadRunning) return;
     const item = current.analysis?.items?.[index];
-    if (!item || videoItemRemoved(current, index)) return;
+    if (!item || videoItemRemoved(current, index) || current.pendingPlaylistIndex === index) return;
     const choice = resolvePopupDownloadChoice(item, current.choices[index], current.analysis);
     const request = buildTrackExportRequest(item, choice, kind);
     if (!request) return;
     patch({ busy: true });
     try {
-      if (!await ensureSitePermissions([`${new URL(item.url).origin}/*`])) {
+      const granted = await ensureSitePermissions([`${new URL(item.url).origin}/*`]);
+      if (destroyed || revision !== recognitionRevision) return;
+      if (!granted) {
         message(t('permissionRequired'), true);
         return;
       }
       // Check the actual running Host, not a cached analysis protocol.
       const status = await nativeRequest({ action: 'status' });
+      if (destroyed || revision !== recognitionRevision) return;
       if (!status.data?.protocol?.capabilities?.includes('download.track-export.v1')) {
         message(t('nativeTrackExportUpgradeRequired'), true);
         return;
@@ -821,19 +1036,21 @@ export function createPopupController() {
         sourcePageUrl: current.sourceUrl, sourceTabId: current.sourceTabId,
         sourceItemIndex: index, sourceItemKey: `y:${index}`,
         sourceAnalysisStartedAt: current.unifiedAnalysis?.request?.startedAt,
-      });
+      }, downloadView(current));
       renderTask(response.data.task);
     } catch (error) {
-      message(error.message || t('downloadFailed'), true, error.helpUrl);
+      if (!destroyed && revision === recognitionRevision) message(error.message || t('downloadFailed'), true, error.helpUrl);
     } finally { patch({ busy: false }); }
   }
 
   async function downloadSelected(onlyGalleryIndex = null) {
-    const current = get(state);
+    const current = currentState();
     if (current.busy || current.downloadRunning || current.analysisRunning) return;
+    const revision = recognitionRevision;
     const selected = onlyGalleryIndex === null ? selectedPopupResults(current)
       : popupResultItems(current).filter(result => result.backend === 'g' && result.index === onlyGalleryIndex);
-    if (!selected.length) return;
+    if (!selected.length || selected.some(row => row.backend === 'y'
+      && (row.item.resolution === 'resolving' || current.pendingPlaylistIndex === row.index))) return;
     try {
       const byMode = selected.filter(result => result.backend === 'g')
         .map(result => ({ group: result.item, mode: galleryModeForGroup(result.item, current), key: result.key, index: result.index }));
@@ -860,6 +1077,9 @@ export function createPopupController() {
         const choice = resolvePopupDownloadChoice(result.item, current.choices[result.index], current.analysis);
         return {
           ...buildDownloadRequest(result.item, choice),
+          ...(current.unifiedAnalysis?.request?.pageAccelerated && {
+            pageSelection: pageSelection(result.item, choice, current.choices[result.index]),
+          }),
           sourceSelectionKey: popupDownloadSelectionKey(result.item, choice),
           sourcePageUrl: current.sourceUrl,
           sourceTabId: current.sourceTabId,
@@ -880,7 +1100,9 @@ export function createPopupController() {
         ...galleryDownloadOrigins(browserGroups),
         ...videoRequests.map(request => `${new URL(request.url).origin}/*`),
       ])];
-      if (!await ensureSitePermissions(origins)) {
+      const granted = await ensureSitePermissions(origins);
+      if (destroyed || revision !== recognitionRevision || currentState().downloadRunning || currentState().busy) return;
+      if (!granted) {
         message(t('permissionRequired'), true);
         return;
       }
@@ -898,19 +1120,19 @@ export function createPopupController() {
           renderBrowserDownloadTask(response.task);
         }
         if (requests.length) {
-          const response = await nativeRequest({ action: 'downloadBatch', requests });
+          const response = await nativeRequest({ action: 'downloadBatch', requests }, downloadView(current));
           renderTask(response.data.task);
         }
       } catch (error) {
-        message(error.message || t('browserDownloadUnavailable'), true, error.helpUrl);
+        if (!destroyed && revision === recognitionRevision) message(error.message || t('browserDownloadUnavailable'), true, error.helpUrl);
       } finally { patch({ busy: false }); }
     } catch (error) {
-      message(error.message, true, error.helpUrl);
+      if (!destroyed && revision === recognitionRevision) message(error.message, true, error.helpUrl);
     }
   }
 
   async function openGalleryAlbum(index) {
-    const current = get(state);
+    const current = currentState();
     const item = galleryPostGroups(current.analysisByBackend.g?.items, current.sourceUrl)[index];
     if (!item) return;
     try {
@@ -930,7 +1152,7 @@ export function createPopupController() {
   }
 
   async function openGalleryAlbumAll() {
-    const current = get(state);
+    const current = currentState();
     const groups = galleryPostGroups(current.analysisByBackend.g?.items, current.sourceUrl);
     if (groups.length < 2 || current.busy || current.analysisRunning) return;
     try {
@@ -949,68 +1171,61 @@ export function createPopupController() {
   }
 
   async function stopDownload() {
-    const current = get(state);
+    const revision = recognitionRevision;
+    const current = currentState();
     if (current.busy || !current.downloadRunning) return;
     patch({ busy: true });
     try {
       const stops = [];
       if (current.browserDownloadTask.state === 'running') {
-        stops.push(chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_BROWSER_DOWNLOAD_STOP' }).then(response => {
+        stops.push(chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_BROWSER_DOWNLOAD_STOP',
+          sourceUrl: current.sourceUrl, traceId: current.browserDownloadTask.traceId }).then(response => {
           if (!response?.ok) throw Error(response?.message || t('downloadStopFailed'));
           renderBrowserDownloadTask(response.task);
         }));
       }
       if (current.currentTask.state === 'running') {
-        stops.push(nativeRequest({ action: 'cancelDownload' }).then(response => renderTask(response.data.task)));
+        stops.push(nativeRequest({ action: 'cancelDownload', taskId: current.currentTask.id }).then(response => renderTask(response.data.task)));
       }
       const failures = (await Promise.allSettled(stops))
         .filter(result => result.status === 'rejected').map(result => String(result.reason?.message || result.reason));
-      if (failures.length) message(t('downloadStopFailed', { message: failures.join(' / ') }), true);
+      if (!destroyed && revision === recognitionRevision && failures.length) message(t('downloadStopFailed', { message: failures.join(' / ') }), true);
     } finally {
       patch({ busy: false });
     }
   }
 
-  async function setPlaylistScope(playlistScope) {
-    const current = get(state);
-    if (current.busy || current.analysisRunning || current.downloadRunning || current.playlistScope === playlistScope) return;
-    patch({
-      playlistScope,
-      analysisStorageScope: playlistScope,
-      analysis: null,
-      unifiedAnalysis: null,
-      analysisByBackend: { y: null, g: null },
-      analysisErrors: { y: '', g: '' },
-      choices: {},
-      removedQueueItems: null,
-      galleryModes: {},
-      selectionsByBackend: { y: new Set(), g: new Set() },
-      galleryRanges: {},
-      knownCountsByBackend: { y: 0, g: 0 },
-      analysisView: 'idle',
-    });
-    message();
-    await restoreScopedPageState();
-  }
-
-  function toggleSelection(index, selected) {
-    const current = get(state);
-    if (videoItemLocked(current, index)) return;
-    const selectedIndices = new Set(current.selectionsByBackend.y);
-    if (selected) selectedIndices.add(index);
-    else selectedIndices.delete(index);
-    patch({ selectionsByBackend: {
-      ...current.selectionsByBackend,
-      y: new Set(selectedIndices),
-    } });
-    chrome.storage.session.set({
-      [scopedStorageKey('selection')]:
-        [...selectedIndices].sort((a, b) => a - b),
-    });
+  /** @param {string} choice @param {string[]|null} tools */
+  async function answerStandardPrompt(choice, tools = null) {
+    const current = currentState();
+    const state = current.unifiedAnalysis?.request;
+    if (!state?.prompt || current.busy || current.analysisRunning || current.downloadRunning) return;
+    const revision = recognitionRevision;
+    analysisCommandPending = true;
+    patch({ busy: true });
+    try {
+      const reply = await chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_RESOLVE_ANALYSIS_PROMPT',
+        request: { sourceTabId: current.sourceTabId, url: current.sourceUrl,
+          playlistScope: current.playlistScope,
+          startedAt: state.startedAt, discard: choice === 'cancel' && state.prompt.kind === 'videoOrPlaylist' } });
+      if (destroyed || revision !== recognitionRevision) return;
+      if (!reply?.ok) throw Error(reply?.message || t('analysisNotRunning'));
+      renderUnifiedAnalysisResponse(reply.data);
+    } finally {
+      if (!destroyed && revision === recognitionRevision) {
+        analysisCommandPending = false;
+        patch({ busy: false });
+      }
+    }
+    if (choice === 'cancel') return;
+    if (choice === 'current' || choice === 'playlist') {
+      return analyze(null, state.toolsChosen ? state.analysisTools : null, choice);
+    }
+    if (choice === 'tools') return analyze(null, tools, state.scopeChoice ?? 'auto');
   }
 
   async function saveSiteCookies(source) {
-    const current = get(state);
+    const current = currentState();
     if (current.busy || current.analysisRunning || current.downloadRunning || current.cookieSaveRunning) return;
     patch({ cookieSaveRunning: true, cookieSaveMessage: '', cookieSaveError: false });
     try {
@@ -1046,7 +1261,7 @@ export function createPopupController() {
   }
 
   async function chooseDirectory() {
-    const current = get(state);
+    const current = currentState();
     if (current.busy || current.analysisRunning || current.downloadRunning) return;
     patch({ busy: true });
     try {
@@ -1060,7 +1275,7 @@ export function createPopupController() {
   }
 
   async function openDirectory() {
-    const current = get(state);
+    const current = currentState();
     if (
       current.busy
       || current.analysisRunning
@@ -1079,9 +1294,9 @@ export function createPopupController() {
 
   function destroy() {
     destroyed = true;
+    bulkReader?.disconnect();
     recognitionRevision += 1;
     pageSource.destroy();
-    matcherWorker?.terminate();
     chrome.runtime.onMessage.removeListener(runtimeListener);
     chrome.storage.onChanged.removeListener(storageListener);
     window.removeEventListener('focus', refreshTaskOnVisibility);
@@ -1091,25 +1306,26 @@ export function createPopupController() {
   async function initOptions() {
     chrome.storage.onChanged.addListener(storageListener);
     await loadPreferences().catch(error => message(t('toolSettingsFailed', { message: error.message }), true));
+    // Only Background knows whether both the tool badges and session settings are fresh.
+    void chrome.runtime.sendMessage({ type: 'YT_DLP_GUI_ENSURE_TOOL_STATUS' }).catch(() => {});
   }
 
   async function init() {
-    matcherWorker = new Worker(chrome.runtime.getURL('build/matcher-worker.js'), { type: 'module' });
-    matcherWorker.onerror = onMatcherError;
-    matcherWorker.onmessage = onMatcherMessage;
     chrome.runtime.onMessage.addListener(runtimeListener);
     window.addEventListener('focus', refreshTaskOnVisibility);
     document.addEventListener('visibilitychange', refreshTaskOnVisibility);
-    await Promise.all([initOptions(), pageSource.start(), restoreTask()]);
+    await Promise.all([initOptions(), pageSource.start()]);
   }
 
   return {
-    subscribe: state.subscribe,
+    subscribe,
     init,
     initOptions,
     destroy,
     analyze,
+    answerStandardPrompt,
     retryAnalysis: backend => analyze(backend),
+    dismissAnalysisError,
     stopAnalysis,
     setGalleryDownloadMode,
     setGalleryRange,
@@ -1124,8 +1340,10 @@ export function createPopupController() {
     openGalleryAlbum,
     openGalleryAlbumAll,
     stopDownload,
-    setPlaylistScope,
-    toggleSelection,
+    resolvePlaylistItem,
+    loadMorePlaylist,
+    playlistResolving,
+    musicNotice: message,
     setChoice,
     setSubtitle,
     chooseDirectory,

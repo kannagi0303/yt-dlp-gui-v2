@@ -1,0 +1,27 @@
+.playlist-menu, .playlist-dialog {
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 10px;
+  box-shadow: 0 8px 26px #0004;
+  padding: 8px;
+}
+.playlist-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+}
+.playlist-menu:popover-open > vi-aura { display: grid; gap: 4px; }
+.playlist-menu vi-button[hidden] { display: none; }
+.playlist-dialog { padding: 20px; width: min(420px, 85vw); }
+.playlist-dialog::backdrop { background: #0007; }
+.playlist-dialog input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px;
+  font: inherit;
+}
+.playlist-dialog [role=alert] { color: light-dark(#ae2626, #ff998f); }
+.playlist-dialog .playlist-actions { margin-top: 16px; display: flex; justify-content: end; gap: 8px; }

@@ -1,0 +1,17 @@
+main:has(> .playlist-toolbar) { padding-top:0; }
+vi-theme[mode=light] .playlist-toolbar { background:var(--glass-overlay); }
+vi-theme[surface=flat] .playlist-toolbar { background:var(--vi-panel); backdrop-filter:none; }
+.playlist-toolbar {
+  position:sticky; top:0; z-index:2; display:flex; align-items:center; flex-wrap:wrap;
+  gap:4px; padding:4px 6px; margin-bottom:4px; font-variant-numeric:tabular-nums;
+  background:linear-gradient(#303030ea,#1c1c1cda); box-shadow:var(--glass-rim);
+  border-radius:var(--vi-frame-r); backdrop-filter:blur(6px); --vi-action-h:22px;
+}
+.playlist-toolbar > .row { flex:1 1 auto; flex-wrap:wrap; gap:4px 12px; }
+.playlist-toolbar vi-button { flex:none; white-space:nowrap; }
+.playlist-toolbar .playlist-done { color:var(--vi-soft); }
+dialog.playlist-batch { width:fit-content; max-width:calc(100% - 28px); font:inherit; }
+dialog.playlist-batch .row { gap:4px; flex-wrap:wrap; }
+@media (prefers-reduced-transparency:reduce) {
+  .playlist-toolbar { background:var(--vi-base); backdrop-filter:none; }
+}

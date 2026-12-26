@@ -1,0 +1,44 @@
+#app { height: 100dvh; display: grid; grid-template-rows: minmax(0,1fr) auto; padding: 8px; gap: 8px; }
+#tracks { overflow:auto; padding:4px; margin:0; list-style:none; scrollbar-width:thin;
+  background:light-dark(#fafafa,#171717); border:1px solid var(--vi-line); border-radius:var(--vi-frame-r); box-shadow:var(--gui-inset); }
+#empty { display: grid; place-items: center; --vi-action-h: 38px; --vi-action-pad: 16px; }
+#add svg { vertical-align: middle; margin-right: 6px; }
+#tracks li, #tracks button, .player-info, #now, .transport, .progress {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
+#tracks li { border-radius:var(--vi-frame-r); padding:5px 7px; border:1px solid transparent; }
+#tracks li:hover { background: var(--vi-tile); }
+#tracks li:has([aria-current=true]) { background:var(--glass-panel); border-color:var(--vi-line); box-shadow:var(--glass-rim); }
+#tracks [aria-current=true] strong { color:var(--gui-success); }
+.info strong { font-weight:400; font-size:14px; }
+#tracks vi-button[aria-label] { --vi-control-r:2px; --vi-action-h:18px; }
+#tracks [data-drop=before] { box-shadow: inset 0 2px var(--vi-accent); }
+#tracks [data-drop=after] { box-shadow: inset 0 -2px var(--vi-accent); }
+#tracks [draggable] { cursor: grab; font-size: 17px; color: var(--vi-soft); }
+#tracks button { background: none; border: none; color: inherit; padding: 0; text-align: left; cursor: pointer; }
+#tracks button, .info, #now, #seek { flex: 1; min-width: 0; }
+.art { position: relative; display: grid; place-items: center; font-size: 20px; flex: 0 0 44px; height: 44px;
+  background: var(--vi-tile); border-radius: 7px; overflow: hidden; }
+.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.info > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.info small { margin-top: 2px; font-size: .93em; color: var(--vi-soft); }
+footer { background: var(--glass-panel); box-shadow: var(--glass-shadow); border: 1px solid var(--vi-line); border-radius: var(--vi-frame-r); padding: 10px; }
+footer vi-button[data-icon] svg { width:19px; height:19px; }
+footer vi-button { --vi-action-h: 32px; --vi-control-r: 16px; }
+footer vi-button[data-icon]::part(button), footer vi-button[aria-expanded]::part(button),
+#tracks li > vi-button[aria-label]::part(button) { width:var(--vi-action-h); min-width:0; padding:0; }
+.playlist-menu vi-button { --vi-control-r:2px; --vi-action-h:25px; }
+.playlist-menu vi-button::part(button) { justify-content:flex-start; }
+#toggle { --vi-action-h: 40px; --vi-control-r: 20px; --vi-action-pad: 10px; }
+#toggle svg { width: 22px; height: 22px; }
+#notice:not(:empty), #remote-notice:not(:empty) { padding-bottom: 8px; color: light-dark(#af2323,#ff9f9f); }
+.transport { justify-content: center; }
+.progress { margin: 9px 0; color: var(--vi-soft); font-variant-numeric: tabular-nums; }
+#volume { position: relative; }
+#level { position: absolute; z-index: 3; bottom: 110%; right: 0; width: min(160px,48vw);
+  background: var(--glass-overlay); backdrop-filter: var(--glass-blur); padding: 10px; border-radius: 8px; box-shadow: var(--glass-shadow); }
+@media (max-width: 360px) {
+  #tracks li, .player-info, .transport { gap: 3px; }
+  .art { flex-basis: 34px; height: 34px; }
+  #tracks li { padding-inline: 2px; }
+}

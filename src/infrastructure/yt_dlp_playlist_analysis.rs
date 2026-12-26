@@ -1,5 +1,6 @@
-//! Flat source discovery followed by the desktop's existing full-format
-//! analysis. Native presentation must not maintain a second extraction command.
+//! Full-format expansion and bounded flat discovery share the same tool setup.
+#[path = "yt_dlp_playlist_page.rs"]
+pub(crate) mod page;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
 

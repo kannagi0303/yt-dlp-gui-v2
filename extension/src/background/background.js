@@ -1,21 +1,26 @@
+import { resolvePopupDownloadChoice, popupDownloadSelectionKey } from '../popup/popup-download-choice.js';
+import { createNativeDownloads } from './native-downloads.js';
 import { t } from '../shared/i18n.js';
+import { playlistOperation, resumePlaylistAfterStop } from './playlist-operation.js';
+import { youtubePageRoute, tryPageAnalysis } from './youtube-page-analysis.js';
+import { clearYouTubePages, forgetYouTubePage, previewYouTubePage } from './youtube-page-cache.js';
+import { PAGE_DATA_ACCELERATION_KEY } from '../shared/page-data-settings.js';
 import { operationTraceId, recordDiagnostic, diagnosticJournal } from '../shared/operation-diagnostics.js';
 import { galleryPostGroups } from '../shared/gallery-post-groups.js';
 import { pageCacheUrl } from '../shared/page-cache-key.js';
 import { ANALYSIS_CACHE_VERSION, analysisKeys, preferFreshAnalysisResponse } from '../shared/analysis-cache.js';
 import { installTimelineBrowsePort } from './gallery-timeline-port.js';
 import { albumGalleryMedia, isValidGalleryMedia } from '../album/album-data.js';
-import { createMatcher } from '../matcher/url-matcher.js';
+import { recognizeUrl } from './recognition';
 import { withExtractorRecognition } from './native-extractor-recognition.js';
 import { installDependencyToolPort } from './dependency-tool-port.js';
-import { publishToolStatus } from './analysis-tool-status.js';
+import { installSharedSettingsPort } from './shared-settings-port.js';
+import { createTaskStream } from './task-stream.js';
+import { ensureToolStatus, publishToolStatus } from './analysis-tool-status.js';
 import { NATIVE_HOST_HELP_URL, isNativeHostMissingError } from '../shared/native-host-errors.js';
 import { hostProtocolFrom, protocolSupports, withClientProtocol } from '../shared/native-protocol.js';
 import { siteDomainFromUrl } from '../shared/site-domain.js';
 import { createBrowserDownloadJobs } from './browser-download-jobs.js';
-import { nativeDownloadProgress } from './native-download-progress.js';
-import { clearAdmittedNormalCompletions, commitNormalItemCompletion, committedNormalItemPath } from '../shared/normal-item-completion.js';
-import { commitGalleryItemCompletion, committedGalleryItemFolder, markGalleryItemPending } from '../shared/gallery-item-completion.js';
 import { createTimelineReader } from './gallery-timeline-reader.js';
 import { analysisFrameToolNames, retryAnalysisDocument, mergedAnalysisStatus } from './analysis-retry.js';
 import { createTabDocumentResetState } from './tab-document-reset.js';
@@ -25,7 +30,8 @@ installTimelineBrowsePort(readTimeline);
 const browserDownloads = createBrowserDownloadJobs({ readTimeline });
 
 installDependencyToolPort(HOST, publishToolStatus);
-const TASK_EVENT = 'YT_DLP_GUI_TASK_EVENT';
+const releaseSettingsForUpdate = installSharedSettingsPort(HOST, oneShotNativeRequest);
+
 const ANALYSIS_EVENT = 'YT_DLP_GUI_ANALYSIS_EVENT';
 const ENABLED_ICONS = { 16: '/icons/app-enabled-16.png', 32: '/icons/app-enabled-32.png' };
 const GRAY_ICONS = { 16: '/icons/app-disabled-16.png', 32: '/icons/app-disabled-32.png' };
@@ -42,13 +48,6 @@ function badgeCount(value) {
   const count = Math.max(0, Math.floor(Number(value) || 0));
   return count > 99 ? '99+' : count ? String(count) : '';
 }
-const matcherReady = fetch(chrome.runtime.getURL('resources/extractor-index.json'))
-  .then(response => {
-    if (!response.ok) throw new Error(t('matcherIndexLoadFailed'));
-    return response.json();
-  })
-  .then(createMatcher);
-matcherReady.catch(() => {});
 function nativeConnectionFailure(message, fallbackKey) {
   const detail = String(message || '');
   if (isNativeHostMissingError(detail)) {
@@ -85,8 +84,8 @@ async function renderActionForTab(tabId) {
     const parsed = new URL(url);
     if (['http:', 'https:'].includes(parsed.protocol) && parsed.hostname) {
       eligible = true;
-      const matcher = await matcherReady;
-      known = matcher.classify(url).kind === 'known';
+      const { result } = await recognizeUrl(url);
+      known = result.kind === 'known';
     }
   } catch {}
   const key = `actionState:tab:${tabId}`;
@@ -153,7 +152,7 @@ function belongsToPage(key, pageUrl) {
 // Retire native operations before waiting on their queued session writes.
 // Otherwise a late progress frame can recreate an evicted document's cache.
 function retireTabAnalyses(tabId, keepPageUrl = null) {
-  const ports = new Set();
+  const ports = new Map();
   for (const key of new Set([...activeAnalyses.keys(), ...analysisWrites.keys(), ...analysisSnapshots.keys()])) {
     if (!isTabAnalysisKey(key, tabId)
         || (keepPageUrl !== null && belongsToPage(key, keepPageUrl))) continue;
@@ -161,17 +160,18 @@ function retireTabAnalyses(tabId, keepPageUrl = null) {
     activeAnalyses.delete(key);
     analysisSnapshots.delete(key);
   }
-  for (const [key, port] of analysisPorts) {
+  for (const [key, { port, stream, fail }] of analysisPorts) {
     if (!isTabAnalysisKey(key, tabId)
         || (keepPageUrl !== null && belongsToPage(key, keepPageUrl))) continue;
     retiredAnalyses.add(key);
     activeAnalyses.delete(key);
     analysisPorts.delete(key);
-    ports.add(port);
+    fail?.(t('analysisStoppedStatus'));
+    ports.set(port, stream);
   }
   // A dual-backend analysis shares one host: cancel/disconnect that port once.
-  for (const port of ports) {
-    try { port.postMessage({ action: 'cancelAnalysis' }); } catch {}
+  for (const [port, stream] of ports) {
+    try { stream.cancel(port); } catch {}
     try { port.disconnect(); } catch {}
   }
 }
@@ -215,11 +215,15 @@ async function updateActiveAction() {
 }
 
 const tabDocumentResets = createTabDocumentResetState();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[PAGE_DATA_ACCELERATION_KEY]) clearYouTubePages();
+});
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   const documentChanged = Boolean(changeInfo.url);
   const reloading = changeInfo.status === 'loading';
   let reset = null;
   if (reloading || documentChanged) {
+    forgetYouTubePage(tabId);
     const keepPageUrl = reloading ? null : pageCacheUrl(changeInfo.url);
     // Retire synchronously, before a queued native frame can publish again.
     retireTabAnalyses(tabId, keepPageUrl);
@@ -236,6 +240,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   update().catch(reportActionStateError);
 });
 chrome.tabs.onRemoved.addListener(tabId => {
+  forgetYouTubePage(tabId);
   retireTabAnalyses(tabId);
   tabDocumentResets.reset(tabId, () => clearTabDocumentState(tabId)).catch(reportActionStateError);
 });
@@ -254,7 +259,7 @@ async function withBrowserCookies(request) {
   const traceId = request.traceId || operationTraceId();
   recordDiagnostic('cookies.start', { traceId });
   try {
-    const prepared = await prepareBrowserCookies(await withExtractorRecognition({ ...request, traceId }, matcherReady));
+    const prepared = await prepareBrowserCookies(await withExtractorRecognition({ ...request, traceId }));
     recordDiagnostic('cookies.resolved', { traceId, cookieCount: prepared.browserCookies?.length || 0 });
     return prepared;
   } catch (error) {
@@ -292,12 +297,35 @@ async function prepareBrowserCookies(request) {
     browserCookies: cookies.map(({ domain, hostOnly, path, secure, expirationDate, name, value }) =>
     ({ domain, hostOnly, path, secure, expirationDate, name, value })) };
 }
-let nativePort = null;
-let activeTask = { state: 'idle' };
-let taskWrite = null;
-let pendingTaskSnapshot = null;
-let downloadQueue = [];
-let completedOutputPaths = [];
+// Keep the running job's view and its completion key in sync even if the Popup closed.
+// Only replace a session snapshot belonging to the same tab, document and analysis.
+async function refreshDownloadFormats(view, request, { item, selection }) {
+  const document = view?.unifiedAnalysis;
+  const group = document?.['yt-dlp'];
+  const index = request.sourceItemIndex;
+  const old = group?.items?.[index];
+  if (!old || !document.request.pageAccelerated || document.request.startedAt !== request.sourceAnalysisStartedAt
+      || old.id !== item?.id || old.url !== item.url || !item.formats?.length) return;
+  const refreshed = { ...item, defaultFileName: old.defaultFileName || old.title,
+    formatRefresh: { id: document.request.startedAt, ...selection } };
+  group.items[index] = refreshed;
+  document.request.pageAccelerated = false;
+  document.request.updatedAt = Math.max(Date.now(), document.request.updatedAt + 1);
+  const choice = resolvePopupDownloadChoice(refreshed, view.choices?.[index], group.info);
+  request.sourceSelectionKey = popupDownloadSelectionKey(refreshed, choice);
+  const key = analysisStorageKey({ sourceTabId: request.sourceTabId, url: request.sourcePageUrl });
+  const revision = tabDocumentResets.revision(request.sourceTabId);
+  const saved = (await chrome.storage.session.get(key))[key];
+  const current = (analysisSnapshots.get(key) || saved)?.data?.request;
+  if (!tabDocumentResets.isCurrent(request.sourceTabId, revision) || activeAnalyses.has(key)
+      || !current?.pageAccelerated || current.startedAt !== document.request.startedAt) return;
+  publishAnalysis(key, { ok: true, data: document });
+}
+
+const nativeDownloads = createNativeDownloads({
+  refreshDownloadFormats,
+  withBrowserCookies, setActionState, nativeConnectionFailure, reportActionStateError,
+});
 const activeAnalyses = new Map();
 const analysisPorts = new Map();
 
@@ -306,7 +334,7 @@ const analysisPorts = new Map();
 function analysisStorageKey(request) {
   const keys = analysisKeys(request);
   if (!keys) throw new Error(t('sourceTabMissing'));
-  return keys.unified;
+  return request.musicOnly ? keys.music : keys.unified;
 }
 
 const analysisWrites = new Map();
@@ -316,7 +344,9 @@ function publishAnalysis(key, response) {
   if (retiredAnalyses.has(key)) return;
   const snapshot = structuredClone(response);
   analysisSnapshots.set(key, snapshot);
-  chrome.runtime.sendMessage({ type: ANALYSIS_EVENT, key, response: snapshot }).catch(() => {});
+  if (!/^analysis:tab:\d+:music:/.test(key)) {
+    chrome.runtime.sendMessage({ type: ANALYSIS_EVENT, key, response: snapshot }).catch(() => {});
+  }
   if (analysisWrites.has(key)) return;
   const write = Promise.resolve().then(async () => {
     let attempted;
@@ -364,6 +394,25 @@ function analysisState(document) {
   return ['failed', 'partial'].includes(document.request.status) ? 'failed' : null;
 }
 
+async function resolveAnalysisPrompt(request) {
+  const key = analysisStorageKey(request);
+  const { data: saved } = await analysisSnapshot(request);
+  const previous = saved?.data?.request;
+  if (!previous?.prompt || previous.startedAt !== request.startedAt || activeAnalyses.has(key)
+      || retiredAnalyses.has(key)) return { ok: false, message: t('analysisNotRunning') };
+  const response = structuredClone(saved);
+  const state = response.data.request;
+  delete state.prompt;
+  if (state.status === 'awaitingChoice') state.status = 'stopped';
+  if (request.discard) {
+    state.status = 'stopped';
+    for (const name of ['yt-dlp', 'gallery-dl']) response.data[name] = emptyTool('stopped');
+  }
+  state.updatedAt = Math.max(Date.now(), state.updatedAt + 1);
+  publishAnalysis(key, response);
+  return { ok: true, data: response };
+}
+
 async function analysisSnapshot(request) {
   await tabDocumentResets.wait(request.sourceTabId);
   const pageRevision = tabDocumentResets.revision(request.sourceTabId);
@@ -377,9 +426,19 @@ async function analysisSnapshot(request) {
   if (!running && response?.data?.request?.schemaVersion !== ANALYSIS_CACHE_VERSION) {
     return { ok: true, data: null };
   }
+  if (!running && response?.ok && response.data['yt-dlp']?.items.some(item => item?.resolution === 'resolving')) {
+    const recovered = structuredClone(response);
+    for (const item of recovered.data['yt-dlp'].items) {
+      if (item?.resolution === 'resolving') item.resolution = 'basic';
+    }
+    recovered.data.request.updatedAt++;
+    publishAnalysis(key, recovered);
+    return { ok: true, data: recovered };
+  }
   if (!running && response?.ok && response.data?.request?.status === 'analyzing') {
     const interrupted = structuredClone(response);
     interrupted.data.request.status = 'interrupted';
+    resumePlaylistAfterStop(interrupted.data);
     interrupted.data.request.updatedAt = Math.max(Date.now(), Number(interrupted.data.request.updatedAt || 0) + 1);
     for (const tool of ['yt-dlp', 'gallery-dl']) {
       if (['pending', 'analyzing'].includes(interrupted.data[tool]?.status)) {
@@ -483,18 +542,67 @@ function acceptNativeAnalysisFrame(document, response) {
   return false;
 }
 
-async function startAnalysis(request) {
+// Bulk reads and music imports follow the requesting popup's lifetime. Never cancel a
+// replacement operation or a download when an older popup disconnects.
+chrome.runtime.onConnect.addListener(port => {
+  const music = port.name === 'playlist.music';
+  if (!music && port.name !== 'playlist.bulk') return;
+  const owner = { closed: false };
+  let accepted = false;
+  port.onMessage.addListener(request => {
+    if (accepted || owner.closed) return;
+    accepted = true;
+    if (music) {
+      const { url, sourceTabId, playlistStart, playlistMode, playlistSize, playlistTotal,
+        playlistConfirmed, previousStartedAt, fromDownload } = request;
+      if (!playlistStart && playlistMode !== 'page') return port.disconnect();
+      request = { url, sourceTabId, playlistStart, playlistMode, playlistSize, playlistTotal,
+        playlistConfirmed, previousStartedAt, fromDownload, musicOnly: true, action: 'analyzeIndexedSources',
+        standardAdd: true, toolsChosen: true, analysisTools: ['y'],
+        scopeChoice: 'playlist', playlistScope: 'playlist' };
+      owner.notify = response => {
+        if (owner.closed) return;
+        const document = response.data;
+        try {
+          port.postMessage(document.request.status === 'analyzing'
+            ? { progress: document['yt-dlp'].items.length }
+            : { ok: true, data: document });
+        } catch { owner.closed = true; }
+      };
+    }
+    if ((!music && (!['batch', 'all'].includes(request?.playlistMode) || !request.playlistStart))
+        || request.resolveIndex != null || request.action !== 'analyzeIndexedSources') {
+      port.disconnect();
+      return;
+    }
+    port.onDisconnect.addListener(() => {
+      owner.closed = true;
+      if (analysisKeys(request) && analysisPorts.get(analysisStorageKey(request))?.owner === owner)
+        void cancelAnalysis(request).catch(reportActionStateError);
+    });
+    startAnalysis(request, owner)
+      .catch(error => ({ ok: false, message: error.message || t('analysisStartFailed') }))
+      .then(reply => { if (!owner.closed && (!music || !reply.ok)) port.postMessage(reply); })
+      .catch(reportActionStateError);
+  });
+});
+
+async function startAnalysis(request, owner = null) {
+  if (request.musicOnly && !owner?.notify) throw Error(t('analysisNotRunning'));
+  if (!owner && ['batch','all'].includes(request.playlistMode)) throw Error(t('analysisNotRunning'));
   await tabDocumentResets.wait(request.sourceTabId);
   const pageRevision = tabDocumentResets.revision(request.sourceTabId);
   const requireCurrentPage = () => {
-    if (!tabDocumentResets.isCurrent(request.sourceTabId, pageRevision)) throw new Error(t('analysisStoppedStatus'));
+    if (owner?.closed || !tabDocumentResets.isCurrent(request.sourceTabId, pageRevision)) throw new Error(t('analysisStoppedStatus'));
   };
   const key = analysisStorageKey(request);
   const existing = activeAnalyses.get(key);
+  if (existing && request.musicOnly) throw Error(t('analysisAlreadyRunning'));
   if (existing) return { ok: true, message: t('analysisAlreadyRunning'), data: structuredClone(existing) };
   // User intent can restrict analyzers, never force a URL match. V2 retains
   // matching/Force ownership; legacy routing fields are still stripped.
-  const old = analysisSnapshots.get(key) || (await chrome.storage.session.get(key))[key];
+  const seedKey = request.musicOnly && request.fromDownload ? analysisKeys(request).unified : key;
+  const old = analysisSnapshots.get(seedKey) || (await chrome.storage.session.get(seedKey))[seedKey];
   requireCurrentPage();
   if (request.retryBackend && old?.ok && old.data?.request?.schemaVersion === ANALYSIS_CACHE_VERSION) {
     const name = toolName(request.retryBackend);
@@ -504,16 +612,41 @@ async function startAnalysis(request) {
     }
   }
   const startedAt = Math.max(Date.now(), Number(old?.data?.request?.startedAt || 0) + 1);
-  const response = { ok: true, message: t('analysisStarted'),
-    data: retryAnalysisDocument(request, old, startedAt) || analysisDocument(request, startedAt) };
+  const operation = playlistOperation(request, old);
+  if (request.musicOnly && operation && request.fromDownload) {
+    const group = operation.data['yt-dlp'];
+    group.items = group.items.map(({ id, url, title, creator, thumbnail, duration, durationMillis, playlistIndex }) =>
+      ({ id, url, title, creator, thumbnail, duration, durationMillis, playlistIndex, resolution: 'basic' }));
+    operation.data['gallery-dl'] = emptyTool('disabled');
+  }
+  const incoming = operation ? analysisDocument(operation.native, startedAt)
+    : retryAnalysisDocument(request, old, startedAt) || analysisDocument(request, startedAt);
+  const response = { ok: true, message: t('analysisStarted'), data: operation?.data ?? incoming };
   const { backend: _legacyBackend, backends: _legacyBackends, retryBackend: _retryBackend,
-    retryStartedAt: _retryStartedAt, ...withoutRouting } = request;
-  const prepared = await withBrowserCookies(withoutRouting);
+    retryStartedAt: _retryStartedAt, musicOnly: _musicOnly, fromDownload: _fromDownload, ...withoutRouting } = request;
+  const pageRoute = youtubePageRoute(request);
+  const tryPage = !operation && (pageRoute === 'page' || pageRoute === 'mixed');
+  let prepared = tryPage ? null : await withBrowserCookies(operation?.native ?? withoutRouting);
   requireCurrentPage();
   const concurrent = activeAnalyses.get(key);
+  if (concurrent && request.musicOnly) throw Error(t('analysisAlreadyRunning'));
   if (concurrent) return { ok: true, message: t('analysisAlreadyRunning'), data: structuredClone(concurrent) };
-  recordDiagnostic('analysis.start', { traceId: prepared.traceId, backend: request.retryBackend });
-  response.data.request.traceId = prepared.traceId;
+  if (operation) {
+    const latest = analysisSnapshots.get(seedKey) || (await chrome.storage.session.get(seedKey))[seedKey];
+    requireCurrentPage();
+    if (activeAnalyses.has(key) || latest?.data?.request?.updatedAt !== old.data.request.updatedAt)
+      throw Error(t('analysisAlreadyRunning'));
+  }
+  const traceId = prepared?.traceId || request.traceId || operationTraceId();
+  const publish = () => {
+    publishAnalysis(key, response);
+    owner?.notify?.(response);
+  };
+  recordDiagnostic('analysis.start', { traceId, backend: request.retryBackend });
+  if (pageRoute && !tryPage) recordDiagnostic('page.analysis', {
+    traceId, status: 'skipped', phase: operation ? 'playlist-operation' : pageRoute,
+  });
+  response.data.request.traceId = traceId;
   retiredAnalyses.delete(key);
   activeAnalyses.set(key, response);
   const requireOwnership = () => {
@@ -523,7 +656,11 @@ async function startAnalysis(request) {
   let port;
   const interrupt = async failure => {
     if (activeAnalyses.get(key) !== response) return;
-    response.data.request.status = 'interrupted';
+    if (operation?.fail) operation.fail(failure.message);
+    else {
+      response.data.request.status = 'interrupted';
+      resumePlaylistAfterStop(response.data);
+    }
     response.data.request.updatedAt = Math.max(Date.now(), response.data.request.updatedAt + 1);
     response.data.request.message = failure.message;
     response.helpUrl = failure.helpUrl;
@@ -536,35 +673,80 @@ async function startAnalysis(request) {
     activeAnalyses.delete(key);
     analysisPorts.delete(key);
     if (port) { try { port.disconnect(); } catch {} }
-    publishAnalysis(key, response);
-    if (!activeAnalyses.has(key) && tabDocumentResets.isCurrent(request.sourceTabId, pageRevision)) {
+    publish();
+    if (!request.musicOnly && !activeAnalyses.has(key) && tabDocumentResets.isCurrent(request.sourceTabId, pageRevision)) {
       void setActionState(request.sourceTabId, analysisState(response.data), analysisItemCount(response.data)).catch(reportActionStateError);
     }
   };
   try {
-    publishAnalysis(key, response);
-    void setActionState(request.sourceTabId, 'analyzing').catch(reportActionStateError);
+    publish();
+    if (!request.musicOnly) void setActionState(request.sourceTabId, 'analyzing').catch(reportActionStateError);
     requireOwnership();
+    if (tryPage) {
+      const page = await tryPageAnalysis(request, pageRoute, traceId);
+      requireOwnership();
+      if (page?.prompt) {
+        const cachedAt = Date.now();
+        Object.assign(incoming.request, { status: 'awaitingChoice', prompt: page.prompt, host: page.host,
+          standardAdd: true, scopeChoice: 'auto', toolsChosen: !!request.toolsChosen,
+          cachedAt, updatedAt: Math.max(cachedAt, startedAt + 1) });
+        incoming['yt-dlp'] = emptyTool('disabled');
+        incoming['gallery-dl'] = emptyTool('disabled');
+        activeAnalyses.delete(key);
+        publish();
+        void setActionState(request.sourceTabId, null).catch(reportActionStateError);
+        recordDiagnostic('analysis.finish', { traceId, elapsedMs: cachedAt - startedAt,
+          status: 'awaitingChoice', phase: 'scope-prompt', itemCount: 0 });
+        return { ok: true, data: structuredClone(response) };
+      }
+      if (page) {
+        const cachedAt = Date.now();
+        Object.assign(incoming.request, { status: 'completed', pageAccelerated: true,
+          host: page.host, cachedAt, updatedAt: Math.max(cachedAt, startedAt + 1) });
+        incoming['yt-dlp'] = { status: 'found', info: page.info, items: [page.item] };
+        incoming['gallery-dl'] = emptyTool('notMatched');
+        activeAnalyses.delete(key);
+        publish();
+        if (page.info.outputDirectory) {
+          chrome.storage.local.set({ v2DownloadDirectory: page.info.outputDirectory }).catch(reportActionStateError);
+        }
+        void setActionState(request.sourceTabId, 'analyzed', 1).catch(reportActionStateError);
+        recordDiagnostic('analysis.finish', { traceId, elapsedMs: cachedAt - startedAt,
+          status: 'completed', phase: 'page', itemCount: 1 });
+        return { ok: true, data: structuredClone(response) };
+      }
+      prepared = await withBrowserCookies({ ...withoutRouting, traceId });
+      requireOwnership();
+    }
+    const stream = createTaskStream(prepared);
     port = chrome.runtime.connectNative(HOST);
-    analysisPorts.set(key, port);
+    analysisPorts.set(key, { port, stream, fail: operation?.fail, owner });
+    let lastItemPublished = 0;
     let pendingNativeEvents = Promise.resolve();
-    port.onMessage.addListener(nativeResponse => {
+    port.onMessage.addListener(frame => {
       pendingNativeEvents = pendingNativeEvents.then(async () => {
         if (activeAnalyses.get(key) !== response) return;
+        const nativeResponse = stream.receive(frame);
         const data = nativeResponse?.data;
         if (['phase', 'started', 'backendResult', 'result', 'complete', 'error'].includes(data?.event) || !nativeResponse?.ok) {
-          recordDiagnostic('analysis.frame', { traceId: prepared.traceId, backend: data?.backend, phase: data?.phase, status: nativeResponse?.ok ? data?.event : 'failed', itemCount: data?.itemCount });
+          recordDiagnostic('analysis.frame', { traceId, backend: data?.backend, phase: data?.phase, status: nativeResponse?.ok ? data?.event : 'failed', itemCount: data?.itemCount });
         }
-        const complete = acceptNativeAnalysisFrame(response.data, nativeResponse);
+        const complete = acceptNativeAnalysisFrame(incoming, nativeResponse);
+        operation?.merge(incoming, complete);
+        if (operation?.done && !complete) return;
         response.data.request.updatedAt = Math.max(Date.now(), response.data.request.updatedAt + 1);
+        if (data?.event === 'item' && response.data.request.playlistScope === 'playlist') {
+          if (Date.now() - lastItemPublished < 80) return;
+          lastItemPublished = Date.now();
+        }
         if (complete) {
-          recordDiagnostic('analysis.finish', { traceId: prepared.traceId, elapsedMs: Date.now() - startedAt, status: response.data.request.status, itemCount: analysisItemCount(response.data) });
+          recordDiagnostic('analysis.finish', { traceId, elapsedMs: Date.now() - startedAt, status: response.data.request.status, itemCount: analysisItemCount(response.data) });
           response.data.request.cachedAt = Date.now();
           activeAnalyses.delete(key);
           analysisPorts.delete(key);
         }
-        publishAnalysis(key, response);
-        if (tabDocumentResets.isCurrent(request.sourceTabId, pageRevision) &&
+        publish();
+        if (!request.musicOnly && tabDocumentResets.isCurrent(request.sourceTabId, pageRevision) &&
             (activeAnalyses.get(key) === response || (complete && !activeAnalyses.has(key)))) {
           void setActionState(request.sourceTabId, analysisState(response.data), analysisItemCount(response.data)).catch(reportActionStateError);
         }
@@ -581,10 +763,14 @@ async function startAnalysis(request) {
       await pendingNativeEvents;
       if (activeAnalyses.get(key) !== response) return;
       const failure = nativeConnectionFailure(error, 'analysisDisconnected');
-      recordDiagnostic('analysis.disconnect', { traceId: prepared.traceId, elapsedMs: Math.max(0, Date.now() - startedAt) });
+      recordDiagnostic('analysis.disconnect', { traceId, elapsedMs: Math.max(0, Date.now() - startedAt) });
       await interrupt(failure).catch(reportActionStateError);
     });
-    port.postMessage(prepared);
+    stream.send(port);
+    if (operation?.done) {
+      await operation.done;
+      requireCurrentPage();
+    }
     return { ok: true, message: t('analysisStarted'), data: structuredClone(response) };
   } catch (error) {
     await interrupt(nativeConnectionFailure(error.message, 'analysisStartFailed')).catch(reportActionStateError);
@@ -594,10 +780,14 @@ async function startAnalysis(request) {
 
 async function cancelAnalysis(request) {
   const key = analysisStorageKey(request);
-  const port = analysisPorts.get(key);
+  const connection = analysisPorts.get(key);
   const current = activeAnalyses.get(key);
   if (!current) return { ok: false, message: t('analysisNotRunning') };
-  current.data.request.status = 'stopped';
+  if (connection?.fail) connection.fail(t('analysisStoppedStatus'));
+  else {
+    current.data.request.status = 'stopped';
+    resumePlaylistAfterStop(current.data);
+  }
   current.data.request.updatedAt = Math.max(Date.now(), current.data.request.updatedAt + 1);
   for (const name of ['yt-dlp', 'gallery-dl']) {
     if (['pending', 'analyzing'].includes(current.data[name].status)) {
@@ -608,417 +798,15 @@ async function cancelAnalysis(request) {
   analysisPorts.delete(key);
   // Do not delay cancellation behind storage/badge I/O, or abandon it if
   // those operations fail. A closed pipe is also a Host cancellation signal.
-  if (port) {
-    try { port.postMessage({ action: 'cancelAnalysis' }); }
+  if (connection) {
+    const { port, stream } = connection;
+    try { stream.cancel(port); }
     catch { try { port.disconnect(); } catch {} }
   }
   publishAnalysis(key, current);
-  if (!activeAnalyses.has(key)) void setActionState(request.sourceTabId, analysisState(current.data),
+  if (!request.musicOnly && !activeAnalyses.has(key)) void setActionState(request.sourceTabId, analysisState(current.data),
     analysisItemCount(current.data)).catch(reportActionStateError);
   return { ok: true, message: t('analysisStoppedStatus'), data: structuredClone(current) };
-}
-
-// Publish current memory state immediately. Storage is a recovery snapshot,
-// not an acknowledgement gate for Native progress or terminal frames.
-function saveTaskSnapshot(snapshot) {
-  pendingTaskSnapshot = snapshot;
-  if (!taskWrite) {
-    taskWrite = Promise.resolve().then(async () => {
-      while (pendingTaskSnapshot) {
-        const pending = pendingTaskSnapshot;
-        pendingTaskSnapshot = null;
-        try { await chrome.storage.session.set({ activeTask: pending }); }
-        catch (error) {
-          recordDiagnostic('download.snapshot', { traceId: pending.traceId, status: 'write-failed' });
-          reportActionStateError(error);
-        }
-      }
-      taskWrite = null;
-    });
-  }
-  return taskWrite;
-}
-
-function publishTask(next) {
-  if (next.state && next.state !== activeTask.state) recordDiagnostic('download.state', { traceId: activeTask.traceId, status: next.state });
-  const snapshot = activeTask = { ...activeTask, ...next, revision: (activeTask.revision || 0) + 1 };
-  chrome.runtime.sendMessage({ type: TASK_EVENT, task: snapshot }).catch(() => {});
-  return saveTaskSnapshot(snapshot);
-}
-
-async function failTask(failure) {
-  const detail = typeof failure === 'string' ? { message: failure } : failure;
-  const { id, sourceTabId } = activeTask;
-  const port = nativePort;
-  const outputPaths = [...completedOutputPaths];
-  nativePort = null;
-  downloadQueue = [];
-  completedOutputPaths = [];
-  if (port) { try { port.disconnect(); } catch {} }
-  void publishTask({ state: 'failed', ...detail, ...(outputPaths.length ? {
-    outputPaths, outputPath: outputPaths.at(-1),
-  } : {}), finishedAt: Date.now() });
-  if (activeTask.id === id) void setActionState(sourceTabId, 'failed').catch(reportActionStateError);
-}
-
-async function finishStoppedTask(taskId, dialogDismissed = false) {
-  if (activeTask.id !== taskId || !['running', 'stopping'].includes(activeTask.state)) return;
-  nativePort = null;
-  downloadQueue = [];
-  const outputPaths = [...completedOutputPaths];
-  completedOutputPaths = [];
-  void publishTask({
-    state: 'stopped',
-    dialogDismissed,
-    outputPath: outputPaths.at(-1) || '',
-    outputPaths,
-    message: t('downloadStopped'),
-    finishedAt: Date.now(),
-  });
-  if (activeTask.id === taskId) void setActionState(activeTask.sourceTabId, 'analyzed', activeTask.itemCount).catch(reportActionStateError);
-}
-
-async function cancelDownload() {
-  if (!['running', 'stopping'].includes(activeTask.state)) {
-    return { ok: false, message: t('downloadNotRunning') };
-  }
-  if (activeTask.state === 'running') {
-    const taskId = activeTask.id;
-    downloadQueue = [];
-    const alreadyStopping = Boolean(activeTask.itemStoppingKey);
-    void publishTask({ state: 'stopping', message: t('downloadStopping') });
-    // Update memory synchronously, send cancellation immediately; do not
-    // wait for Chrome storage before asking the Host to stop.
-    if (nativePort) {
-      const port = nativePort;
-      try {
-        if (!alreadyStopping) port.postMessage({ action: 'cancelDownload' });
-      } catch {
-        await failTask(t('nativeDownloadFailed'));
-      }
-    } else {
-      await finishStoppedTask(taskId);
-    }
-  }
-  return { ok: true, message: t('downloadStopping'), data: { task: activeTask } };
-}
-
-// One active Native port; a row stop must not cancel the remaining batch.
-async function changeDownloadItem(request) {
-  const key = request.sourceItemKey;
-  if (activeTask.id !== request.taskId || activeTask.state !== 'running'
-      || typeof key !== 'string'
-      || !activeTask.queuedSourceItemKeys?.includes(key)) {
-    return { ok: false, message: t('downloadItemChanged') };
-  }
-  if (request.operation === 'stop' && key === activeTask.currentSourceItemKey) {
-    if (activeTask.itemStoppingKey === key) return { ok: true, data: { task: activeTask } };
-    void publishTask({ itemStoppingKey: key });
-    // If preparing is still awaiting storage, runNextDownload handles the
-    // stop before starting the process. Do not clear the remaining queue.
-    if (nativePort) {
-      try { nativePort.postMessage({ action: 'cancelDownload' }); }
-      catch { await failTask(t('nativeDownloadFailed')); }
-    }
-  } else if (request.operation === 'remove' && key !== activeTask.currentSourceItemKey) {
-    const index = downloadQueue.findIndex(job => job.sourceItemKey === key);
-    if (index < 0) return { ok: false, message: t('downloadItemChanged') };
-    downloadQueue.splice(index, 1);
-    const itemCount = activeTask.itemCount - 1;
-    void publishTask({ itemCount,
-      queuedSourceItemKeys: activeTask.queuedSourceItemKeys.filter(value => value !== key),
-      percent: batchPercent(activeTask.completedItems, activeTask.stoppedItems, activeTask.itemPercent, itemCount),
-    });
-  } else return { ok: false, message: t('downloadItemChanged') };
-  return { ok: true, data: { task: activeTask } };
-}
-
-function batchPercent(completed, stopped, itemPercent, count) {
-  return Math.min(100, ((completed + (stopped || 0) + (itemPercent || 0) / 100) / Math.max(1, count)) * 100);
-}
-
-async function finishDownloadBatch(taskId, next = {}) {
-  if (activeTask.id !== taskId || !['running', 'stopping'].includes(activeTask.state)) return;
-  nativePort = null;
-  const outputPaths = [...completedOutputPaths];
-  completedOutputPaths = [];
-  const stopped = Boolean(next.stoppedItems ?? activeTask.stoppedItems);
-  void publishTask({ ...next, state: stopped ? 'stopped' : 'completed',
-    percent: stopped ? (next.percent ?? activeTask.percent) : 100,
-    outputPath: outputPaths.at(-1) || '', outputPaths,
-    itemPercent: stopped ? 0 : 100,
-    currentSourceItemKey: null, currentSourceItemIndex: null,
-    itemStoppingKey: null, queuedSourceItemKeys: [],
-    message: t(stopped ? 'downloadStopped' : 'downloadCompleted'), finishedAt: Date.now(),
-  });
-  if (activeTask.id === taskId) void setActionState(activeTask.sourceTabId,
-    stopped ? 'analyzed' : 'completed', stopped ? activeTask.itemCount : activeTask.completedItems).catch(reportActionStateError);
-}
-
-function recordNormalCompletion(request, data) {
-  const records = commitNormalItemCompletion(activeTask, request, data);
-  if (request.action === 'download' && request.backend !== 'g' && !request.exportKind) {
-    recordDiagnostic('download.item-commit', { traceId: request.traceId,
-      status: records !== activeTask.normalItemCompletions ? 'recorded' : 'missing-record' });
-  }
-  return records;
-}
-
-function galleryResultAfterCommit(request, data) {
-  if (request.backend !== 'g' || data.event !== 'complete' || typeof data.galleryFolder !== 'string') {
-    return activeTask.galleryItemCompletions;
-  }
-  return commitGalleryItemCompletion(activeTask, request, request.sourceItemKey, request.timelineRange, {
-    archive: request.archiveMode === 'zip',
-    ...(request.archiveMode === 'zip' ? { archivePath: data.outputPath } : {}),
-    mediaCount: Number.isInteger(data.galleryMediaCount) ? data.galleryMediaCount : null,
-    postCount: Number.isInteger(data.galleryPostCount) ? data.galleryPostCount : null,
-    folder: data.galleryFolder,
-    date: activeTask.galleryFeedback?.date || '',
-  });
-}
-
-async function advanceDownloadItem(taskId, request, data, stopped = false) {
-  if (activeTask.id !== taskId || activeTask.state !== 'running') return;
-  nativePort = null;
-  const key = request.sourceItemKey;
-  if (!stopped && data.outputPath) completedOutputPaths.push(data.outputPath);
-  const completedItems = activeTask.completedItems + (stopped ? 0 : 1);
-  const stoppedItems = (activeTask.stoppedItems || 0) + (stopped ? 1 : 0);
-  const next = { completedItems, stoppedItems,
-    normalItemCompletions: stopped ? activeTask.normalItemCompletions : recordNormalCompletion(request, data),
-    galleryItemCompletions: stopped ? activeTask.galleryItemCompletions : galleryResultAfterCommit(request, data),
-    completedSourceItemKeys: !stopped && key && !request.exportKind
-      ? [...activeTask.completedSourceItemKeys, key] : activeTask.completedSourceItemKeys,
-    stoppedSourceItemKeys: stopped && key && !data.dialogDismissed
-      ? [...(activeTask.stoppedSourceItemKeys || []), key] : (activeTask.stoppedSourceItemKeys || []),
-    queuedSourceItemKeys: activeTask.queuedSourceItemKeys.filter(value => value !== key),
-    percent: batchPercent(completedItems, stoppedItems, 0, activeTask.itemCount),
-    outputPaths: [...completedOutputPaths],
-    itemStoppingKey: null, itemPercent: 0, streamProgress: {},
-    currentSourceItemKey: null, currentSourceItemIndex: null,
-    dialogDismissed: Boolean(data.dialogDismissed),
-  };
-  if (!downloadQueue.length) { await finishDownloadBatch(taskId, next); return; }
-  void publishTask(next);
-  if (activeTask.id === taskId && activeTask.state === 'running') {
-    try { await runNextDownload(taskId); }
-    catch (error) {
-      if (activeTask.id === taskId && ['running', 'stopping'].includes(activeTask.state)) {
-        await failTask(nativeConnectionFailure(error.message, 'nativeConnectFailed'));
-      }
-    }
-  }
-}
-
-async function runNextDownload(taskId) {
-  if (activeTask.id !== taskId || activeTask.state !== 'running') return;
-  const request = downloadQueue.shift();
-  if (!request) { await finishDownloadBatch(taskId); return; }
-
-  const itemIndex = activeTask.itemCount - downloadQueue.length;
-  void publishTask({
-    title: request.title || request.url,
-    traceId: request.traceId,
-    url: request.url,
-    itemIndex,
-    currentSourceItemIndex: request.sourceItemIndex,
-    currentSourceItemKey: request.sourceItemKey,
-    exportKind: request.exportKind || '',
-    downloaded: '',
-    total: '',
-    speed: '',
-    eta: '',
-    itemPercent: 0,
-    streamProgress: {}, galleryFeedback: null,
-    message: t('downloadPreparing'),
-  });
-
-  // A cancellation can arrive before the first item's admission finishes.
-  if (activeTask.id !== taskId || activeTask.state !== 'running') return;
-  if (request.sourceItemKey && activeTask.itemStoppingKey === request.sourceItemKey) {
-    await advanceDownloadItem(taskId, request, {}, true);
-    return;
-  }
-  const port = chrome.runtime.connectNative(HOST);
-  nativePort = port;
-  // Preserve Native Host message order even when storage/badge updates await
-  // asynchronously. A disconnect is processed after preceding terminal frames.
-  let nativeEvents = Promise.resolve();
-  const enqueueNativeEvent = handler => {
-    nativeEvents = nativeEvents.then(handler).catch(async error => {
-      recordDiagnostic('download.frame-handler', { traceId: request.traceId, status: 'failed' });
-      if (activeTask.id === taskId && (nativePort === port || nativePort === null)
-          && ['running', 'stopping'].includes(activeTask.state)) {
-        await failTask(String(error?.message || error || t('nativeDownloadFailed'))).catch(reportActionStateError);
-      }
-    });
-  };
-  let sawProgress = false;
-  port.onMessage.addListener(response => {
-    if (activeTask.id !== taskId || nativePort !== port) return;
-    const event = response?.data?.event;
-    if (!response?.ok || event === 'started' || event === 'complete' || event === 'stopped'
-        || (event === 'progress' && !sawProgress)) {
-      recordDiagnostic('download.frame', { traceId: request.traceId, status: response?.ok ? event : 'failed' });
-    }
-    if (event === 'progress') sawProgress = true;
-    enqueueNativeEvent(async () => {
-      if (activeTask.id !== taskId || nativePort !== port) return;
-      if (!response?.ok) {
-        // Cancellation is not proof of a stopped job: partial delivery can
-        // fail after some files have committed. Preserve the actual error.
-        await failTask(response?.message || t('nativeDownloadFailed'));
-        return;
-      }
-      const data = response.data || {};
-      const host = hostProtocolFrom(data);
-      if (host.advertised) void publishTask({ host });
-      if (activeTask.id !== taskId || nativePort !== port) return;
-      if (data.event === 'stopped') {
-        if (activeTask.state === 'running' && activeTask.itemStoppingKey === request.sourceItemKey) {
-          await advanceDownloadItem(taskId, request, data, true);
-        } else await finishStoppedTask(taskId, Boolean(data.dialogDismissed));
-        return;
-      }
-      if (activeTask.state === 'stopping') {
-        // Global stop: a terminal commit wins over cancellation for that item.
-        if (data.event !== 'complete') return;
-        nativePort = null;
-        if (data.outputPath) completedOutputPaths.push(data.outputPath);
-        const completedItems = activeTask.completedItems + 1;
-        const next = { completedItems,
-          normalItemCompletions: recordNormalCompletion(request, data),
-          galleryItemCompletions: galleryResultAfterCommit(request, data),
-          completedSourceItemKeys: request.sourceItemKey && !request.exportKind
-            ? [...activeTask.completedSourceItemKeys, request.sourceItemKey] : activeTask.completedSourceItemKeys,
-        };
-        if (completedItems === activeTask.itemCount) {
-          // The final item committed before cancellation took effect.
-          await finishDownloadBatch(taskId, next);
-        } else {
-          void publishTask(next);
-          await finishStoppedTask(taskId);
-        }
-        return;
-      }
-      if (data.event === 'progress') {
-        if (activeTask.itemStoppingKey) return;
-        if (request.backend === 'g' && Number.isInteger(data.galleryMediaCount) && data.galleryMediaCount >= 0) {
-          void publishTask({ galleryFeedback: { mediaCount: data.galleryMediaCount,
-            postCount: Number.isInteger(data.galleryPostCount) ? data.galleryPostCount : null, date: data.galleryDate || '' } });
-          return;
-        }
-        const { itemPercent, streamProgress } = nativeDownloadProgress(data, request, activeTask.streamProgress, activeTask.itemPercent);
-        const percent = batchPercent(activeTask.completedItems, activeTask.stoppedItems, itemPercent, activeTask.itemCount);
-        void publishTask({
-          state: 'running', percent, itemPercent, streamProgress,
-          downloaded: data.downloaded || '', total: data.total || '',
-          speed: data.speed || '', eta: data.eta || '', message: t('downloading'),
-        });
-      } else if (data.event === 'complete') {
-        await advanceDownloadItem(taskId, request, data);
-      }
-    });
-  });
-  port.onDisconnect.addListener(() => {
-    const error = chrome.runtime.lastError?.message;
-    recordDiagnostic('download.disconnect', { traceId: request.traceId, status: error ? 'error' : 'closed' });
-    enqueueNativeEvent(async () => {
-      if (activeTask.id !== taskId || nativePort !== port) return;
-      if (['running', 'stopping'].includes(activeTask.state)) {
-        await failTask(nativeConnectionFailure(error, 'nativeDisconnected'));
-      }
-    });
-  });
-  port.postMessage(request);
-}
-
-async function restoreActiveTask() {
-  if (activeTask.id != null) return;
-  const saved = (await chrome.storage.session.get('activeTask')).activeTask;
-  // Concurrent startup/status requests must not replace an already admitted job.
-  if (activeTask.id != null || !saved?.id) return;
-  activeTask = saved;
-  if (['running', 'stopping'].includes(saved.state)) {
-    void publishTask({ state: 'failed', message: t('nativeDisconnected'), finishedAt: Date.now() });
-  }
-}
-
-async function startDownloadBatch(requests) {
-  await restoreActiveTask();
-  if (['running', 'stopping'].includes(activeTask.state)) {
-    return { ok: false, message: t('downloadAlreadyRunning') };
-  }
-  if (!Array.isArray(requests) || !requests.length
-      || requests.some(request => !['download', 'exportTrack'].includes(request?.action) || !request.url)
-      || requests.some(request => request.action === 'exportTrack') && (requests.length !== 1 || !['video', 'audio', 'subtitle'].includes(requests[0].exportKind))) {
-    return { ok: false, message: t('downloadListInvalid') };
-  }
-
-  const prepared = [];
-  for (const request of requests) prepared.push(await withBrowserCookies(request));
-  // Cookie collection yields. Another request may have claimed the only
-  // Native download slot in the meantime; never replace its port or queue.
-  if (['running', 'stopping'].includes(activeTask.state)) {
-    return { ok: false, message: t('downloadAlreadyRunning') };
-  }
-  const taskId = crypto.randomUUID();
-  const first = prepared[0];
-  const normalItemCompletions = clearAdmittedNormalCompletions(activeTask, prepared);
-  const galleryItemCompletions = prepared.reduce((records, request) => request.backend === 'g'
-    ? markGalleryItemPending(records, request, request.sourceItemKey, request.archiveMode === 'zip') : records,
-  activeTask.galleryItemCompletions || {});
-  activeTask = {
-    id: taskId,
-    state: 'running',
-    exportKind: first.exportKind || '',
-    normalItemCompletions,
-    title: first.title || first.url,
-    url: first.url,
-    sourcePageUrl: first.sourcePageUrl || first.url,
-    sourceTabId: first.sourceTabId,
-    sourceAnalysisStartedAt: first.sourceAnalysisStartedAt,
-    itemCount: prepared.length,
-    itemIndex: 1,
-    completedItems: 0,
-    stoppedItems: 0,
-    stoppedSourceItemKeys: [],
-    itemStoppingKey: null,
-    completedSourceItemKeys: [], galleryItemCompletions,
-    queuedSourceItemKeys: prepared.map(request => request.sourceItemKey).filter(Boolean),
-    currentSourceItemIndex: first.sourceItemIndex,
-    currentSourceItemKey: first.sourceItemKey,
-    itemPercent: 0,
-    streamProgress: {}, galleryFeedback: null,
-    percent: 0,
-    downloaded: '',
-    total: '',
-    speed: '',
-    eta: '',
-    message: t('downloadPreparing'),
-    startedAt: Date.now(),
-  };
-  downloadQueue = prepared;
-  completedOutputPaths = [];
-  try {
-    await publishTask(activeTask);
-    if (activeTask.id === taskId && activeTask.state === 'running') {
-      void setActionState(activeTask.sourceTabId, 'downloading').catch(reportActionStateError);
-      await runNextDownload(taskId);
-    }
-    return { ok: true, message: t('downloadStarted'), data: { task: activeTask } };
-  } catch (error) {
-    const failure = nativeConnectionFailure(error.message, 'nativeConnectFailed');
-    if (activeTask.id === taskId && ['running', 'stopping'].includes(activeTask.state)) {
-      await failTask(failure);
-    }
-    return { ok: false, ...failure };
-  }
-}
-
-async function startDownload(request) {
-  return startDownloadBatch([request]);
 }
 
 async function itemOutputAction(request, sender, sendResponse) {
@@ -1026,12 +814,7 @@ async function itemOutputAction(request, sender, sendResponse) {
       || !['prepare', 'file', 'folder'].includes(request.operation)) {
     return sendResponse({ ok: false, message: t('downloadItemChanged') });
   }
-  await restoreActiveTask();
-  const gallery = typeof request.sourceItemKey === 'string' && request.sourceItemKey.startsWith('g:');
-  const path = gallery
-    ? (request.operation === 'folder'
-      ? committedGalleryItemFolder(activeTask, request.taskId, request.sourceItemKey, request.archive === true) : null)
-    : committedNormalItemPath(activeTask, request.taskId, request.sourceItemKey);
+  const path = await nativeDownloads.outputPath(request);
   if (!path) return sendResponse({ ok: false, message: t('downloadItemChanged') });
   oneShotNativeRequest(withClientProtocol({ action: 'outputFileAction', operation: request.operation, outputPath: path }), sendResponse);
 }
@@ -1081,13 +864,29 @@ async function openGalleryAlbum(gallery, autoDownload = null) {
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === 'YT_DLP_GUI_PAGE_RENDER') {
+    if (_sender?.id !== chrome.runtime.id || _sender.url?.split(/[?#]/, 1)[0] !== chrome.runtime.getURL('popup.html')) return false;
+    const { traceId, elapsedMs, frameWaitMs, renderMs } = message;
+    recordDiagnostic('page.render', { traceId, elapsedMs, frameWaitMs, renderMs });
+    sendResponse({ ok: true });
+    return false;
+  }
+  if (message?.type === 'YT_DLP_GUI_PAGE_PREVIEW') {
+    if (_sender?.id !== chrome.runtime.id || _sender.url?.split(/[?#]/, 1)[0] !== chrome.runtime.getURL('popup.html')) return false;
+    const tabId = message.request?.sourceTabId;
+    const revision = tabDocumentResets.revision(tabId);
+    previewYouTubePage(message.request)
+      .then(data => sendResponse({ ok: true, data: tabDocumentResets.isCurrent(tabId, revision) ? data : null }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+  if (message?.type === 'YT_DLP_GUI_ENSURE_TOOL_STATUS') {
+    ensureToolStatus().then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+    return true;
+  }
   if (message?.type === 'EXTENSION_MUSIC') {
     queueMusicCommand(message).then(data => sendResponse({ ok: true, data }),
       () => sendResponse({ ok: false }));
-    return true;
-  }
-  if (message?.type === 'YT_DLP_GUI_TOOL_STATUS' && _sender?.url?.split(/[?#]/, 1)[0] === chrome.runtime.getURL('options.html')) {
-    publishToolStatus(message.data).then(() => sendResponse({ ok: true })).catch(error => sendResponse({ ok: false, message: error.message }));
     return true;
   }
   if (message?.type === 'GET_OPERATION_DIAGNOSTICS') {
@@ -1101,8 +900,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
   const browserAction = ({
     YT_DLP_GUI_BROWSER_DOWNLOAD_START: () => browserDownloads.start(message),
-    YT_DLP_GUI_BROWSER_DOWNLOAD_STATUS: () => browserDownloads.status(),
-    YT_DLP_GUI_BROWSER_DOWNLOAD_STOP: () => browserDownloads.stop(),
+    YT_DLP_GUI_BROWSER_DOWNLOAD_STATUS: () => browserDownloads.status(message),
+    YT_DLP_GUI_BROWSER_DOWNLOAD_STOP: () => browserDownloads.stop(message),
     YT_DLP_GUI_BROWSER_DOWNLOAD_ITEM: () => browserDownloads.changeItem(message),
   })[message?.type];
   if (browserAction) {
@@ -1114,18 +913,29 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       .catch(error => sendResponse({ ok: false, message: error.message }));
     return true;
   }
+  if (message?.type === 'YT_DLP_GUI_RESOLVE_ANALYSIS_PROMPT') {
+    resolveAnalysisPrompt(message.request).then(sendResponse)
+      .catch(error => sendResponse({ ok: false, message: error.message }));
+    return true;
+  }
   if (message?.type === 'YT_DLP_GUI_ANALYSIS_SNAPSHOT') {
     analysisSnapshot(message.request).then(sendResponse)
       .catch(error => sendResponse({ ok: false, message: String(error?.message || error) }));
     return true;
   }
   if (message?.type === 'YT_DLP_GUI_TASK_STATUS') {
-    restoreActiveTask().then(() => {
-      sendResponse({ ok: true, data: { task: activeTask } });
+    nativeDownloads.status(message.sourceUrl).then(data => {
+      sendResponse({ ok: true, data });
     }).catch(error => sendResponse({ ok: false, message: String(error?.message || error) }));
     return true;
   }
   if (message?.type !== 'YT_DLP_GUI_NATIVE_REQUEST') return false;
+  if (message.request?.action === 'applyAppUpdate'
+      && _sender?.url?.split(/[?#]/, 1)[0] === chrome.runtime.getURL('options.html')
+      && !releaseSettingsForUpdate()) {
+    sendResponse({ ok: false, message: t('sharedSettingsWorking') });
+    return false;
+  }
   if (message.request?.action === 'itemOutputAction') {
     itemOutputAction(message.request, _sender, sendResponse)
       .catch(error => sendResponse({ ok: false, message: String(error?.message || error) }));
@@ -1137,12 +947,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
   if (message.request?.action === 'changeDownloadItem') {
-    changeDownloadItem(message.request).then(sendResponse)
+    nativeDownloads.changeItem(message.request).then(sendResponse)
       .catch(error => sendResponse({ ok: false, message: error.message || t('downloadStopFailed') }));
     return true;
   }
   if (message.request?.action === 'cancelDownload') {
-    cancelDownload().then(sendResponse)
+    nativeDownloads.cancel(message.request.taskId).then(sendResponse)
       .catch(error => sendResponse({ ok: false, message: error.message || t('downloadStopFailed') }));
     return true;
   }
@@ -1157,17 +967,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
   if (['download', 'exportTrack'].includes(message.request?.action)) {
-    startDownload(message.request).then(sendResponse).catch(error => {
-      // The request may have failed before owning a task. Do not touch the
-      // globally active port from this outer request handler.
+    nativeDownloads.start([message.request], message.downloadView).then(sendResponse).catch(error => {
       sendResponse({ ok: false, ...nativeConnectionFailure(error.message, 'nativeConnectFailed') });
     });
     return true;
   }
   if (message.request?.action === 'downloadBatch') {
-    startDownloadBatch(message.request.requests).then(sendResponse).catch(error => {
-      // The request may have failed before owning a task. Do not touch the
-      // globally active port from this outer request handler.
+    nativeDownloads.start(message.request.requests, message.downloadView).then(sendResponse).catch(error => {
       sendResponse({ ok: false, ...nativeConnectionFailure(error.message, 'nativeConnectFailed') });
     });
     return true;

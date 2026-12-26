@@ -1,0 +1,8 @@
+article.analysis-card { grid-template-rows:auto 1fr; }
+article.analysis-card > .analysis-heading { min-height:18px; align-items:center; }
+.analysis-card .spinner { width:9px; height:9px; }
+.analysis-issue { gap:5px; padding:6px; --vi-action-h:20px; }
+article + .analysis-issue { margin-top:7px; }
+.analysis-issue details { margin:0; padding:0; }
+.analysis-issue summary { cursor:pointer; color:light-dark(#a72419,#ffa698); }
+.analysis-issue .error { line-height:18px; }

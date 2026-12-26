@@ -451,6 +451,17 @@ impl ToolPaths {
         force_playlist: bool,
         item_limit: Option<usize>,
     ) -> Result<Command, String> {
+        self.prepare_playlist_window(url, use_cookies, force_playlist, 1, item_limit)
+    }
+
+    pub(super) fn prepare_playlist_window(
+        &self,
+        url: &str,
+        use_cookies: bool,
+        force_playlist: bool,
+        start: usize,
+        end: Option<usize>,
+    ) -> Result<Command, String> {
         let tool_path = self.validate_yt_dlp_available()?;
 
         let mut command = Command::new(&tool_path);
@@ -466,7 +477,10 @@ impl ToolPaths {
         if force_playlist {
             command.arg("--yes-playlist");
         }
-        if let Some(limit) = item_limit {
+        if start > 1 {
+            command.arg("--playlist-start").arg(start.to_string());
+        }
+        if let Some(limit) = end {
             command.arg("--playlist-end").arg(limit.max(1).to_string());
         }
         command.arg(url);

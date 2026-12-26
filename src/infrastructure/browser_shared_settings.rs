@@ -97,6 +97,8 @@ pub(super) fn read() -> Result<Value, String> {
         "configFiles": config_files,
         "ytDlpConfigPath": config.yt_dlp_config_path,
         "forceAnalysis": config.force_analysis,
+        "youtubeVideoPlaylistMode": config.youtube_video_playlist_mode,
+        "youtubeHighRiskPlaylistPrompt": config.youtube_high_risk_playlist_prompt,
         "noCheckCertificates": config.no_check_certificates,
         "impersonate": config.impersonate,
         "thumbnailMode": config.thumbnail_mode,
@@ -116,53 +118,6 @@ pub(super) fn read() -> Result<Value, String> {
         "unknownFilesizeFormatPolicy": config.unknown_filesize_format_policy,
         "dependencies": dependencies,
     }))
-}
-
-#[cfg(windows)]
-pub(super) fn watch(mut send: impl FnMut(Value) -> Result<(), String>) -> Result<(), String> {
-    use super::yaml_store::YamlChange;
-    use std::sync::mpsc;
-
-    enum Event {
-        SnapshotReady,
-        Invalidated(String),
-        Stopped(String),
-        Disconnected,
-    }
-
-    let (events, receiver) = mpsc::channel();
-    let watch_events = events.clone();
-    let _watch = super::config::watch_runtime_config(move |change| {
-        let event = match change {
-            YamlChange::Snapshot(_) | YamlChange::Changed { .. } => Event::SnapshotReady,
-            YamlChange::Invalidated(error) => Event::Invalidated(error),
-            YamlChange::Stopped(error) => Event::Stopped(error),
-        };
-        let _ = watch_events.send(event);
-    })?;
-    std::thread::spawn(move || {
-        // After the initial request, this read-only stream ends when the
-        // browser disconnects and closes stdin.
-        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
-        let _ = events.send(Event::Disconnected);
-    });
-
-    let mut previous = Value::Null;
-    for event in receiver {
-        match event {
-            Event::SnapshotReady => {
-                let current = read()?;
-                if current != previous {
-                    send(current.clone())?;
-                    previous = current;
-                }
-            }
-            Event::Invalidated(error) => eprintln!("[shared-yaml] {error}"),
-            Event::Stopped(error) => return Err(error),
-            Event::Disconnected => break,
-        }
-    }
-    Ok(())
 }
 
 pub(super) fn choose_cache_directory() -> Result<Value, String> {

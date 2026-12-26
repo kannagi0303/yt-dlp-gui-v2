@@ -1,27 +1,5 @@
-/** Browser-owned image bytes. No extractor-to-XMP mapping is duplicated here. */
 import { t } from '../shared/i18n.js';
-let worker;
-let serial = 0;
-const pending = new Map();
-
-function imageWorker() {
-  if (worker) return worker;
-  worker = new Worker(chrome.runtime.getURL('build/xmp-worker.js'), { type: 'module' });
-  worker.onmessage = ({ data }) => {
-    const call = pending.get(data.id);
-    if (!call) return;
-    pending.delete(data.id);
-    if (data.error) call.reject(Error(data.error));
-    else call.resolve(new Uint8Array(data.bytes));
-  };
-  worker.onerror = event => {
-    for (const call of pending.values()) call.reject(Error(event.message || 'XMP worker failed'));
-    pending.clear();
-    worker?.terminate();
-    worker = null;
-  };
-  return worker;
-}
+import { writeXmp as writeFromPage } from '../shared/xmp-client';
 
 function format(bytes) {
   if (bytes[0] === 255 && bytes[1] === 216) return ['image/jpeg', true];
@@ -30,7 +8,7 @@ function format(bytes) {
   return ['', false];
 }
 
-export async function prepareGalleryImage(item, { signal, writeXmp = writeInWorker } = {}) {
+export async function prepareGalleryImage(item, { signal, writeXmp = writeFromPage } = {}) {
   const response = await fetch(item.url, { credentials: 'include', signal });
   if (!response.ok) throw Error(`HTTP ${response.status}`);
   const original = new Uint8Array(await response.arrayBuffer());
@@ -42,14 +20,4 @@ export async function prepareGalleryImage(item, { signal, writeXmp = writeInWork
   const bytes = await writeXmp(original, metadata);
   signal?.throwIfAborted();
   return { bytes, mime, xmp: true };
-}
-
-function writeInWorker(original, metadata) {
-  return new Promise((resolve, reject) => {
-    const id = ++serial;
-    const target = imageWorker();
-    pending.set(id, { resolve, reject });
-    try { target.postMessage({ id, bytes: original.buffer, metadata }, [original.buffer]); }
-    catch (error) { pending.delete(id); reject(error); }
-  });
 }

@@ -16,18 +16,15 @@ pub(crate) struct Languages {
 impl Global for Languages {}
 
 impl Languages {
-    pub(crate) fn install(selection: LanguageSelection, cx: &mut App) -> Self {
-        let (refresh, rx) = smol::channel::bounded(1);
+    pub(crate) fn install(
+        selection: LanguageSelection,
+        refresh: smol::channel::Sender<()>,
+        cx: &mut App,
+    ) -> Self {
         let languages = Self {
             current: Rc::new(RefCell::new(Self::load(selection, refresh.clone()))),
             refresh,
         };
-        cx.spawn(async move |cx| {
-            while rx.recv().await.is_ok() {
-                cx.update(|cx| cx.refresh_windows());
-            }
-        })
-        .detach();
         cx.set_global(languages.clone());
         languages
     }

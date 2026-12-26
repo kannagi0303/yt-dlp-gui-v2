@@ -24,17 +24,16 @@ use crate::app::download_worker::{
     request_download_stop, run_download_worker,
 };
 pub use crate::app::format_picker_state::{
-    DownloadRangePickerDraft, FormatPickerFilters, FormatPickerKind, FormatPickerState,
+    DownloadRangePickerDraft, FormatPickerKind, FormatPickerState,
     FormatPickerViewMode, SectionPickerTab, SubtitlePickerTab,
 };
 use crate::app::media_probe::{ffprobe_companion_path_for_ffmpeg, probe_media_with_ffprobe};
 pub use crate::app::metadata::sanitize_file_name_for_windows;
 use crate::app::metadata::{
     PlaylistEntrySeed, default_file_name_from_title, extract_chapters, extract_formats,
-    extract_requested_ids, extract_subtitle_tracks, first_audio_format_id, human_size_bytes,
+    extract_subtitle_tracks,
     infer_title, normalize_duration_badge_text, playlist_entry_seed_from_json,
-    requested_or_default_format_id, select_best_thumbnail_url, select_largest_thumbnail_url,
-    video_resolution_area,
+    select_best_thumbnail_url, select_largest_thumbnail_url,
 };
 use crate::app::music_stream::{
     self, MusicPlaybackControl, MusicPlaybackEvent, ResolvedMusicStream,

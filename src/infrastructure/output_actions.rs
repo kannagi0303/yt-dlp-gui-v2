@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+#[cfg(not(windows))]
 use std::process::Command;
 
 /// Open a web URL using the operating system's default browser.
@@ -114,20 +115,43 @@ fn shell_execute_open(target: &std::ffi::OsStr) -> Result<(), String> {
 
 #[cfg(target_os = "windows")]
 fn open_folder_selecting_file(path: &Path) -> Result<(), String> {
-    Command::new("explorer.exe")
-        .arg(format!("/select,{}", path.display()))
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| format!("Could not open containing folder: {error}"))
+    let path = std::path::absolute(path).map_err(|error| error.to_string())?;
+    if let Err(selection_error) = select_shell_item(&path) {
+        let parent = path.parent().ok_or_else(|| selection_error.to_string())?;
+        return open_folder(parent).map_err(|error| {
+            format!("Could not select file: {selection_error}. Could not open folder: {error}")
+        });
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn select_shell_item(path: &Path) -> windows::core::Result<()> {
+    use windows::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+    };
+    use windows::Win32::UI::Shell::{SHOpenFolderAndSelectItems, SHParseDisplayName};
+    use windows::core::HSTRING;
+
+    let name = HSTRING::from(path.as_os_str());
+    let mut item = std::ptr::null_mut();
+    // Balance every successful COM initialization, including S_FALSE on the GUI thread.
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        let result = SHParseDisplayName(&name, None, &mut item, 0, None).and_then(|()| {
+            // With no child array, the absolute PIDL identifies the file to select.
+            let opened = SHOpenFolderAndSelectItems(item, None, 0);
+            CoTaskMemFree(Some(item.cast()));
+            opened
+        });
+        CoUninitialize();
+        result
+    }
 }
 
 #[cfg(target_os = "windows")]
 fn open_folder(path: &Path) -> Result<(), String> {
-    Command::new("explorer.exe")
-        .arg(path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| format!("Could not open folder: {error}"))
+    shell_execute_open(path.as_os_str())
 }
 
 #[cfg(target_os = "macos")]

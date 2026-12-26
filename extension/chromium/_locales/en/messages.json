@@ -1,4 +1,53 @@
 {
+  "musicCurrentSong": { "message": "Current song" },
+  "musicRetained": { "message": "Add retained · {count}" },
+  "musicLoaded": { "message": "Add loaded · {count}" },
+  "musicFull": { "message": "Full playlist · {count}" },
+  "musicAppendResult": { "message": "Added {added} · Duplicates {duplicates} · Invalid {invalid}" },
+  "extensionAppearance": { "message": "Appearance" },
+  "extensionSurface": { "message": "Style" },
+  "extensionMode": { "message": "Theme" },
+  "extensionLight": { "message": "Light" },
+  "extensionDark": { "message": "Dark" },
+  "playlistCustomize": { "message": "Customize format" },
+  "playlistAutomatic": { "message": "Auto-select" },
+  "playlistAnalyzing": { "message": "Analyzing…" },
+  "desktopPlaylist": { "message": "Desktop app playlists" },
+  "playlistPageSize": { "message": "Items per page" },
+  "playlistPageHint": { "message": "Applies to the initial load and subsequent pages in the extension only." },
+  "playlistTotal": { "message": "Total {total}" },
+  "playlistLoadedCount": { "message": "Loaded {count}" },
+  "playlistDynamic": { "message": "Dynamic playlist" },
+  "playlistReadAll": { "message": "Load all" },
+  "playlistBatch": { "message": "Load batch" },
+  "playlistBatchSize": { "message": "Choose how many more items to load" },
+  "playlistContinue": { "message": "Load {count} more" },
+  "playlistConfirmAll": { "message": "This playlist has {total} items. Loading the rest may take a while. Continue?" },
+  "playlistFinished": { "message": "All loaded" },
+  "playlistSafetyLimit": { "message": "Safety limit reached" },
+  "playlistResolveFailed": { "message": "Could not load formats for this video." },
+  "playlistRepeated": { "message": "No new playlist items. Loading stopped." },
+  "sectionLabel": { "message": "Range" },
+  "playlistResolving": { "message": "Loading formats…" },
+  "playlistLoaded": { "message": "Videos loaded · {count}" },
+  "playlistMore": { "message": "Load more" },
+  "playlistReading": { "message": "Reading playlist · {count}" },
+  "playlistNoSubtitles": { "message": "No subtitles available for this video." },
+  "analysisUnsupported": { "message": "This URL is not supported." },
+  "analysisToolFailed": { "message": "{tool} analysis failed" },
+  "analysisToolMissing": { "message": "{tool} is unavailable. Install it or select its path in Settings." },
+  "standardTools": { "message": "Select downloader" },
+  "standardDualHint": { "message": "Two downloaders support this URL. Select at least one." },
+  "standardAdd": { "message": "Add" },
+  "standardPlaylistPrompt": { "message": "Playlist prompt" },
+  "standardMixed": { "message": "Which one should be loaded?" },
+  "standardMixedDescription": { "message": "Both video and playlist were detected" },
+  "standardPlaylist": { "message": "Playlist" },
+  "standardPlaylistDescription": { "message": "This playlist may contain many items." },
+  "standardVideo": { "message": "Video" },
+  "standardLoad": { "message": "Load" },
+  "standardRisk": { "message": "This playlist may contain many videos. Confirm before adding the batch." },
+  "standardCancel": { "message": "Cancel" },
   "albumNotFound": { "message": "Album not found." },
   "albumExpired": { "message": "Album data expired. Reopen it from the extension." },
   "albumEmpty": { "message": "No items to view." },
@@ -89,6 +138,8 @@
   "recognizing": {
     "message": "Recognizing"
   },
+  "usePageDataAcceleration": { "message": "Use page data to speed up analysis" },
+  "pageDataAccelerationHint": { "message": "Use data already loaded by YouTube on every analysis. If the data is incomplete, yt-dlp runs automatically. Some formats may be missing. Turn this option off for a full analysis." },
   "analyze": {
     "message": "Analyze"
   },
@@ -350,8 +401,9 @@
   "audioUnknown": {
     "message": "Audio unknown"
   },
+  "desktopFolder": { "message": "Desktop" },
   "noSubtitles": {
-    "message": "Do not download subtitles"
+    "message": "No subtitles"
   },
   "automatic": {
     "message": "Auto-generated"
@@ -895,6 +947,17 @@
   "musicMoveDown": {
     "message": "Move down"
   },
+  "musicRemoteConnected": { "message": "Casting. Click to manage devices" },
+  "musicRemoteConnecting": { "message": "Connecting to device" },
+  "musicRemoteAvailable": { "message": "Device available. Click to cast" },
+  "musicRemoteMissing": { "message": "No compatible device found. Check that the device is on and on the same network." },
+  "musicRemoteUnsupported": { "message": "The browser cannot cast this audio source." },
+  "musicRemoteDisabled": { "message": "Remote playback is disabled." },
+  "musicRemoteGesture": { "message": "Click the cast button directly to choose a device." },
+  "musicRemoteBusy": { "message": "A device picker is already open. Finish that selection first." },
+  "musicRemoteDenied": { "message": "Browser security settings blocked casting." },
+  "musicRemoteNetwork": { "message": "A network error prevented casting." },
+  "musicRemoteFailed": { "message": "Casting failed. Check the device connection and audio format, then retry." },
   "musicRemote": {
     "message": "Play on another device"
   },

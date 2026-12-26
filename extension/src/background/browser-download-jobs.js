@@ -4,38 +4,76 @@ import { recordDiagnostic, operationTraceId } from '../shared/operation-diagnost
 import { albumDownloadPath } from '../album/album-download-path.js';
 import { downloadAlbumSelection } from '../album/album-download.js';
 import { prepareGalleryImage } from '../image/gallery-image-processor.js';
-import { instantiateXmp } from '../image/xmp-wasm-runtime.js';
+import { writeXmp } from './xmp';
 import { saveBrowserDownload } from './browser-download-save.js';
 import { appendTimelinePage, timelineReadRequest } from '../shared/gallery-timeline-session.js';
 import { commitGalleryItemCompletion, markGalleryItemPending } from '../shared/gallery-item-completion.js';
 
-const KEY = 'browserDownloadTask';
+import { downloadSourceKey } from '../shared/download-identity.js';
+
+const KEY = 'browserDownloadTasks';
 export const BROWSER_DOWNLOAD_EVENT = 'YT_DLP_GUI_BROWSER_DOWNLOAD_EVENT';
 const active = task => ['running', 'stopping'].includes(task?.state);
 
-/** One bounded foreground-requested batch, independent of popup and album lifetimes. */
 export function createBrowserDownloadJobs({ readTimeline } = {}) {
-  let task = { state: 'idle' };
+  const slots = new Map();
+  const snapshots = new Map();
+  function save(key, snapshot) {
+    snapshots.delete(key);
+    if (snapshot.state !== 'idle') snapshots.set(key, snapshot);
+    // Keep all live batches and a bounded history of recent results.
+    const finished = [...snapshots].filter(([_, value]) => !active(value));
+    for (const [old] of finished.slice(0, -16)) {
+      snapshots.delete(old);
+      if (!slots.get(old)?.busy()) slots.delete(old);
+    }
+    return chrome.storage.session.set({ [KEY]: [...snapshots.values()] });
+  }
+  const ready = chrome.storage.session.get(KEY).then(saved => {
+    for (const task of saved[KEY] || []) {
+      const key = downloadSourceKey(task.sourcePageUrl);
+      if (!key) continue;
+      // Never replay interrupted browser saves.
+      snapshots.set(key, active(task) ? { ...task, state: 'failed',
+        revision: task.revision + 1, message: t('browserJobInterrupted') } : task);
+    }
+  });
+  async function dispatch(action, request) {
+    await ready;
+    const key = downloadSourceKey(request.sourcePageUrl || request.sourceUrl);
+    if (action === 'status') return { ok: true, task: snapshots.get(key) || { state: 'idle' } };
+    if (!key) throw Error(t('downloadListInvalid'));
+    if (action === 'start' && !slots.has(key)) {
+      slots.set(key, createBatch(readTimeline, snapshots.get(key), snapshot => save(key, snapshot)));
+    }
+    const slot = slots.get(key);
+    if (!slot) throw Error(t('downloadItemChanged'));
+    try { return await slot[action](request); }
+    finally { if (!slot.busy() && slots.get(key) === slot) slots.delete(key); }
+  }
+  return {
+    start: request => dispatch('start', request),
+    status: request => dispatch('status', request),
+    stop: request => dispatch('stop', request),
+    changeItem: request => dispatch('changeItem', request),
+  };
+}
+
+function createBatch(readTimeline, initial, save) {
+  let task = initial || { state: 'idle' };
   let aborter;
   let currentItemAbort;
   let starting = false;
-  let runtime;
+
   let writing = false;
   let pendingWrite;
-  const ready = chrome.storage.session.get(KEY).then(saved => {
-    task = saved[KEY] || task;
-    if (active(task)) {
-      // No automatic replay: Chrome may already have saved the current file.
-      publish({ state: 'failed', message: t('browserJobInterrupted') });
-    }
-  });
   async function writeSnapshots() {
     writing = true;
     while (pendingWrite) {
       const { snapshot, resolve, reject } = pendingWrite;
       pendingWrite = null;
       try {
-        await chrome.storage.session.set({ [KEY]: snapshot });
+        await save(snapshot);
         resolve?.();
       } catch (error) {
         recordDiagnostic('browser-download.snapshot', { traceId: snapshot.traceId, status: 'write-failed' });
@@ -56,12 +94,6 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
     pendingWrite = pending;
     if (!writing) void writeSnapshots();
     return saved;
-  }
-  async function writer() {
-    runtime ||= fetch(chrome.runtime.getURL('resources/gallery-xmp.wasm'))
-      .then(response => { if (!response.ok) throw Error('XMP WASM unavailable'); return response.arrayBuffer(); })
-      .then(instantiateXmp).catch(error => { runtime = null; throw error; });
-    return runtime;
   }
   async function runItem(job, signal) {
     signal.throwIfAborted();
@@ -96,7 +128,7 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
       permissionsAlreadyGranted: true, signal,
       session: { prepare: async (item, options) => {
         const result = await prepareGalleryImage(item, { ...options,
-          writeXmp: async (bytes, metadata) => (await writer())(bytes, metadata) });
+          writeXmp });
         return { blob: new Blob([result.bytes], { type: result.mime }), xmp: result.xmp };
       } },
       save: async (blob, name, abortSignal) => {
@@ -156,7 +188,6 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
     } finally { clearInterval(keepAlive); currentItemAbort = null; aborter = null; }
   }
   async function start(request) {
-    await ready;
     if (starting || aborter || active(task)) throw Error(t('downloadAlreadyRunning'));
     starting = true;
     try {
@@ -193,8 +224,8 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
       return { ok: true, task: accepted };
     } finally { starting = false; }
   }
-  async function stop() {
-    await ready;
+  async function stop({ traceId }) {
+    if (!traceId || traceId !== task.traceId) throw Error(t('downloadItemChanged'));
     if (aborter && task.state === 'running') {
       publish({ state: 'stopping' });
       aborter.abort(new DOMException('Download stopped', 'AbortError'));
@@ -202,7 +233,6 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
     return { ok: true, task: { ...task } };
   }
   async function changeItem({ traceId, sourceItemKey: key, operation }) {
-    await ready;
     if (task.traceId !== traceId || task.state !== 'running' || !task.queuedSourceItemKeys.includes(key)) {
       throw Error(t('downloadItemChanged'));
     }
@@ -216,5 +246,5 @@ export function createBrowserDownloadJobs({ readTimeline } = {}) {
     } else throw Error(t('downloadItemChanged'));
     return { ok: true, task: { ...task } };
   }
-  return { start, stop, changeItem, status: async () => { await ready; return { ok: true, task: { ...task } }; } };
+  return { start, stop, changeItem, busy: () => starting || !!aborter || active(task) };
 }

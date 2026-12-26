@@ -1,4 +1,53 @@
 {
+  "musicCurrentSong": { "message": "当前歌曲" },
+  "musicRetained": { "message": "加入保留的歌曲 · {count}" },
+  "musicLoaded": { "message": "加入已加载 · {count}" },
+  "musicFull": { "message": "原始完整清单 · {count}" },
+  "musicAppendResult": { "message": "已加入 {added} 首 · 重复 {duplicates} 首 · 无效 {invalid} 首" },
+  "extensionAppearance": { "message": "外观" },
+  "extensionSurface": { "message": "风格" },
+  "extensionMode": { "message": "主题" },
+  "extensionLight": { "message": "浅色" },
+  "extensionDark": { "message": "暗色" },
+  "playlistCustomize": { "message": "自定义格式" },
+  "playlistAutomatic": { "message": "自动选择" },
+  "playlistAnalyzing": { "message": "分析中…" },
+  "desktopPlaylist": { "message": "桌面程序播放列表" },
+  "playlistPageSize": { "message": "每次读取数量" },
+  "playlistPageHint": { "message": "适用于扩展首次读取及继续读取，不影响桌面程序。" },
+  "playlistTotal": { "message": "共 {total}" },
+  "playlistLoadedCount": { "message": "已加载 {count}" },
+  "playlistDynamic": { "message": "动态列表" },
+  "playlistReadAll": { "message": "全部读取" },
+  "playlistBatch": { "message": "批量读取" },
+  "playlistBatchSize": { "message": "选择要继续读取的数量" },
+  "playlistContinue": { "message": "继续读取 {count} 项" },
+  "playlistConfirmAll": { "message": "列表共有 {total} 项，读取剩余项目可能需要一些时间。要继续吗？" },
+  "playlistFinished": { "message": "已全部加载" },
+  "playlistSafetyLimit": { "message": "已达安全上限" },
+  "playlistResolveFailed": { "message": "无法获取此视频的完整格式。" },
+  "playlistRepeated": { "message": "列表没有新项目，已停止加载。" },
+  "sectionLabel": { "message": "范围" },
+  "playlistResolving": { "message": "正在获取完整格式…" },
+  "playlistLoaded": { "message": "已加载 {count} 个视频" },
+  "playlistMore": { "message": "继续加载" },
+  "playlistReading": { "message": "正在读取播放列表 · {count}" },
+  "playlistNoSubtitles": { "message": "此视频没有可用的字幕。" },
+  "analysisUnsupported": { "message": "不支持此网址。" },
+  "analysisToolFailed": { "message": "{tool} 分析失败" },
+  "analysisToolMissing": { "message": "找不到 {tool}，请在设置中安装或指定路径。" },
+  "standardTools": { "message": "选择下载器" },
+  "standardDualHint": { "message": "此网址可使用两个下载器，请至少选择一个。" },
+  "standardAdd": { "message": "添加" },
+  "standardPlaylistPrompt": { "message": "播放列表提示" },
+  "standardMixed": { "message": "要载入哪一个？" },
+  "standardMixedDescription": { "message": "同时检测到视频与播放列表" },
+  "standardPlaylist": { "message": "列表" },
+  "standardPlaylistDescription": { "message": "这个播放列表可能包含很多项目。" },
+  "standardVideo": { "message": "视频" },
+  "standardLoad": { "message": "载入" },
+  "standardRisk": { "message": "这类播放列表可能包含大量视频。请确认是否批量添加。" },
+  "standardCancel": { "message": "取消" },
   "albumNotFound": { "message": "找不到相册。" },
   "albumExpired": { "message": "相册数据已失效，请从扩展重新打开。" },
   "albumEmpty": { "message": "相册没有可浏览的项目。" },
@@ -89,6 +138,8 @@
   "recognizing": {
     "message": "正在识别"
   },
+  "usePageDataAcceleration": { "message": "使用网页数据加速" },
+  "pageDataAccelerationHint": { "message": "每次分析都优先使用 YouTube 网页已加载的数据，数据不足时自动改用 yt-dlp。部分格式可能不会显示，关闭此选项即可使用完整解析。" },
   "analyze": {
     "message": "分析"
   },
@@ -350,8 +401,9 @@
   "audioUnknown": {
     "message": "音频未知"
   },
+  "desktopFolder": { "message": "桌面" },
   "noSubtitles": {
-    "message": "不下载字幕"
+    "message": "无字幕"
   },
   "automatic": {
     "message": "自动生成"
@@ -895,6 +947,17 @@
   "musicMoveDown": {
     "message": "下移"
   },
+  "musicRemoteConnected": { "message": "正在投放，点击管理设备" },
+  "musicRemoteConnecting": { "message": "正在连接投放设备" },
+  "musicRemoteAvailable": { "message": "有可用设备，点击投放" },
+  "musicRemoteMissing": { "message": "找不到能播放这首歌的设备。请确认设备已开启并连接到同一网络。" },
+  "musicRemoteUnsupported": { "message": "浏览器不支持投放此音频源。" },
+  "musicRemoteDisabled": { "message": "远程播放已停用。" },
+  "musicRemoteGesture": { "message": "请直接点击投放按钮选择设备。" },
+  "musicRemoteBusy": { "message": "设备选择窗口已打开，请先完成选择。" },
+  "musicRemoteDenied": { "message": "浏览器安全设置禁止投放。" },
+  "musicRemoteNetwork": { "message": "网络连接失败，无法投放。" },
+  "musicRemoteFailed": { "message": "投放失败，请检查设备连接和音频格式后重试。" },
   "musicRemote": {
     "message": "播放到其他设备"
   },

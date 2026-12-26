@@ -10,7 +10,8 @@ export function recordDiagnostic(event, fields = {}) {
     const value = fields[key];
     if (typeof value === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(value)) safe[key] = value;
   }
-  for (const key of ['elapsedMs', 'cookieCount', 'itemCount', 'postCount', 'nextStart', 'completedItems']) {
+  for (const key of ['elapsedMs', 'cookieCount', 'itemCount', 'postCount', 'nextStart', 'completedItems',
+    'preferenceMs', 'pageWaitMs', 'solverMs', 'hostSettingsMs', 'frameWaitMs', 'renderMs']) {
     if (Number.isFinite(fields[key]) && fields[key] >= 0) safe[key] = fields[key];
   }
   const row = { timestampMs: Date.now(), event, ...safe };

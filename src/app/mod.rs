@@ -21,6 +21,7 @@ pub(crate) mod site_icon;
 pub mod state;
 #[cfg(windows)]
 mod gpui_preferences;
+mod gpui_wake;
 mod language;
 mod thumbnail_pixels;
 mod thumbnail_worker;

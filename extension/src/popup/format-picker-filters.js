@@ -1,98 +1,90 @@
-import { pickerCodec, pickerFps, pickerSampleRate } from './format-picker-display.js';
+import { button, el } from './elements'
+import { t } from '../shared/i18n.js'
 
-// Mirrors format_picker_filters.rs. Values are the same display strings used
-// by the desktop filter chain, including its integer digit proximity score.
-function digits(value) {
-  const text = value.replace(/[^0-9]/g, '');
-  return text ? Number(text) : NaN;
-}
-function resolutionArea(value) {
-  const parts = value.split('x');
-  return parts.length === 2 && parts.every(part => /^\d+$/.test(part.trim()))
-    ? Number(parts[0]) * Number(parts[1]) : NaN;
-}
-
-const fields = {
-  resolution: { label: 'resolution', value: format => format.resolution, number: resolutionArea },
-  fps: { label: 'fps', value: pickerFps, number: digits },
-  videoCodec: { label: 'codec', value: format => pickerCodec(format, false) },
-  dynamicRange: { label: 'formatDynamicRange', value: format => format.dynamicRange },
-  language: { label: 'language', value: format => format.language?.trim() },
-  sampleRate: { label: 'sampleRate', value: pickerSampleRate, number: digits },
-  audioCodec: { label: 'codec', value: format => pickerCodec(format, true) },
-};
-
-export const formatFilterFields = {
-  video: ['resolution', 'fps', 'videoCodec', 'dynamicRange'],
-  audio: ['language', 'sampleRate', 'audioCodec'],
-};
-
-function valueFor(format, key) {
-  return fields[key].value(format) || '';
+// Match desktop/format_filters.rs. Only the decorative path uses measured
+// coordinates. The buttons and their column widths are laid out by CSS.
+function link(left, right, origin) {
+  const x = left.right - origin.left, end = right.left - origin.left
+  const y = left.top + left.height / 2 - origin.top
+  const target = right.top + right.height / 2 - origin.top
+  const dy = target - y
+  if (end <= x) return ''
+  if (Math.abs(dy) < 1) return `M${x} ${y} H${end}`
+  const mid = (x + end) / 2
+  const radius = Math.min(14, Math.max(8, Math.abs(dy) / 4), Math.abs(dy) / 2, (end - x) / 2)
+  const turn = Math.sign(dy) * radius
+  return `M${x} ${y} H${mid - radius} Q${mid} ${y} ${mid} ${y + turn}
+    V${target - turn} Q${mid} ${target} ${mid + radius} ${target} H${end}`
 }
 
-export function filtersFromFormat(format, keys) {
-  return format ? Object.fromEntries(keys.map(key => [key, valueFor(format, key)])) : {};
-}
-
-export function matchesFormatFilters(format, filters, except) {
-  return Object.entries(filters).every(([key, value]) =>
-    key === except || !value || valueFor(format, key) === value);
-}
-
-export function formatFilterStages(formats, keys, filters) {
-  return keys.map(key => {
-    const { label } = fields[key];
-    const values = [...new Set(formats.map(format => valueFor(format, key)).filter(Boolean))];
-    const compatible = new Set(formats.filter(format => matchesFormatFilters(format, filters, key))
-      .map(format => valueFor(format, key)));
-    return { key, label, selected: filters[key],
-      values: values.map(value => ({ value, text: value, compatible: compatible.has(value) })) };
-  }).filter(stage => stage.values.length);
-}
-
-export function pendingPickerFormat(formats, draft, mode) {
-  if (!draft) return undefined;
-  if (mode === 'table') return formats.find(format => String(format.id) === draft.id);
-  const matches = formats.filter(format => matchesFormatFilters(format, draft.filters));
-  return matches.length === 1 ? matches[0] : matches.find(format => String(format.id) === draft.id);
-}
-
-export function pickerDraftFromFormat(format, keys) {
-  return { id: format ? String(format.id) : '', filters: filtersFromFormat(format, keys) };
-}
-
-function proximity(format, keys, changedKey, filters) {
-  return keys.reduce((score, key) => {
-    const previous = filters[key];
-    const candidate = valueFor(format, key);
-    if (key === changedKey || !previous) return score;
-    if (previous === candidate) return score + 10_000;
-    const number = fields[key].number;
-    const distance = number ? Math.abs(number(previous) - number(candidate)) : NaN;
-    return score + (Number.isFinite(distance) ? 5_000 - distance : 0);
-  }, 0);
-}
-
-export function changeFormatFilter(formats, keys, filters, key, value) {
-  const clearing = filters[key] === value;
-  const next = { ...filters, [key]: clearing ? '' : value };
-  const matches = formats.filter(format => matchesFormatFilters(format, next));
-  if (matches.length || clearing) {
-    return !clearing && matches.length === 1 ? pickerDraftFromFormat(matches[0], keys)
-      : { filters: next, id: matches[0] ? String(matches[0].id) : '' };
-  }
-  let closest;
-  let bestScore = -Infinity;
-  for (const format of formats) {
-    if (valueFor(format, key) !== value) continue;
-    const score = proximity(format, keys, key, filters);
-    if (score >= bestScore) {
-      closest = format;
-      bestScore = score;
+// Values, compatibility and selection all come from the Rust solver. Keep
+// the buttons mounted while the active path changes to preserve keyboard focus.
+export function filterColumns(onPick) {
+  const view = el('section', 'picker-filters')
+  const chain = el('div', 'picker-chain')
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  const path = document.createElementNS(svg.namespaceURI, 'path')
+  svg.classList.add('picker-links')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.append(path)
+  chain.append(svg)
+  view.append(chain)
+  const fields = new Map()
+  let frame = 0
+  function draw() {
+    frame = 0
+    if (view.hidden || !view.isConnected) return
+    const origin = svg.getBoundingClientRect()
+    let previous, segments = ''
+    for (const column of chain.querySelectorAll('.picker-column')) {
+      const current = column.querySelector('vi-button[aria-pressed=true]')?.getBoundingClientRect()
+      if (previous && current) segments += link(previous, current, origin)
+      previous = current
     }
+    path.setAttribute('d', segments)
   }
-  if (closest) return pickerDraftFromFormat(closest, keys);
-  // Same fallback as desktop: discard conflicting filters, retain clicked field.
-  return { filters: { [key]: value }, id: '' };
+  // The SVG scrolls with the columns, so scrolling needs no JS work.
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(draw)
+  }
+  const observer = new ResizeObserver(schedule)
+  observer.observe(chain)
+  function update(stages) {
+    for (const stage of stages) {
+      if (!stage.values.length) continue
+      let controls = fields.get(stage.field)
+      if (!controls) {
+        const column = el('div', 'picker-column')
+        const label = t(stage.field === 'dynamicRange' ? 'formatDynamicRange' : stage.field)
+        column.setAttribute('role', 'group')
+        column.ariaLabel = label
+        column.append(el('strong', '', label))
+        const values = el('div', 'picker-values')
+        column.append(values)
+        observer.observe(values)
+        controls = new Map()
+        fields.set(stage.field, controls)
+        for (const value of stage.values) {
+          const option = button(value, () => onPick(stage.field, value))
+          option.replaceChildren(el('span', '', value))
+          option.title = value
+          controls.set(value, option)
+          values.append(option)
+        }
+        chain.append(column)
+      }
+      const compatible = new Set(stage.compatible)
+      for (const [value, option] of controls) {
+        option.ariaPressed = String(value === stage.selected)
+        // Conflicts are dimmed but stay selectable for a forced change.
+        option.classList.toggle('conflict', !compatible.has(value))
+      }
+    }
+    schedule()
+  }
+  function destroy() {
+    observer.disconnect()
+    cancelAnimationFrame(frame)
+  }
+  return { view, update, destroy }
 }

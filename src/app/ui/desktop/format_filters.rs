@@ -16,7 +16,7 @@ pub(super) fn chain(
     cx: &App,
 ) -> Div {
     let state = v.model.read(cx);
-    let stages = filters::stages(state, kind, options)
+    let stages = crate::domain::format_solver::stages(&state.format_picker.filters, kind, options)
         .into_iter()
         .filter(|stage| !stage.values.is_empty())
         .collect::<Vec<_>>();
@@ -66,18 +66,13 @@ pub(super) fn chain(
                     move |s| {
                         let options = s.format_picker_options(kind);
                         let p = &mut s.format_picker;
-                        p.selected_row = if selected {
-                            filters::set_filter_value(&mut p.filters, field, None);
-                            filters::selected_row_for_filters(&options, &p.filters)
-                        } else {
-                            filters::force_pick_filter_value(
-                                &mut p.filters,
-                                field,
-                                value.clone(),
-                                kind,
-                                &options,
-                            )
-                        };
+                        p.selected_row = filters::toggle_filter(
+                            &mut p.filters,
+                            field,
+                            value.clone(),
+                            kind,
+                            &options,
+                        );
                     }
                 })
                 .accessibility_label(value.clone())
@@ -123,7 +118,7 @@ pub(super) fn chain(
                         .truncate()
                         .text_center()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(stage.label),
+                        .child(state.ui_i18n_text_for_key(filters::label(field))),
                 )
                 .child(values),
         );

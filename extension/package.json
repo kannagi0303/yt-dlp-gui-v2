@@ -4,18 +4,19 @@
   "type": "module",
   "packageManager": "pnpm@10.22.0",
   "scripts": {
-    "build": "node scripts/build-chromium.mjs && node scripts/package-chromium.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "pnpm typecheck && node scripts/build-chromium.mjs",
+    "build:solver": "node scripts/build-solver-wasm.mjs",
     "build:xmp": "node scripts/build-xmp-wasm.mjs"
   },
   "dependencies": {
-    "framework7": "^9.4.0",
-    "framework7-svelte": "^9.4.0",
     "pcre2-wasm": "10.49.3",
-    "spotlight.js": "0.7.8"
+    "spotlight.js": "0.7.8",
+    "web-vitra": "file:vendor/web-vitra-c26da1a.tgz"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.2",
-    "svelte": "^5.59.2",
-    "vite": "^8.4.0"
+    "@types/chrome": "^0.3.10",
+    "typescript": "6.0.3",
+    "vite": "8.4.0"
   }
 }

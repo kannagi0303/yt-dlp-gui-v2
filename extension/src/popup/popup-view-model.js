@@ -8,7 +8,7 @@ import { customRangesFromChoice, rangeSummary } from '../shared/download-section
 import { selectedChapterIndicesFromChoice } from '../shared/download-chapter-range.js';
 import { videoItemRemoved } from './popup-result-list.js';
 import { t } from '../shared/i18n.js';
-import { pageCacheUrl } from '../shared/page-cache-key.js';
+import { downloadSourceKey } from '../shared/download-identity.js';
 import { normalItemCompletion } from '../shared/normal-item-completion.js';
 import { galleryItemCompletion, galleryRangeKey } from '../shared/gallery-item-completion.js';
 import { isBrowserGalleryDownload } from '../shared/gallery-download-mode.js';
@@ -40,7 +40,7 @@ export function videoItemViewModel(state, index) {
     selectedVideo,
     selectedAudio,
     host: state.analysis?.host,
-    outputs: contentKind ? outputFormatsForChoice(item, choice) : [],
+    outputs: contentKind && !choice.useRecommendedFormat ? outputFormatsForChoice(item, choice) : [],
     subtitles: subtitleChoices(item),
     customTimeRanges,
     chapterIndices,
@@ -64,14 +64,14 @@ export function itemAvProgress(task, muxed) {
     video: muxed ? shared : video, audio: muxed ? shared : audio };
 }
 
-function popupCompletionSource(state) {
+function popupCompletionSource(state, task = state.currentTask) {
+  if (taskAppliesToPage(task, state) && task.sourceAnalysisStartedAt) return task;
   return { sourceTabId: state.sourceTabId, sourcePageUrl: state.sourceUrl,
     sourceAnalysisStartedAt: state.unifiedAnalysis?.request?.startedAt };
 }
 
 function taskAppliesToPage(task, state) {
-  return Boolean(task && (Number.isInteger(task.sourceTabId) ? task.sourceTabId === state.sourceTabId : true)
-    && pageCacheUrl(task.sourcePageUrl) === pageCacheUrl(state.sourceUrl)
+  return Boolean(task?.sourcePageUrl && downloadSourceKey(task.sourcePageUrl) === downloadSourceKey(state.sourceUrl)
     && (!task.sourceAnalysisStartedAt || task.sourceAnalysisStartedAt === state.unifiedAnalysis?.request?.startedAt));
 }
 
@@ -92,8 +92,12 @@ export function itemTaskState(state, index, key = `y:${index}`) {
   if (active && key === task.currentSourceItemKey) {
     const percent = Math.max(0, Math.min(100, Number(task.itemPercent) || 0));
     const rowState = task.itemStoppingKey === key ? 'stopping' : task.state;
+    const converting = video && Number.isFinite(task.streamProgress?.postprocess);
+    const amount = video && task.downloaded
+      ? [task.downloaded, task.total].filter(Boolean).join(' / ') : `${percent.toFixed(0)}%`;
     const label = rowState === 'stopping' ? t('stopping')
-      : [`${percent.toFixed(0)}%`, task.speed, task.eta ? t('remaining', { eta: task.eta }) : ''].filter(Boolean).join(' · ');
+      : converting ? `${task.streamProgress.postprocess.toFixed(0)}%`
+      : [amount, task.speed, task.eta ? t('remaining', { eta: task.eta }) : ''].filter(Boolean).join(' · ');
     return { state: rowState, transport, percent, label, streamProgress: task.streamProgress, exportKind: task.exportKind,
       galleryFeedback: video ? undefined : task.galleryFeedback };
   }
@@ -102,7 +106,7 @@ export function itemTaskState(state, index, key = `y:${index}`) {
   // currently executing global batch. Compare the selection only for title.
   if (video) {
     const record = normalItemCompletion(state.currentTask, popupCompletionSource(state), key);
-    const model = videoItemViewModel(state, index);
+    const model = record && videoItemViewModel(state, index);
     if (record && model && record.selectionKey === popupDownloadSelectionKey(model.item, model.choice)) {
       return { state: 'completed', percent: 100, label: t('completed') };
     }
@@ -117,7 +121,7 @@ export function itemTaskState(state, index, key = `y:${index}`) {
 
 export function galleryOutputRecord(state, key, mode) {
   const task = isBrowserGalleryDownload(mode) ? state.browserDownloadTask : state.currentTask;
-  return galleryItemCompletion(task, popupCompletionSource(state), key);
+  return galleryItemCompletion(task, popupCompletionSource(state, task), key);
 }
 
 export function galleryItemTaskState(state, result, output) {
@@ -166,6 +170,7 @@ export function itemFileNameProgress(task) {
 // document updates and short admission requests still protect the popup.
 export function videoItemLocked(state, index) {
   return Boolean(state.busy || state.analysisRunning || videoItemRemoved(state, index)
+    || state.analysis?.items?.[index]?.resolution === 'resolving'
     || ['queued', 'running', 'stopping'].includes(itemTaskState(state, index)?.state));
 }
 

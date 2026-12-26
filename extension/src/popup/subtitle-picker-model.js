@@ -6,6 +6,7 @@ export const subtitleSourceKey = track => String(track.sourceLanguage || track.l
 export const subtitleSourceLabel = track => `${track.sourceLabel || track.label || track.language} (${subtitleSourceKey(track)})`;
 export function subtitleTargetLabel(track) {
   if (track.targetLanguage) return track.targetLabel ? `${track.targetLabel} (${track.targetLanguage})` : track.targetLanguage;
+  if (track.targetLabel) return track.targetLabel;
   // Older analysis snapshots did not contain source/target codes. Do not guess
   // a translation target or relabel translated legacy tracks as untranslated.
   if (track.autoTranslated) return track.label || track.language;

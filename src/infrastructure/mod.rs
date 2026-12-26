@@ -36,6 +36,7 @@ pub(crate) mod download_transfer_progress;
 mod download_section_encoding;
 pub(crate) mod download_workspace_recovery;
 pub(crate) mod extractor_index;
+pub(crate) mod standard_add;
 mod gallery_browser_stream;
 pub(crate) mod gallery_canonical_metadata;
 pub(crate) mod gallery_dl;

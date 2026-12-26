@@ -11,7 +11,9 @@ export function albumContentHeight(tiles, width, measuredRatios = new Map()) {
 }
 
 /** Return a bounded whole-post count that is predicted to cover the target.
- * Future post shapes are unknown; use up to six recently displayed examples. */
+ * Future post shapes are unknown; use up to six recently displayed examples.
+ * @param {{tiles?: import('./album-post-stream.js').AlbumTile[], width: number, targetHeight: number, measuredRatios?: Map<number, number>, limit?: number}} options
+ */
 export function forecastAlbumPostCount({ tiles = [], width, targetHeight, measuredRatios = new Map(), limit = 10 }) {
   const cap = Math.max(1, Math.min(10, Math.floor(limit) || 1));
   if (!(width > 0) || !(targetHeight > 0)) return 1;

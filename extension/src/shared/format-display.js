@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { pickerCodec, pickerFilesize, pickerFps, pickerSampleRate } from '../popup/format-picker-display.js';
 
 export function codecLabel(codec) {
   const normalized = String(codec || '').trim().toLowerCase();
@@ -86,26 +87,12 @@ export function formatColumns(format, audio) {
 
 export function formatSummary(format, audio) {
   if (!format) return t('noFormats');
-  if (audio) {
-    return [
-      format.kind === 'muxed' ? 'V+A' : '',
-      String(format.language || '').trim(),
-      sampleRateLabel(format.sampleRate),
-      codecLabel(format.audioCodec || format.codec),
-      bitrateLabel(format.bitrate),
-      filesizeLabel(format.filesize, format.filesizeApproximate),
-    ].filter(Boolean).join(' · ') || format.id;
-  }
-  const codecs = [
-    codecLabel(format.codec),
-    format.kind === 'muxed' ? codecLabel(format.audioCodec) : '',
-  ].filter(Boolean).join(' + ');
-  return [
-    format.kind === 'muxed' ? 'V+A' : '',
-    format.resolution,
-    format.dynamicRange,
-    format.fps ? `${format.fps} fps` : '',
-    codecs,
-    filesizeLabel(format.filesize, format.filesizeApproximate),
-  ].filter(Boolean).join(' · ') || format.id;
+  // compact_formats currently sends individual fields. Match the desktop
+  // FormatOption label when a native label is unavailable.
+  if (typeof format.label === 'string' && format.label.trim()) return format.label;
+  const parts = audio
+    ? [String(format.language || '').trim(), pickerSampleRate(format)]
+    : [format.resolution, format.dynamicRange, pickerFps(format)];
+  parts.push(format.ext, pickerCodec(format, audio), pickerFilesize(format));
+  return parts.filter(value => value && value !== 'none').join('  ') || format.id;
 }

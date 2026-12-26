@@ -15,7 +15,7 @@ export function albumBrowseSession(gallery) {
       pageSize: 1, postStart: 1, hasMore: true } };
 }
 
-/** Svelte action: the actual Framework7 scrolling pane owns visibility.
+/** The scrolling pane owns visibility.
  * Re-observe after each page/layout update so a short page fills the viewport.
  * Error disables automatic retries; clicking the terminal card still retries. */
 export function observeAlbumContinuation(node, options) {

@@ -1,5 +1,7 @@
 import { isMediaUrl } from './album-data.js';
 
+/** @typedef {({kind: 'post', postIndex: number} | {kind: 'media', mediaIndex: number, postIndex: number} | {kind: 'continue'}) & {width?: number, height?: number}} AlbumTile */
+
 /**
  * Flatten post-ordered data into one justified grid and one global media list.
  * The UI consumes `tiles`; Spotlight and downloads consume `media` only.
@@ -13,6 +15,7 @@ export function createAlbumStream(gallery = {}) {
   const posts = [];
   const media = [];
   const postByMediaIndex = [];
+  /** @type {AlbumTile[]} */
   const tiles = [];
 
   for (const input of inputPosts) {

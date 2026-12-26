@@ -1,0 +1,16 @@
+dialog.standard-prompt, dialog.music-prompt {
+  width:320px;
+  max-width:100%;
+  margin:auto;
+  padding:8px;
+  font:inherit;
+  overflow-wrap:anywhere;
+}
+dialog.standard-prompt::backdrop { background:transparent; }
+dialog.standard-prompt .row, dialog.music-prompt .row { flex-wrap:wrap; margin:0; gap:4px; }
+dialog.music-prompt .error:empty { display:none; }
+dialog.music-prompt > vi-aura { display:grid; gap:8px; }
+dialog.music-prompt .row vi-button { flex:1 0 auto; }
+dialog.standard-prompt label { display:flex; align-items:center; gap:4px; cursor:pointer; }
+dialog.standard-prompt input { margin:0; }
+dialog.standard-prompt .error:empty { display:none; }

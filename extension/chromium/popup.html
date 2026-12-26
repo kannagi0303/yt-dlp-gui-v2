@@ -1,23 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>yt-dlp-gui</title>
+  <link rel="stylesheet" href="build/ui.css">
   <link rel="stylesheet" href="build/popup.css">
-  <style>
-    html, body {
-      width: 480px;
-      min-width: 480px;
-      margin: 0;
-    }
-    #app {
-      width: 480px;
-    }
-  </style>
 </head>
 <body>
-  <div id="app"></div>
+  <vi-theme mode="dark" surface="glass">
+    <div id="app"></div>
+  </vi-theme>
+  <script type="module" src="build/ui.js"></script>
   <script type="module" src="build/popup.js"></script>
 </body>
 </html>

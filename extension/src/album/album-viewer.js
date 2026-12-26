@@ -11,8 +11,11 @@ import { installAlbumViewerOverlay } from './album-viewer-overlay.js';
 import { installAlbumVideoFallback } from './album-video-sources.js';
 
 /** Use Spotlight's own gallery navigation and fit/original-size toggle.
- * Do not create a second viewer: Spotlight pans images larger than its viewport. */
-export function openAlbumViewer(media, index, gallery = {}, postByMediaIndex = [], { session, report = () => {}, wheelMode = () => 'zoom' } = {}) {
+ * Do not create a second viewer: Spotlight pans images larger than its viewport.
+ * @param {{session?: ReturnType<typeof import('../image/gallery-image-session.js').createGalleryImageSession>, report?: (message: string) => void, wheelMode?: () => string}} [options]
+ */
+export function openAlbumViewer(media, index, gallery = {}, postByMediaIndex = [], options = {}) {
+  const { session, report = () => {}, wheelMode = () => 'zoom' } = options;
   if (isVideo(media[index]) && String(media[index].extension).toLowerCase() === 'm3u8') {
     // Chromium does not natively decode HLS in a regular video element.
     chrome.tabs.create({ url: media[index].url });

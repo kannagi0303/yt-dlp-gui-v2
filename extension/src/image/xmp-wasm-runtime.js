@@ -1,4 +1,4 @@
-/** One WASM instance per dedicated worker; caller retains original bytes. */
+/** The background service worker owns this instance. Keep the input intact. */
 export async function instantiateXmp(bytes) {
   const { instance } = await WebAssembly.instantiate(bytes, {});
   const api = instance.exports;

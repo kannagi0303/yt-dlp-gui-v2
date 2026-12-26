@@ -1,4 +1,4 @@
-import { LIBRARY_KEY, readLibrary, musicTrack, musicUrlKey } from '../music/music-library.js';
+import { LIBRARY_KEY, readLibrary, musicSourceUrl, musicTrack, musicUrlKey } from '../music/music-library.js';
 
 let pending = Promise.resolve();
 const boundsKey = 'extensionMusicWindowBounds';
@@ -43,10 +43,11 @@ async function openWindow() {
   }
 }
 
-async function execute({ operation, tracks: incoming, id, targetId, after, settings, metadata }) {
+async function execute({ operation, tracks: incoming, id, targetId, after, settings, metadata, report }) {
   if (operation === 'open') return openWindow();
   const { tracks, settings: previous } = await readLibrary();
   const library = { tracks, settings: previous };
+  let summary;
   switch (operation) {
     case 'append':
     case 'replace': {
@@ -59,9 +60,13 @@ async function execute({ operation, tracks: incoming, id, targetId, after, setti
         const key = musicUrlKey(row.url);
         if (seen.has(key)) continue;
         seen.add(key);
-        created.push({ ...row, id: crypto.randomUUID() });
+        created.push({ ...row, url: musicSourceUrl(row.url), id: crypto.randomUUID() });
       }
-      if (!created.length) return library;
+      if (report && operation === 'append') {
+        summary = { added: created.length, duplicates: rows.length - created.length,
+          invalid: incoming.length - rows.length };
+      }
+      if (!created.length) return summary ?? library;
       library.tracks = [...retained, ...created];
       break;
     }
@@ -92,5 +97,5 @@ async function execute({ operation, tracks: incoming, id, targetId, after, setti
     default: throw Error('Unknown music operation');
   }
   await chrome.storage.local.set({ [LIBRARY_KEY]: library });
-  return library;
+  return summary ?? library;
 }

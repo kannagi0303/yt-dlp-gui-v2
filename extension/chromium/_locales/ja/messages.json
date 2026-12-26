@@ -1,4 +1,53 @@
 {
+  "musicCurrentSong": { "message": "現在の曲" },
+  "musicRetained": { "message": "残した曲を追加 · {count}" },
+  "musicLoaded": { "message": "読込済みを追加 · {count}" },
+  "musicFull": { "message": "元のリスト全体 · {count}" },
+  "musicAppendResult": { "message": "追加 {added} · 重複 {duplicates} · 無効 {invalid}" },
+  "extensionAppearance": { "message": "外観" },
+  "extensionSurface": { "message": "スタイル" },
+  "extensionMode": { "message": "テーマ" },
+  "extensionLight": { "message": "ライト" },
+  "extensionDark": { "message": "ダーク" },
+  "playlistCustomize": { "message": "形式を指定" },
+  "playlistAutomatic": { "message": "自動選択" },
+  "playlistAnalyzing": { "message": "解析中…" },
+  "desktopPlaylist": { "message": "デスクトップアプリの再生リスト" },
+  "playlistPageSize": { "message": "一度に読み込む件数" },
+  "playlistPageHint": { "message": "拡張機能で最初に読み込む件数と、追加で読み込む件数です。デスクトップアプリには影響しません。" },
+  "playlistTotal": { "message": "全 {total} 件" },
+  "playlistLoadedCount": { "message": "読込済み {count} 件" },
+  "playlistDynamic": { "message": "動的リスト" },
+  "playlistReadAll": { "message": "すべて読み込む" },
+  "playlistBatch": { "message": "一括読込" },
+  "playlistBatchSize": { "message": "追加で読み込む件数を選択" },
+  "playlistContinue": { "message": "次の {count} 件" },
+  "playlistConfirmAll": { "message": "全 {total} 件のリストです。残りの読み込みには時間がかかる場合があります。続行しますか？" },
+  "playlistFinished": { "message": "読込完了" },
+  "playlistSafetyLimit": { "message": "安全上限に達しました" },
+  "playlistResolveFailed": { "message": "この動画の形式を取得できませんでした。" },
+  "playlistRepeated": { "message": "新しい項目がないため、読み込みを停止しました。" },
+  "sectionLabel": { "message": "範囲" },
+  "playlistResolving": { "message": "形式を取得中…" },
+  "playlistLoaded": { "message": "読み込み済みの動画 · {count} 件" },
+  "playlistMore": { "message": "さらに読み込む" },
+  "playlistReading": { "message": "再生リストを読み込み中 · {count}" },
+  "playlistNoSubtitles": { "message": "この動画には利用できる字幕がありません。" },
+  "analysisUnsupported": { "message": "この URL には対応していません。" },
+  "analysisToolFailed": { "message": "{tool} の解析に失敗しました" },
+  "analysisToolMissing": { "message": "{tool} が見つかりません。設定でインストールするか、パスを指定してください。" },
+  "standardTools": { "message": "ダウンローダーを選択" },
+  "standardDualHint": { "message": "この URL は 2 つのダウンローダーに対応しています。1 つ以上選択してください。" },
+  "standardAdd": { "message": "追加" },
+  "standardPlaylistPrompt": { "message": "プレイリスト確認" },
+  "standardMixed": { "message": "どちらを読み込みますか？" },
+  "standardMixedDescription": { "message": "動画とプレイリストの両方を検出しました" },
+  "standardPlaylist": { "message": "プレイリスト" },
+  "standardPlaylistDescription": { "message": "このプレイリストには多くの項目が含まれる可能性があります。" },
+  "standardVideo": { "message": "動画" },
+  "standardLoad": { "message": "読み込み" },
+  "standardRisk": { "message": "この再生リストには多数の動画が含まれる場合があります。一括追加する前に確認してください。" },
+  "standardCancel": { "message": "キャンセル" },
   "albumNotFound": { "message": "アルバムが見つかりません。" },
   "albumExpired": { "message": "アルバムデータの有効期限が切れました。拡張機能から開き直してください。" },
   "albumEmpty": { "message": "表示できる項目がありません。" },
@@ -89,6 +138,8 @@
   "recognizing": {
     "message": "判定中"
   },
+  "usePageDataAcceleration": { "message": "ページのデータを使って解析を高速化" },
+  "pageDataAccelerationHint": { "message": "解析のたびに YouTube のページに読み込まれたデータを優先し、不足している場合は自動で yt-dlp を使います。一部の形式が表示されない場合は、この設定をオフにして完全な解析を実行できます。" },
   "analyze": {
     "message": "解析"
   },
@@ -350,8 +401,9 @@
   "audioUnknown": {
     "message": "音声不明"
   },
+  "desktopFolder": { "message": "デスクトップ" },
   "noSubtitles": {
-    "message": "字幕をダウンロードしない"
+    "message": "字幕なし"
   },
   "automatic": {
     "message": "自動生成"
@@ -895,6 +947,17 @@
   "musicMoveDown": {
     "message": "下に移動"
   },
+  "musicRemoteConnected": { "message": "キャスト中。クリックしてデバイスを管理" },
+  "musicRemoteConnecting": { "message": "デバイスに接続中" },
+  "musicRemoteAvailable": { "message": "キャスト可能なデバイスがあります" },
+  "musicRemoteMissing": { "message": "対応するデバイスが見つかりません。電源とネットワーク接続を確認してください。" },
+  "musicRemoteUnsupported": { "message": "この音声はブラウザからキャストできません。" },
+  "musicRemoteDisabled": { "message": "リモート再生が無効です。" },
+  "musicRemoteGesture": { "message": "キャストボタンを直接クリックしてデバイスを選択してください。" },
+  "musicRemoteBusy": { "message": "デバイス選択画面が既に開いています。" },
+  "musicRemoteDenied": { "message": "ブラウザのセキュリティ設定でキャストがブロックされました。" },
+  "musicRemoteNetwork": { "message": "ネットワークエラーでキャストできません。" },
+  "musicRemoteFailed": { "message": "キャストに失敗しました。接続と音声形式を確認してください。" },
   "musicRemote": {
     "message": "別の端末で再生"
   },

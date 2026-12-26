@@ -1,4 +1,5 @@
 import { pageCacheUrl } from '../shared/page-cache-key.js';
+import { youtubePageVideoId } from '../shared/youtube-page-thumbnail.js';
 
 /** Own the current tab/route and discard captures completed after navigation. */
 export function createPopupPageSource({ captureSnapshot, onPage, onSnapshot, onError }) {
@@ -11,8 +12,17 @@ export function createPopupPageSource({ captureSnapshot, onPage, onSnapshot, onE
   const samePage = (left, right) => left?.id === right?.id
     && pageCacheUrl(left?.url) === pageCacheUrl(right?.url);
 
-  async function capture(tab, expectedRevision) {
-    const snapshot = await captureSnapshot(tab.id);
+  async function capture(tab, expectedRevision, youtube = false) {
+    let snapshot;
+    if (youtube) {
+      const reply = await chrome.runtime.sendMessage({
+        type: 'YT_DLP_GUI_PAGE_PREVIEW', request: { sourceTabId: tab.id, url: tab.url },
+      });
+      if (!reply?.ok || !reply.data) return;
+      snapshot = reply.data;
+    } else {
+      snapshot = await captureSnapshot(tab.id);
+    }
     if (disposed || expectedRevision !== revision) return;
     const latestTab = await chrome.tabs.get(tab.id);
     if (disposed || expectedRevision !== revision) return;
@@ -22,7 +32,7 @@ export function createPopupPageSource({ captureSnapshot, onPage, onSnapshot, onE
     }
     // executeScript observes location.href, not a potentially older tabs query.
     if (snapshot?.url && pageCacheUrl(snapshot.url) !== pageCacheUrl(latestTab.url)) return;
-    onSnapshot(latestTab, snapshot);
+    onSnapshot(latestTab, snapshot, youtube);
   }
 
   async function load(tab, documentReset = false) {
@@ -33,6 +43,14 @@ export function createPopupPageSource({ captureSnapshot, onPage, onSnapshot, onE
     activeTab = tab;
     // Invalidate the old preview before waiting for script execution/storage.
     onPage(tab, changed, documentReset);
+    if (youtubePageVideoId(tab.url)) {
+      // Start even while loading. The worker owns retries and shares this
+      // capture with Analyze. Do not gate popup initialization on the player.
+      void capture(tab, expectedRevision, true).catch(error => {
+        if (!disposed && expectedRevision === revision) onError(error);
+      });
+      return;
+    }
     try {
       if (tab.status === 'loading') return; // Capture the new DOM after completion.
       await capture(tab, expectedRevision);

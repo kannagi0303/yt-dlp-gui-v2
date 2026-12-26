@@ -104,24 +104,14 @@ impl AppState {
             return;
         }
 
-        if youtube_url_has_video_and_playlist(&source) {
-            match self.config.youtube_video_playlist_mode {
-                YoutubeVideoPlaylistMode::Ask => {
-                    self.start_standard_video_playlist_probe(source);
-                    return;
-                }
-                YoutubeVideoPlaylistMode::Video => {
-                    let single_source =
-                        youtube_url_force_single_video(&source).unwrap_or_else(|| source.clone());
-                    self.add_single_url_to_batch(single_source);
-                    return;
-                }
-                YoutubeVideoPlaylistMode::Ignore => {}
+        use crate::infrastructure::standard_add::{SourceAction, source_action};
+        match source_action(&self.config, &source) {
+            SourceAction::VideoAndPlaylist => self.start_standard_video_playlist_probe(source),
+            SourceAction::Video => {
+                let single_source = youtube_url_force_single_video(&source).unwrap_or(source);
+                self.add_single_url_to_batch(single_source);
             }
-        }
-
-        if self.config.youtube_high_risk_playlist_prompt {
-            if let Some(risk) = classify_youtube_playlist(&source) {
+            SourceAction::ConfirmPlaylist(risk) => {
                 self.youtube_playlist_prompt = Some(YoutubePlaylistPrompt {
                     source,
                     kind: YoutubePlaylistPromptKind::HighRiskPlaylist,
@@ -132,13 +122,9 @@ impl AppState {
                     "Detected high-risk YouTube playlist: {kind}",
                     &[("{kind}", risk.kind.label())],
                 );
-                return;
             }
+            SourceAction::Probe => self.start_standard_backend_probe(source),
         }
-
-        // General source scope belongs to the offline index/bounded worker,
-        // not the old list= or /playlist substring heuristic.
-        self.start_standard_backend_probe(source);
     }
 
     pub fn run_primary_url_action(&mut self) {

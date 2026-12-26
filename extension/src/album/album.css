@@ -1,0 +1,116 @@
+body:has(.album-page) { margin: 0; font: 14px system-ui, sans-serif; }
+.album-page {
+  height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+  --album-text: var(--vi-ink, CanvasText);
+  --album-text-muted: var(--vi-soft, color-mix(in srgb, CanvasText 68%, transparent));
+  --album-widget: var(--glass-panel);
+  --album-border: var(--vi-line, #8090a550);
+  --album-extreme: var(--glass-field);
+  --album-selection: var(--glass-selection, #005c80);
+  --album-selection-text: white;
+  --album-link: #8ccfff;
+  color: var(--album-text);
+}
+.album-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px clamp(12px, 2vw, 28px); border-bottom: 1px solid var(--album-border); background: var(--glass-panel); box-shadow: var(--glass-rim); }
+.album-navbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.album-page > vi-aura { flex:none; }
+.album-navbar-actions [hidden], .album-continuation [hidden], .album-video[hidden] { display: none; }
+.album-navbar-title { margin: 0; max-width: 100%; display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
+.album-navbar-title span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.album-navbar-title svg { flex: none; }
+.album-page .page-content { min-height: 0; flex: 1; overflow: auto; scrollbar-gutter: stable; }
+.album-selected-count { margin-right: 6px; font-variant-numeric: tabular-nums; }
+.album-page :is(.album-preview, .album-post-card-open):focus-visible { outline: 2px solid var(--album-link); outline-offset: -3px; }
+.album-content { max-width: 1800px; margin-inline: auto; padding: 15px clamp(12px, 2vw, 28px) 30px; }
+.album-selected-count { color: var(--album-text-muted); white-space: nowrap; font-size: 12px; }
+.album-status { background: var(--album-widget); border: 1px solid var(--album-border); border-radius: var(--vi-control-r); box-shadow: var(--glass-rim); margin-bottom: 12px; padding: 9px 12px; white-space: pre-wrap; font-size: 13px; }
+/* A justified row distributes widths by source aspect ratio; no square-crop grid. */
+.album-grid { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; }
+.album-row { display: flex; flex: 0 0 auto; gap: 6px; width: 100%; min-width: 0; }
+.album-tile, .album-post-card {
+  box-sizing: border-box; min-width: 0; height: 100%; overflow: hidden;
+  background: var(--glass-panel); border: 1px solid var(--album-border);
+  border-radius: var(--vi-frame-r); box-shadow: var(--glass-shadow);
+}
+.album-tile { position: relative; }
+:is(.album-tile, .album-post-card):is(:hover, :focus-within) { border-color: #ffffff52; }
+.album-tile.selected {
+  border-color: var(--vi-accent);
+  box-shadow: 0 0 0 2px var(--album-selection);
+}
+.album-image-frame { position: relative; width: 100%; height: 100%; }
+.album-preview { width: 100%; height: 100%; display: grid; place-items: center; padding: 0; border: 0; overflow: hidden; background: var(--album-extreme); cursor: zoom-in; }
+.album-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.album-video-preview { grid-area: 1 / 1; display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.album-video { grid-area: 1 / 1; justify-self: end; align-self: end; z-index: 1;
+  margin: 6px; color: var(--album-text); background: var(--glass-overlay); border-radius: var(--vi-control-r);
+  padding: 3px 5px; font-size: 11px; pointer-events: none; }
+/* iOS Photos-like selection: a circular mark only, without a separate selection mode. */
+.album-select-toggle { position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: rgb(14 17 22 / 30%); opacity: 0; cursor: pointer; transition: opacity .12s; }
+.album-select-toggle input { appearance: none; -webkit-appearance: none; position: relative; box-sizing: border-box; width: 24px; height: 24px; margin: 0; border: 2px solid #fff; border-radius: 50%; background: rgb(15 18 26 / 35%); box-shadow: 0 1px 4px rgb(0 0 0 / 50%); cursor: pointer; }
+.album-select-toggle input:checked { background: var(--album-selection); border-color: white; }
+.album-select-toggle input:checked::after { content: ''; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid var(--album-selection-text); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.album-select-toggle input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.album-image-frame:hover .album-select-toggle, .album-image-frame:focus-within .album-select-toggle, .album-tile.selected .album-select-toggle { opacity: 1; }
+.album-tile-footer { position: absolute; bottom: 0; left: 0; right: 0; display: flex; gap: 8px; align-items: center; padding: 7px; color: var(--album-text); background: var(--glass-overlay); font-size: 12px; opacity: 0; transition: opacity .12s; pointer-events: none; }
+.album-tile:is(:hover, :focus-within) .album-tile-footer { opacity: 1; backdrop-filter: var(--glass-blur); }
+.album-tile-footer span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (hover: none) { .album-select-toggle, .album-tile-footer { opacity: 1; } }
+#spotlight { z-index: 20000; }
+
+/* Spotlight footer is post information, never a filename-only bar. */
+#spotlight .spl-footer { box-sizing: border-box; max-height: min(30vh, 260px); overflow-y: auto; padding: 9px 16px 12px; background: rgb(12 15 21 / 76%); overflow-wrap: anywhere; }
+#spotlight .spl-title { font-size: 14px; font-weight: 600; margin-bottom: 3px; }
+#spotlight .spl-description { white-space: pre-wrap; font-size: 13px; line-height: 1.5; margin-bottom: 0; }
+
+/* Keep the native Close button in its corner when the photo overlays are hidden. */
+#spotlight[data-album-overlays-hidden] .spl-header { background: transparent; pointer-events: none; }
+#spotlight[data-album-overlays-hidden] .spl-header > :not(.spl-close) { visibility: hidden; }
+#spotlight[data-album-overlays-hidden] .spl-footer { display: none; }
+#spotlight[data-album-overlays-hidden] .spl-close { opacity: 0; pointer-events: auto; }
+#spotlight[data-album-overlays-hidden="touch"] .spl-close { opacity: .75; }
+#spotlight[data-album-overlays-hidden] .spl-close:hover { opacity: 1; }
+
+/* Post cards are first-class justified tiles, never media entries. */
+.album-post-card-open { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 9px; box-sizing: border-box; width: 100%; height: 100%;
+  border: 0; padding: clamp(4.5px, .6vw, 8px); margin: 0; text-align: left;
+  background: transparent; color: var(--album-text); cursor: pointer; font: inherit; overflow: hidden; }
+.album-post-card-open:hover:enabled { background: var(--vi-tile); }
+.album-post-card-open:active:enabled { background: #ffffff18; }
+.album-post-card-open:focus-visible { outline: 2px solid var(--album-link); outline-offset: -3px; }
+.album-post-card-date-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 8px; }
+.album-post-card-date { color: var(--album-link); font-size: 16px; font-weight: 600; }
+.album-post-card-time { color: var(--album-text-muted); font-size: 14px; }
+.album-post-card-heading { display: block; min-width: 0; font-size: 14px; font-weight: 650;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
+/* The body gets the real remainder after heading and metadata, not a fixed line cap.
+   Overflow stays inside the card; clicking it opens the complete post text. */
+.album-post-card-content { display: block; align-self: stretch; text-align: left; white-space: pre-wrap;
+  overflow: hidden; overflow-wrap: anywhere; font-size: 13px; line-height: 1.4; min-height: 0; }
+.album-post-card-meta { font-size: 11px; color: var(--album-text-muted); }
+.album-continuation { grid-template-rows: none; align-content: center; justify-items: center; text-align: center; }
+.album-continuation .album-post-card-heading, .album-continuation .album-post-card-content { text-align: center; }
+
+.album-post-dialog { box-sizing: border-box; width: min(580px, calc(100vw - 32px)); max-height: min(76vh, 700px);
+  padding: 20px; border: 1px solid var(--vi-edge); border-radius: var(--vi-frame-r); overflow: auto; }
+.album-post-dialog::backdrop { background: rgb(0 0 0 / 68%); }
+/* Keep the close action anchored to the dialog, never squeezed by a long title. */
+.album-post-dialog-header { display: block; box-sizing: border-box; width: 100%; max-width: none;
+  min-width: 0; padding-right: 38px; }
+.album-post-dialog-header strong { display: block; width: 100%; min-width: 0; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; }
+.album-post-dialog-header button { position: absolute; top: 14px; right: 14px; display: grid;
+  place-items: center; width: 34px; height: 34px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--album-text); font-size: 20px; cursor: pointer; padding: 0; }
+.album-post-dialog-header button:hover { background: rgb(255 255 255 / 12%); }
+.album-post-dialog-header button:focus-visible { outline: 2px solid var(--album-link); outline-offset: 2px; }
+.album-post-dialog-meta { font-size: 12px; color: var(--album-text-muted); }
+.album-post-dialog-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.65; }
+.album-post-dialog a { color: var(--album-link); }
+/* Image previews always receive processed blobs; geometry remains grid-owned. */
+.album-image { width: 100%; height: 100%; display: grid; place-items: center; min-width: 0; }
+.album-image img { object-fit: contain; }
+.album-image img.album-image-first-reveal { animation: album-image-in 400ms ease-out; }
+.album-image-error, .album-image-pending { color: var(--album-text-muted); padding: 8px; font: inherit; overflow-wrap: anywhere; }
+@keyframes album-image-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .album-image img { animation: none; } }

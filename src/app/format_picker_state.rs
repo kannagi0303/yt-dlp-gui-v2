@@ -1,23 +1,6 @@
 use crate::domain::DownloadRangeSelection;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FormatPickerKind {
-    Video,
-    Audio,
-    Subtitle,
-    Section,
-}
-
-impl FormatPickerKind {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Video => "video",
-            Self::Audio => "audio",
-            Self::Subtitle => "subtitle",
-            Self::Section => "section",
-        }
-    }
-}
+pub use crate::domain::format_solver::{FormatPickerFilters, FormatPickerKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FormatPickerViewMode {
@@ -123,22 +106,5 @@ impl SubtitlePickerTab {
             Self::Original => "picker.subtitle_tab.original",
             Self::Automatic => "picker.subtitle_tab.automatic",
         }
-    }
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct FormatPickerFilters {
-    pub resolution: Option<String>,
-    pub dynamic_range: Option<String>,
-    pub fps: Option<String>,
-    pub ext: Option<String>,
-    pub codec: Option<String>,
-    pub sample_rate: Option<String>,
-    pub language: Option<String>,
-}
-
-impl FormatPickerFilters {
-    pub fn clear(&mut self) {
-        *self = Self::default();
     }
 }

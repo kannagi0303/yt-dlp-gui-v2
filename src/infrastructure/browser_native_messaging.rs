@@ -3,7 +3,8 @@
 //! The browser process is intentionally short lived: it loads the current sparse
 //! configuration, handles one analysis or download operation, streams framed
 //! events, then exits. Analysis and download accept one follow-up cancellation frame. The
-//! regular GUI never needs to be running.
+//! settings channel can serve multiple requests while watching for changes.
+//! The regular GUI never needs to be running.
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -27,6 +28,8 @@ use super::download_workspace::{DownloadWorkspace, DELIVERY_CANCELLED};
 use super::passive_native_maintenance::NativeUseOwner;
 use super::passive_use_events::UseScope;
 
+#[path = "browser_format_recovery.rs"]
+mod browser_format_recovery;
 #[path = "browser_gallery_zip.rs"]
 mod browser_gallery_zip;
 #[path = "browser_native_analysis_unified.rs"]
@@ -40,6 +43,11 @@ mod browser_native_track_export;
 mod browser_native_post_process;
 #[path = "browser_native_music.rs"]
 mod browser_native_music;
+#[path = "browser_task_stream.rs"]
+mod browser_task_stream;
+#[cfg(windows)]
+#[path = "browser_settings_channel.rs"]
+mod browser_settings_channel;
 
 pub const HOST_NAME: &str = "kannagi0303.yt_dlp_gui";
 
@@ -60,6 +68,8 @@ const NATIVE_CAPABILITIES: &[&str] = &[
     "fields.ignore-unknown.v1",
     "events.ignore-unknown.v1",
     "analysis.stream.v1",
+    "tasks.stream.v1",
+    "analysis.standard-add.v1",
     "analysis.cancel.v1",
     "analysis.playlist-limit.v1",
     "analysis.gallery-dl.v1",
@@ -95,6 +105,8 @@ const NATIVE_CAPABILITIES: &[&str] = &[
     "output.file-action.v1",
     "settings.shared.v1",
     "settings.watch.v1",
+    #[cfg(windows)]
+    "settings.duplex.v1",
     "settings.postprocess.v1",
     "dependencies.manage.v1",
     "application.update.v1",
@@ -183,71 +195,34 @@ fn string_field(value: &Value, key: &str) -> String {
         .to_owned()
 }
 
-fn format_audio_presence(format: &Value) -> &'static str {
-    match format
-        .get("acodec")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|codec| !codec.is_empty())
-    {
-        Some("none") => "absent",
-        Some(_) => "present",
-        None => {
-            let has_audio_metadata = format
-                .get("audio_ext")
-                .and_then(Value::as_str)
-                .is_some_and(|ext| !ext.is_empty() && ext != "none")
-                || format
-                    .get("asr")
-                    .and_then(Value::as_f64)
-                    .is_some_and(|rate| rate > 0.0)
-                || format
-                    .get("audio_channels")
-                    .and_then(Value::as_u64)
-                    .is_some_and(|channels| channels > 0);
-            if has_audio_metadata {
-                "present"
-            } else {
-                "unknown"
-            }
-        }
-    }
-}
 
-fn format_kind(format: &Value) -> Option<&'static str> {
-    let video = format
-        .get("vcodec")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|codec| !codec.is_empty())
-        .map(|codec| codec != "none")
-        .unwrap_or_else(|| {
-            format
-                .get("video_ext")
-                .and_then(Value::as_str)
-                .is_some_and(|ext| !ext.is_empty() && ext != "none")
-                || format.get("width").and_then(Value::as_u64).is_some()
-                || format.get("height").and_then(Value::as_u64).is_some()
-        });
-    let audio = format_audio_presence(format) == "present";
-    match (video, audio) {
-        (true, true) => Some("muxed"),
-        (true, false) => Some("video"),
-        (false, true) => Some("audio"),
-        _ => None,
-    }
-}
+fn compact_formats(value: &Value) -> (Vec<Value>, String, String, bool, String) {
+    use crate::domain::{MediaKind, standard_formats};
 
-fn compact_formats(value: &Value) -> Vec<Value> {
-    value
-        .get("formats")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|format| {
-            let kind = format_kind(format)?;
-            let audio_presence = format_audio_presence(format);
-            let id = format.get("format_id").and_then(Value::as_str)?;
+    // Resolve defaults in extractor order, before presentation sorting and the wire cap.
+    let (options, sources): (Vec<_>, Vec<_>) = value.get("formats").and_then(Value::as_array)
+        .into_iter().flatten().filter_map(|format| {
+            let option = standard_formats::media_format(format)?;
+            let kind = match option.kind {
+                MediaKind::Video => "video",
+                MediaKind::Muxed => "muxed",
+                MediaKind::Audio => "audio",
+                MediaKind::Subtitle | MediaKind::Other => return None,
+            };
+            Some((option, (format, kind)))
+        }).unzip();
+    let (video_id, audio_id) = standard_formats::default_format_ids(&options, value);
+    let muxed = crate::domain::format_solver::audio_locked(&options, &video_id);
+    let output = standard_formats::default_output(&options, &video_id, &audio_id);
+    let mut rows: Vec<_> = options.iter().zip(sources).collect();
+    if rows.len() > MAX_FORMATS_PER_ITEM {
+        rows.sort_by_key(|(f, _)| f.id != video_id && f.id != audio_id);
+        rows.truncate(MAX_FORMATS_PER_ITEM);
+    }
+    rows.sort_by(|(a, _), (b, _)| standard_formats::compare_display_options(a, b));
+    let formats = rows.into_iter()
+        .map(|(option, (format, kind))| {
+            let audio_presence = standard_formats::format_audio_presence(format);
             let width = format.get("width").and_then(Value::as_u64);
             let height = format.get("height").and_then(Value::as_u64);
             let resolution = match (width, height) {
@@ -301,8 +276,8 @@ fn compact_formats(value: &Value) -> Vec<Value> {
                     .and_then(Value::as_f64)
                     .or_else(|| format.get("tbr").and_then(Value::as_f64))
             };
-            Some(json!({
-                "id": id, "kind": kind, "resolution": resolution,
+            json!({
+                "id": option.id, "label": option.label, "kind": kind, "resolution": resolution,
                 "dynamicRange": format.get("dynamic_range").and_then(Value::as_str),
                 "fps": format.get("fps").and_then(Value::as_f64),
                 "ext": ext, "codec": codec, "audioCodec": audio_codec, "audioExt": audio_ext,
@@ -312,10 +287,10 @@ fn compact_formats(value: &Value) -> Vec<Value> {
                 "bitrate": bitrate,
                 "filesize": filesize,
                 "filesizeApproximate": exact_filesize.is_none() && approximate_filesize.is_some()
-            }))
+            })
         })
-        .take(MAX_FORMATS_PER_ITEM)
-        .collect()
+        .collect();
+    (formats, video_id, audio_id, muxed, output)
 }
 
 fn json_number_as_u64(value: &Value) -> Option<u64> {
@@ -385,62 +360,23 @@ fn compact_chapters(value: &Value) -> Vec<Value> {
         .collect()
 }
 
-pub(super) fn compact_item(value: &Value, fallback_url: &str) -> Value {
-    let formats = compact_formats(value);
-    let subtitles = compact_subtitles(value);
-    let chapters = compact_chapters(value);
-    let chapter_count = value
-        .get("chapters")
-        .and_then(Value::as_array)
-        .map_or(0, Vec::len);
-    let requested = value
-        .get("requested_downloads")
-        .or_else(|| value.get("requested_formats"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|item| item.get("format_id").and_then(Value::as_str))
-        .collect::<Vec<_>>();
-    let default_video = requested
-        .iter()
-        .find(|id| {
-            formats
-                .iter()
-                .any(|format| format["id"] == **id && format["kind"] != "audio")
-        })
-        .copied()
-        .or_else(|| {
-            formats
-                .iter()
-                .rev()
-                .find(|f| f["kind"] == "video" || f["kind"] == "muxed")
-                .and_then(|f| f["id"].as_str())
-        })
-        .unwrap_or_default();
-    let video_is_muxed = formats
-        .iter()
-        .find(|f| f["id"] == default_video)
-        .is_some_and(|f| f["kind"] == "muxed");
-    let default_audio = if video_is_muxed {
-        default_video
-    } else {
-        requested
-            .iter()
-            .find(|id| {
-                formats
-                    .iter()
-                    .any(|format| format["id"] == **id && format["kind"] == "audio")
-            })
-            .copied()
-            .or_else(|| {
-                formats
-                    .iter()
-                    .rev()
-                    .find(|f| f["kind"] == "audio")
-                    .and_then(|f| f["id"].as_str())
-            })
-            .unwrap_or_default()
-    };
+fn compact_metadata(value: &Value, fallback_url: &str) -> Value {
+    let id = string_field(value, "id");
+    let mut title = string_field(value, "title");
+    if title.is_empty() {
+        title = id.clone();
+    }
+    let millis = non_negative_seconds_as_millis(value.get("duration"));
+    let mut duration = string_field(value, "duration_string");
+    if duration.is_empty() {
+        duration = crate::domain::queue_preview::duration_text(millis);
+    }
+    let mut thumbnail = string_field(value, "thumbnail");
+    if thumbnail.is_empty() {
+        thumbnail = value["thumbnails"].as_array().into_iter().flatten()
+            .filter_map(|image| image["url"].as_str().filter(|url| !url.is_empty()))
+            .next_back().unwrap_or_default().to_owned();
+    }
     let creator = [
         string_field(value, "channel"),
         string_field(value, "uploader"),
@@ -450,22 +386,40 @@ pub(super) fn compact_item(value: &Value, fallback_url: &str) -> Value {
     .find(|text| !text.is_empty())
     .unwrap_or_default();
     json!({
-        "id": string_field(value, "id"),
+        "id": id,
         "url": value.get("webpage_url").and_then(Value::as_str).unwrap_or(fallback_url),
-        "title": string_field(value, "title"),
+        "title": title,
+        "defaultFileName": crate::domain::standard_formats::default_file_name_from_title(&title),
         "creator": creator,
-        "duration": string_field(value, "duration_string"),
-        "durationMillis": non_negative_seconds_as_millis(value.get("duration")),
+        "duration": duration,
+        "durationMillis": millis,
         "uploadDate": string_field(value, "upload_date"),
-        "thumbnail": string_field(value, "thumbnail"),
-        "formats": formats,
-        "subtitles": subtitles,
-        "chapters": chapters,
-        "chapterCount": chapter_count,
-        "defaultVideo": default_video,
-        "defaultAudio": default_audio,
-        "videoIsMuxed": video_is_muxed
+        "thumbnail": thumbnail
     })
+}
+
+fn compact_playlist_item(value: &Value) -> Value {
+    let mut item = compact_metadata(value, "");
+    item["resolution"] = json!("basic");
+    item["playlistIndex"] = value["playlist_index"].clone();
+    item["playlistCount"] = value["playlist_count"].clone();
+    item
+}
+
+pub(super) fn compact_item(value: &Value, fallback_url: &str) -> Value {
+    let mut item = compact_metadata(value, fallback_url);
+    let (formats, video, audio, muxed, output) = compact_formats(value);
+    item["resolution"] = json!("resolved");
+    item["defaultOutput"] = json!(output);
+    item["formatsSorted"] = json!(true);
+    item["formats"] = json!(formats);
+    item["subtitles"] = json!(compact_subtitles(value));
+    item["chapters"] = json!(compact_chapters(value));
+    item["chapterCount"] = json!(value["chapters"].as_array().map_or(0, Vec::len));
+    item["defaultVideo"] = json!(video);
+    item["defaultAudio"] = json!(audio);
+    item["videoIsMuxed"] = json!(muxed);
+    item
 }
 
 fn browser_analysis_item_limit(request: &Value, playlist_scope: &str) -> Result<Option<usize>, String> {
@@ -534,7 +488,15 @@ fn stream_gallery_analysis(
     }
     let reading = request["action"] == "galleryRead";
     let backend = GalleryDlBackend::from_tool_paths(&tools);
-    let recognition = super::browser_extractor::gallery_hint(request, url)?;
+    let recognition = if !reading && request["standardAdd"] == true {
+        let name = super::extractor_index::matching_gallery_extractor(url)?.unwrap_or_default();
+        let (_, metadata) = super::extractor_index::matching_extractor_metadata(url)?;
+        super::browser_extractor::GalleryHint {
+            name, key: metadata.map(|entry| entry.key), ..Default::default()
+        }
+    } else {
+        super::browser_extractor::gallery_hint(request, url)?
+    };
     let root_extractor = if recognition.approximate { "" } else { recognition.name.as_str() };
     let source_scope = match crate::domain::gallery_source_scope(root_extractor) {
         crate::domain::GallerySourceScope::Timeline => "timeline",
@@ -621,17 +583,22 @@ fn stream_analysis(
     cancelled: &Arc<AtomicBool>,
     owner: &NativeUseOwner,
 ) -> Result<Value, String> {
-    if !matches!(request.get("backend").and_then(Value::as_str), None | Some("y")) {
-        return stream_analysis_inner(request, writer, cancelled);
+    match request.get("backend").and_then(Value::as_str) {
+        Some("g") => return stream_gallery_analysis(request, writer, cancelled),
+        None | Some("y") => {} // Older installed extensions retain the yt-dlp route.
+        Some(_) => return Err("Unknown analysis backend; expected y or g.".to_owned()),
     }
     // Do not collect single-failure evidence from a playlist with incremental
     // records. Gallery workers do not collect yt-dlp events at all.
     let single = request.get("playlistScope").and_then(Value::as_str) != Some("playlist");
-    let scope = if single { UseScope::begin_analysis() } else { UseScope::begin() };
-    let result = stream_analysis_inner(request, writer, cancelled);
+    let mut scope = if single { UseScope::begin_analysis() } else { UseScope::begin() };
+    let result = stream_analysis_inner(request, writer, cancelled, &mut scope);
     let active = !cancelled.load(Ordering::Acquire);
     let accepted = active && result.as_ref().is_ok_and(|data| data["event"] != "stopped");
-    owner.record(scope.complete_native(accepted, active && single && result.is_err()));
+    let failed = result.as_ref().err().is_some_and(|error| {
+        request["standardAdd"] != true || !super::yt_dlp_source_analysis::should_retry_analyze_with_cookies(error)
+    });
+    owner.record(scope.complete_native(accepted, active && single && failed));
     result
 }
 
@@ -639,12 +606,8 @@ fn stream_analysis_inner(
     request: &Value,
     writer: &mut impl Write,
     cancelled: &Arc<AtomicBool>,
+    scope: &mut UseScope,
 ) -> Result<Value, String> {
-    match request.get("backend").and_then(Value::as_str) {
-        Some("g") => return stream_gallery_analysis(request, writer, cancelled),
-        None | Some("y") => {} // Older installed extensions retain the yt-dlp route.
-        Some(_) => return Err("Unknown analysis backend; expected y or g.".to_owned()),
-    }
     write_response(
         &mut *writer,
         &NativeResponse {
@@ -661,23 +624,39 @@ fn stream_analysis_inner(
     let url = validated_url(request.get("url").unwrap_or(&Value::Null))?;
     let playlist_scope = browser_playlist_scope(request)?;
     let (config, mut tools) = AppConfig::load_runtime_with_cache()?;
-    let item_limit = if playlist_scope == "playlist" && request["usePlaylistSettings"] == true {
+    let standard = request["standardAdd"] == true;
+    let resolving_item = request["resolvePlaylistItem"] == true;
+    if resolving_item && (!standard || playlist_scope != "current") {
+        return Err("Playlist item resolution requires current scope.".into());
+    }
+    let window = if standard && playlist_scope == "playlist" {
+        Some(super::yt_dlp_playlist_analysis::page::PlaylistWindow::from_request(url, request)?)
+    } else {
+        None
+    };
+    let item_limit = if let Some(window) = &window {
+        Some(window.size())
+    } else if standard {
+        None
+    } else if playlist_scope == "playlist" && request["usePlaylistSettings"] == true {
         config.batch_limit_enabled.then_some(config.batch_limit_count.max(1))
     } else {
         browser_analysis_item_limit(request, playlist_scope)?
     };
-    let allow_anonymous_clients =
-        super::browser_native_cookies::shared_source_allows_anonymous_youtube_clients(
-            &tools,
-            config.use_browser_cookies,
+    if !standard {
+        let allow_anonymous_clients =
+            super::browser_native_cookies::shared_source_allows_anonymous_youtube_clients(
+                &tools,
+                config.use_browser_cookies,
+                url,
+            )?;
+        apply_browser_youtube_format_coverage(
+            &mut tools,
             url,
-        )?;
-    apply_browser_youtube_format_coverage(
-        &mut tools,
-        url,
-        allow_anonymous_clients,
-        playlist_scope != "playlist",
-    );
+            allow_anonymous_clients,
+            playlist_scope != "playlist",
+        );
+    }
     tools.validate_cookie_setup(config.use_browser_cookies)?;
     let output_directory = configured_output_directory_display(&config);
 
@@ -702,25 +681,56 @@ fn stream_analysis_inner(
         },
     )?;
 
-    write_response(
-        &mut *writer,
-        &NativeResponse {
+    let reading = |total| {
+        let mut frame = json!({
+            "event": "phase", "backend": "y",
+            "phase": if playlist_scope == "playlist" { "readingPlaylist" } else { "readingMedia" }
+        });
+        if let Some(window) = &window {
+            window.describe(&mut frame, total);
+        }
+        NativeResponse {
             ok: true,
             message: "yt-dlp is reading media information",
-            data: Some(json!({
-                "event": "phase", "backend": "y",
-                "phase": if playlist_scope == "playlist" {
-                    "readingPlaylist"
-                } else {
-                    "readingMedia"
-                }
-            })),
-        },
-    )?;
+            data: Some(frame),
+        }
+    };
+    write_response(&mut *writer, &reading(None))?;
 
     let mut delivered = 0;
     let mut truncated = false;
-    if playlist_scope == "playlist" {
+    let mut next_playlist_start = None;
+    let mut playlist_count = None;
+    let mut warning = None;
+    if let Some(window) = &window {
+        let page = tools.discover_playlist_page(
+            url, config.use_browser_cookies, window, cancelled,
+            |entry| {
+                if playlist_count.is_none() && let Some(total) = entry["playlist_count"].as_u64() {
+                    playlist_count = usize::try_from(total).ok();
+                    write_response(&mut *writer, &reading(playlist_count))?;
+                }
+                write_response(&mut *writer, &NativeResponse {
+                    ok: true,
+                    message: "Playlist item ready",
+                    data: Some(json!({
+                        "event": "item", "backend": "y", "index": delivered,
+                        "item": compact_playlist_item(&entry)
+                    })),
+                })?;
+                delivered += 1;
+                Ok(())
+            },
+        );
+        if cancelled.load(Ordering::Acquire) {
+            return Ok(json!({ "event": "stopped", "backend": "y" }));
+        }
+        let page = page.map_err(|error| error.message)?;
+        truncated = page.truncated;
+        next_playlist_start = page.next_playlist_start;
+        playlist_count = page.playlist_count;
+        warning = page.warning;
+    } else if playlist_scope == "playlist" {
         let summary = tools
             .analyze_playlist_url_streaming_detailed(
                 url,
@@ -752,33 +762,62 @@ fn stream_analysis_inner(
             return Err(warning);
         }
     } else {
-        // Only this unstreamed, current-source attempt can recover inline.
-        // No item frame has been emitted yet; do not replay the request, the
-        // playlist worker, the other backend, or any downloaded artifact.
-        let source_scope = super::browser_extractor::yt_scope(request, url)?;
-        let analyze = || analyze_current_source(&tools, url, config.use_browser_cookies, source_scope);
-        let output = match analyze() {
-            Ok(output) => output,
-            Err(original_error) => {
-                if cancelled.load(Ordering::Acquire) {
-                    return Ok(json!({ "event": "stopped", "backend": "y" }));
-                }
-                use super::passive_use_events::{take_current_failed_analysis, recover_failed_command, record_failed_analysis};
-                let Some(event) = take_current_failed_analysis() else { return Err(original_error); };
-                let recovery = if tools.managed_download_config.is_none() {
-                    recover_failed_command(event.clone(), Arc::clone(cancelled), analyze)
-                } else { None };
-                if cancelled.load(Ordering::Acquire) {
-                    return Ok(json!({ "event": "stopped", "backend": "y" }));
-                }
-                match recovery {
-                    Some(Ok(output)) => output,
-                    Some(Err(retry_error)) => return Err(format!("{original_error}\nAfter updating yt-dlp, analysis retry failed: {retry_error}")),
-                    None => {
-                        // Preserve a deferred failure for a later accepted use;
-                        // the ticket never contains the original command.
-                        record_failed_analysis(event);
+        let single = ((!standard || request["standardIgnorePlaylistMode"] != true)
+            && super::youtube_url_has_video_and_playlist(url))
+            .then(|| super::youtube_url_force_single_video(url))
+            .flatten();
+        let source = single.as_deref().unwrap_or(url);
+        let output = if standard && !resolving_item {
+            // Classify the canonical single URL exactly as Standard Add does,
+            // even if the browser matcher saw the original playlist URL.
+            let analysis = super::yt_dlp_source_analysis::analyze_standard_source(
+                &tools, source, config.use_browser_cookies, scope, cancelled,
+            );
+            classify_current_source(analysis)?
+        } else {
+            // Only this unstreamed, current-source attempt can recover inline.
+            // No item frame has been emitted yet; do not replay the request, the
+            // playlist worker, the other backend, or any downloaded artifact.
+            let analyze = || {
+                use super::yt_dlp_source_analysis::{DesktopSourceAnalysis, YtSourceScope, analyze_source_with_scope};
+                let analysis = if resolving_item {
+                    // The row already has its own URL. Limit redirects to one
+                    // child on both the first attempt and any inline retry.
+                    tools.analyze_queue_item_detailed(source, config.use_browser_cookies, Some(1))
+                        .map(DesktopSourceAnalysis::Single)
+                } else {
+                    let hint = super::browser_extractor::yt_scope(request, url)?;
+                    let source_scope = if single.is_some() { YtSourceScope::Unknown } else { hint };
+                    analyze_source_with_scope(&tools, source, config.use_browser_cookies, source_scope)
+                };
+                classify_current_source(analysis)
+            };
+            match analyze() {
+                Ok(output) => output,
+                Err(original_error) => {
+                    if cancelled.load(Ordering::Acquire) {
+                        return Ok(json!({ "event": "stopped", "backend": "y" }));
+                    }
+                    if resolving_item && super::yt_dlp_source_analysis::should_retry_analyze_with_cookies(&original_error) {
                         return Err(original_error);
+                    }
+                    use super::passive_use_events::{take_current_failed_analysis, recover_failed_command, record_failed_analysis};
+                    let Some(event) = take_current_failed_analysis() else { return Err(original_error); };
+                    let recovery = if tools.managed_download_config.is_none() {
+                        recover_failed_command(event.clone(), Arc::clone(cancelled), analyze)
+                    } else { None };
+                    if cancelled.load(Ordering::Acquire) {
+                        return Ok(json!({ "event": "stopped", "backend": "y" }));
+                    }
+                    match recovery {
+                        Some(Ok(output)) => output,
+                        Some(Err(retry_error)) => return Err(format!("{original_error}\nAfter updating yt-dlp, analysis retry failed: {retry_error}")),
+                        None => {
+                            // Preserve a deferred failure for a later accepted use;
+                            // the ticket never contains the original command.
+                            record_failed_analysis(event);
+                            return Err(original_error);
+                        }
                     }
                 }
             }
@@ -792,31 +831,37 @@ fn stream_analysis_inner(
             return Ok(json!({ "event": "complete", "backend": "y", "sourceScope": "single",
                 "itemCount": 0, "reason": "noMedia", "itemLimit": item_limit }));
         };
+        let needs_playlist = || json!({
+            "event": "complete", "backend": "y", "sourceScope": "playlist",
+            "playlistRequired": true, "itemCount": 0, "itemLimit": item_limit
+        });
         let output = match output {
             super::yt_dlp_source_analysis::DesktopSourceAnalysis::Single(output) => output,
-            super::yt_dlp_source_analysis::DesktopSourceAnalysis::Playlist => {
-                return Ok(
-                    json!({ "event": "complete", "backend": "y", "sourceScope": "playlist", "playlistRequired": true, "itemCount": 0, "itemLimit": item_limit }),
-                );
-            }
+            super::yt_dlp_source_analysis::DesktopSourceAnalysis::Playlist => return Ok(needs_playlist()),
         };
         if request["action"] == "resolveMusic" {
             return browser_native_music::resolve(&output.json);
         }
-        let values = output
-            .json
-            .get("entries")
-            .and_then(Value::as_array)
-            .map(|entries| {
-                entries
-                    .iter()
-                    .filter(|entry| !entry.is_null())
-                    .take(item_limit.unwrap_or(DEFAULT_MULTI_ITEMS))
-                    .collect::<Vec<_>>()
-            })
-            .filter(|entries| !entries.is_empty())
-            .unwrap_or_else(|| vec![&output.json]);
+        let values = if let Some(entries) = output.json["entries"].as_array() {
+            if standard {
+                if resolving_item && entries.len() != 1 {
+                    return Err("Expected one playlist item.".into());
+                }
+                let Some(playable) = super::yt_dlp_source_analysis::analyzed_playlist_entries(&output.json)
+                    else { return Ok(needs_playlist()); };
+                playable.into_iter().map(|(_, entry)| entry).collect::<Vec<_>>()
+            } else {
+                let items = entries.iter().filter(|entry| !entry.is_null())
+                    .take(item_limit.unwrap_or(DEFAULT_MULTI_ITEMS)).collect::<Vec<_>>();
+                if items.is_empty() { vec![&output.json] } else { items }
+            }
+        } else {
+            vec![&output.json]
+        };
         for item in values {
+            if cancelled.load(Ordering::Acquire) {
+                return Ok(json!({ "event": "stopped", "backend": "y" }));
+            }
             write_response(
                 &mut *writer,
                 &NativeResponse {
@@ -825,7 +870,7 @@ fn stream_analysis_inner(
                     data: Some(json!({
                         "event": "item", "backend": "y",
                         "index": delivered,
-                        "item": compact_item(item, url)
+                        "item": compact_item(item, if standard { source } else { url })
                     })),
                 },
             )?;
@@ -833,11 +878,14 @@ fn stream_analysis_inner(
         }
     }
 
-    Ok(json!({
+    let mut complete = json!({
         "event": "complete", "backend": "y",
         "itemCount": delivered,
         "itemLimit": item_limit,
         "truncated": truncated,
+        "nextPlaylistStart": next_playlist_start,
+        "playlistCount": playlist_count,
+        "warning": warning,
         "unknownFilesizeFormatPolicy": config.unknown_filesize_format_policy,
         "outputDirectory": output_directory.as_str(),
         "thumbnailMode": config.thumbnail_mode,
@@ -846,30 +894,17 @@ fn stream_analysis_inner(
         "alwaysShowDownloadRange": config.always_show_download_range,
         "useAria2": config.use_aria2,
         "aria2Available": tools.aria2_is_available()
-    }))
+    });
+    if let Some(window) = window {
+        window.describe(&mut complete, playlist_count);
+    }
+    Ok(complete)
 }
 
-// One popup action maps to one Native Messaging process. Y and G run in that
-// process and stream independent, backend-tagged results. A failed extractor
-// does not suppress the other extractor's result.
-fn analyze_current_source(
-    tools: &ToolPaths,
-    url: &str,
-    use_cookies: bool,
-    scope: super::yt_dlp_source_analysis::YtSourceScope,
+fn classify_current_source(
+    output: Result<super::yt_dlp_source_analysis::DesktopSourceAnalysis, super::AnalyzeError>,
 ) -> Result<Option<super::yt_dlp_source_analysis::DesktopSourceAnalysis>, String> {
-    // Mixed YouTube URL: preserve explicit current-video intent, not feed routing.
-    let single = super::youtube_url_has_video_and_playlist(url)
-        .then(|| super::youtube_url_force_single_video(url))
-        .flatten();
-    super::yt_dlp_source_analysis::analyze_source_with_scope(
-        tools,
-        single.as_deref().unwrap_or(url),
-        use_cookies,
-        if single.is_some() { super::yt_dlp_source_analysis::YtSourceScope::Unknown } else { scope },
-    )
-    .map(Some)
-    .or_else(|error| {
+    output.map(Some).or_else(|error| {
         if browser_native_analysis_unified::explicit_yt_no_media(&error.message) {
             super::operation_diagnostics::record("analysis.no-media", json!({"backend": "y", "reason": "noVideo"}));
             Ok(None)
@@ -1587,7 +1622,7 @@ fn stream_download(
     if request.get("backend").and_then(Value::as_str) == Some("g") {
         return stream_gallery_post_download(request, writer, cancelled, DownloadDestination::Configured);
     }
-    stream_media_download(request, writer, cancelled, false, DownloadDestination::Configured)
+    media_download(request, writer, cancelled, false, DownloadDestination::Configured, true)
 }
 
 pub(super) fn stream_media_download(
@@ -1597,6 +1632,41 @@ pub(super) fn stream_media_download(
     mcp_audio: bool,
     destination: DownloadDestination,
 ) -> Result<Value, String> {
+    media_download(request, writer, cancelled, mcp_audio, destination, false)
+}
+
+fn media_download(
+    request: &Value, writer: &mut impl Write, cancelled: &Arc<AtomicBool>,
+    mcp_audio: bool, destination: DownloadDestination, browser: bool,
+) -> Result<Value, String> {
+    let url = validated_url(request.get("url").unwrap_or(&Value::Null))?;
+    let (config, mut tools) = AppConfig::load_runtime_with_cache()?;
+    let output_dir = destination.resolve(&config)?;
+    let allow_anonymous_clients =
+        super::browser_native_cookies::shared_source_allows_anonymous_youtube_clients(
+            &tools, config.use_browser_cookies, url,
+        )?;
+    apply_browser_youtube_format_coverage(&mut tools, url, allow_anonymous_clients, true);
+    tools.validate_cookie_setup(config.use_browser_cookies)?;
+    tools.snapshot_managed_download_config()?;
+    let context = MediaContext { config, tools, output_dir, mcp_audio };
+    media_attempt(request, writer, cancelled, &context, browser)
+}
+
+struct MediaContext {
+    config: AppConfig,
+    tools: ToolPaths,
+    output_dir: PathBuf,
+    mcp_audio: bool,
+}
+
+fn media_attempt(
+    request: &Value, writer: &mut impl Write, cancelled: &Arc<AtomicBool>,
+    context: &MediaContext, allow_recovery: bool,
+) -> Result<Value, String> {
+    if cancelled.load(Ordering::Acquire) { return Ok(json!({ "event": "stopped" })); }
+    let MediaContext { config, tools, output_dir, .. } = context;
+    let mcp_audio = context.mcp_audio;
     let url = validated_url(request.get("url").unwrap_or(&Value::Null))?.to_owned();
     let video_id = string_field(request, "videoFormatId");
     let audio_id = string_field(request, "audioFormatId");
@@ -1610,19 +1680,8 @@ pub(super) fn stream_media_download(
         .unwrap_or("video");
     let format_selector = browser_format_selector(request)?;
     let download_section_args = validated_browser_download_section_args(request)?;
-    let (config, mut tools) = AppConfig::load_runtime_with_cache()?;
     let conversion = (config.post_download_conversion_enabled
         && config.transcode_intent.requires_output_conversion()).then_some(&config.transcode_intent);
-    let output_dir = destination.resolve(&config)?;
-    let allow_anonymous_clients =
-        super::browser_native_cookies::shared_source_allows_anonymous_youtube_clients(
-            &tools,
-            config.use_browser_cookies,
-            &url,
-        )?;
-    apply_browser_youtube_format_coverage(&mut tools, &url, allow_anonymous_clients, true);
-    tools.validate_cookie_setup(config.use_browser_cookies)?;
-    tools.snapshot_managed_download_config()?;
     if !download_section_args.is_empty() && tools.effective_config_owns_download_sections() {
         return Err(
             "The active yt-dlp config already controls download sections. Remove that option before selecting a browser time range."
@@ -1680,10 +1739,13 @@ pub(super) fn stream_media_download(
         .then_some(output_format.as_deref()).flatten();
     let explicit_pair = !video_muxed && !video_id.is_empty() && !audio_id.is_empty()
         && format_selector == format!("{video_id}+{audio_id}");
+    let whole_playlist = browser_playlist_scope(request)? == "playlist";
     let download = DownloadRequest {
         target_kind,
         url,
-        playlist_index: None,
+        // A flat entry may redirect to another collection. --no-playlist
+        // alone only protects URLs that also identify an individual video.
+        playlist_index: (!whole_playlist && request["useRecommendedFormat"] == true).then_some(1),
         format_selector,
         video_selector: video_id,
         audio_selector: audio_id,
@@ -1722,7 +1784,6 @@ pub(super) fn stream_media_download(
     };
     let managed_item_sections = tools.uses_managed_item_sections(&download);
     let precise_item_sections = tools.uses_precise_item_sections(&download);
-    let whole_playlist = browser_playlist_scope(request)? == "playlist";
     // All admitted downloads use the shared delivery path. Whole playlists
     // retain the per-video workspace stem for repeated titles and IDs.
     let workspace = DownloadWorkspace::create_media(&tools.effective_cache_root(), &output_dir)?;
@@ -1942,6 +2003,13 @@ pub(super) fn stream_media_download(
                 return Err(format!("yt-dlp download failed: {detail} ({hint})"));
             }
         }
+        if allow_recovery && !whole_playlist && primary_lines.is_empty() && last_progress.is_none()
+            && browser_format_recovery::eligible(request, &detail)
+        {
+            drop(prepared);
+            drop(workspace);
+            return browser_format_recovery::recover(request, writer, cancelled, context, &detail);
+        }
         return Err(format!("yt-dlp download failed: {detail}"));
     }
     primary_lines.extend(chapter_lines);
@@ -2050,6 +2118,11 @@ fn handle_request(request: &Value) -> Result<(&'static str, Value), String> {
                     "galleryDlAvailable": super::gallery_dl::GalleryDlBackend::from_tool_paths(&tools).is_available(),
                     "defaultDownloadType": if config.app_mode == "audio" { "audio" } else { "settings" },
                     "cookiesEnabled": config.use_browser_cookies,
+                    "youtubeVideoPlaylistMode": config.youtube_video_playlist_mode,
+                    "youtubeHighRiskPlaylistPrompt": config.youtube_high_risk_playlist_prompt,
+                    "forceAnalysis": config.force_analysis,
+                    "alwaysShowDownloadRange": config.always_show_download_range,
+                    "unknownFilesizeFormatPolicy": config.unknown_filesize_format_policy,
                     "outputDirectory": output_directory.as_str(),
                     "thumbnailMode": config.thumbnail_mode,
                     "subtitleMode": config.subtitle_mode,
@@ -2125,10 +2198,19 @@ fn shared_settings_with_protocol(mut settings: Value) -> Value {
     settings
 }
 
-fn write_response(mut writer: impl Write, response: &NativeResponse<'_>) -> Result<(), String> {
+fn write_response(writer: impl Write, response: &NativeResponse<'_>) -> Result<(), String> {
+    write_native_frame(writer, response, false)
+}
+
+fn write_terminal(writer: impl Write, response: &NativeResponse<'_>) -> Result<(), String> {
+    write_native_frame(writer, response, true)
+}
+
+fn write_native_frame(mut writer: impl Write, response: &NativeResponse<'_>, terminal: bool) -> Result<(), String> {
     let mut envelope = serde_json::to_value(response)
         .map_err(|error| format!("Could not serialize the response: {error}"))?;
     envelope["traceId"] = json!(super::operation_diagnostics::current_trace());
+    browser_task_stream::wrap(&mut envelope, terminal);
     let body = serde_json::to_vec(&envelope)
         .map_err(|error| format!("Could not serialize the response: {error}"))?;
     if body.len() > MAX_RESPONSE_BYTES {
@@ -2186,7 +2268,7 @@ fn listen_for_native_cancellation(action: &'static str, cancellation: Arc<Atomic
         let message = read_message(std::io::stdin().lock())
             .and_then(|raw| serde_json::from_str::<Value>(&raw).map_err(|e| e.to_string()));
         match message {
-            Ok(request) if request.get("action").and_then(Value::as_str) != Some(action) => {
+            Ok(request) if !browser_task_stream::is_cancel(action, &request) => {
                 if terminal.load(Ordering::Acquire) { return; }
                 continue;
             }
@@ -2236,17 +2318,12 @@ pub fn run_native_host_if_requested() -> bool {
             .and_then(Value::as_str)
             .map(str::to_owned);
         let action = action_name.as_deref();
+        browser_task_stream::bind(action, &request)?;
         #[cfg(windows)]
         if action == Some("watchSharedSettings") {
             let _instance = super::app_instance_registry::register_settings_watch()
                 .map_err(|error| format!("Could not register settings watcher: {error}"))?;
-            return super::browser_shared_settings::watch(|settings| {
-                write_response(&mut writer, &NativeResponse {
-                    ok: true,
-                    message: "Shared settings",
-                    data: Some(shared_settings_with_protocol(settings)),
-                })
-            });
+            return browser_settings_channel::serve(&mut writer);
         }
         let _instance_guard = super::register_app_instance()
             .map_err(|error| format!("Could not register Native Messaging instance: {error}"))?;
@@ -2286,7 +2363,7 @@ pub fn run_native_host_if_requested() -> bool {
             owner.record(scope.complete_native(data["event"] == "complete"
                 && !cancelled.load(Ordering::Acquire), false));
             super::passive_use_events::begin_native_terminal(&terminal);
-            write_response(
+            write_terminal(
                 &mut writer,
                 &NativeResponse {
                     ok: true,
@@ -2339,7 +2416,7 @@ pub fn run_native_host_if_requested() -> bool {
                     Ok(data) => data,
                     Err(error) => {
                         super::passive_use_events::begin_native_terminal(&terminal);
-                        if write_response(&mut writer, &NativeResponse {
+                        if write_terminal(&mut writer, &NativeResponse {
                             ok: false, message: &error, data: Some(json!({ "event": "error" })),
                         }).is_ok() {
                             terminal_error_sent = true;
@@ -2350,7 +2427,7 @@ pub fn run_native_host_if_requested() -> bool {
                 }
             };
             super::passive_use_events::begin_native_terminal(&terminal);
-            write_response(
+            write_terminal(
                 &mut writer,
                 &NativeResponse {
                     ok: true,
@@ -2412,7 +2489,7 @@ pub fn run_native_host_if_requested() -> bool {
         );
     }
     if let Err(error) = result && !terminal_error_sent {
-        let _ = write_response(
+        let _ = write_terminal(
             &mut writer,
             &NativeResponse {
                 ok: false,

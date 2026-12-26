@@ -25,12 +25,33 @@ export function popupChoiceItemIdentity(item) {
 }
 
 export function savedChoiceForPopupItem(item, saved = {}) {
-  return !saved.sourceItemIdentity || saved.sourceItemIdentity === popupChoiceItemIdentity(item) ? saved : {};
+  if (saved.sourceItemIdentity && saved.sourceItemIdentity !== popupChoiceItemIdentity(item)) saved = {};
+  // Session choices predate the Host refresh. Apply its selection until the next user edit.
+  const refresh = item.formatRefresh;
+  if (!refresh || saved.refreshId === refresh.id) return saved;
+  return { ...saved, refreshId: refresh.id, videoFormat: refresh.videoFormat,
+    audioFormat: refresh.audioFormat, solverOutput: refresh.outputFormat };
 }
 
 /** Resolve session overrides against the current analysis without freezing shared defaults. */
 export function resolvePopupDownloadChoice(item, saved = {}, analysis) {
+  const refreshedOutput = item.formatRefresh && saved.refreshId !== item.formatRefresh.id
+    ? item.formatRefresh.outputFormat : null;
   saved = savedChoiceForPopupItem(item, saved);
+  const fileName = typeof saved.fileName === 'string' ? saved.fileName : item.defaultFileName || item.title || '';
+  const configuredThumbnailMode = postProcessMode(analysis?.thumbnailMode);
+  // A failed detail lookup leaves the flat entry usable. Do not replay old
+  // format IDs, subtitles or ranges against a URL-only download.
+  if (['basic', 'resolving', 'failed'].includes(item.resolution)) {
+    const ready = item.resolution !== 'resolving' && Boolean(item.url);
+    return {
+      contentKind: ready ? 'video' : '', useRecommendedFormat: ready,
+      videoFormatId: '', audioFormatId: '',
+      fileName, outputFormat: '', thumbnailMode: configuredThumbnailMode,
+      chapterMode: postProcessMode(analysis?.chapterMode),
+      customTimeRanges: [], chapterIndices: [],
+    };
+  }
   const videoFormats = formatsForContent(item, 'video');
   const audioFormats = formatsForContent(item, 'audio');
   // Like the GUI, a video item uses its normal video selection; audio-only
@@ -45,19 +66,26 @@ export function resolvePopupDownloadChoice(item, saved = {}, analysis) {
   };
   const chapterIndices = selectedChapterIndicesFromChoice(item, saved);
   const customTimeRanges = customRangesFromChoice(item, saved);
-  const configuredThumbnailMode = postProcessMode(analysis?.thumbnailMode);
   const subtitle = contentKind === 'video'
     ? selectedSubtitleTrack(subtitleChoices(item), saved) : null;
   const chapterMode = !customTimeRanges.length && !chapterIndices.length && item.chapterCount > 0
     ? postProcessMode(analysis?.chapterMode) : 'off';
+  const selectedVideo = videoFormats.find(format => format.id === choice.videoFormatId);
+  const defaultTracks = (contentKind === 'audio' || choice.videoFormatId === item.defaultVideo)
+    && (selectedVideo?.kind === 'muxed' || choice.audioFormatId === (item.defaultAudio || ''));
+  const pickedTracks = choice.videoFormatId === saved.videoFormat
+    && (selectedVideo?.kind === 'muxed' || choice.audioFormatId === saved.audioFormat);
+  choice.solverOutput = defaultTracks ? item.defaultOutput : pickedTracks ? saved.solverOutput : null;
   const outputs = contentKind ? outputFormatsForChoice(item, choice) : [];
-  const output = outputs.includes(saved.outputFormat) ? saved.outputFormat : outputs[0] || '';
+  const output = outputs.includes(refreshedOutput) ? refreshedOutput
+    : outputs.includes(saved.outputFormat) ? saved.outputFormat
+    : outputs.includes(choice.solverOutput) ? choice.solverOutput : outputs[0] || '';
   const thumbnailMode = configuredThumbnailMode === 'embed' && output === 'webm'
     && saved.outputFormat === 'webm' ? 'download' : configuredThumbnailMode;
 
   return {
     ...choice,
-    fileName: typeof saved.fileName === 'string' ? saved.fileName : item.title || '',
+    fileName,
     rangeStartSeconds: null,
     rangeEndSeconds: null,
     customTimeRanges,

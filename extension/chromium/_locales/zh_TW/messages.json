@@ -1,4 +1,53 @@
 {
+  "musicCurrentSong": { "message": "目前歌曲" },
+  "musicRetained": { "message": "加入保留的歌曲 · {count}" },
+  "musicLoaded": { "message": "加入已載入 · {count}" },
+  "musicFull": { "message": "原始完整清單 · {count}" },
+  "musicAppendResult": { "message": "已加入 {added} 首 · 重複 {duplicates} 首 · 無效 {invalid} 首" },
+  "extensionAppearance": { "message": "外觀" },
+  "extensionSurface": { "message": "風格" },
+  "extensionMode": { "message": "主題" },
+  "extensionLight": { "message": "淡色" },
+  "extensionDark": { "message": "暗色" },
+  "playlistCustomize": { "message": "自訂格式" },
+  "playlistAutomatic": { "message": "自動選擇" },
+  "playlistAnalyzing": { "message": "分析中…" },
+  "desktopPlaylist": { "message": "桌面程式播放清單" },
+  "playlistPageSize": { "message": "每次讀取數量" },
+  "playlistPageHint": { "message": "適用於外掛首次讀取及繼續讀取，不影響桌面程式。" },
+  "playlistTotal": { "message": "共 {total}" },
+  "playlistLoadedCount": { "message": "已載入 {count}" },
+  "playlistDynamic": { "message": "動態清單" },
+  "playlistReadAll": { "message": "全部讀取" },
+  "playlistBatch": { "message": "批次讀取" },
+  "playlistBatchSize": { "message": "選擇要再讀取的數量" },
+  "playlistContinue": { "message": "繼續讀取 {count} 筆" },
+  "playlistConfirmAll": { "message": "清單共有 {total} 筆，讀取剩餘項目可能需要一些時間。要繼續嗎？" },
+  "playlistFinished": { "message": "已全部載入" },
+  "playlistSafetyLimit": { "message": "已達安全上限" },
+  "playlistResolveFailed": { "message": "無法取得這部影片的完整格式。" },
+  "playlistRepeated": { "message": "清單沒有新項目，已停止載入。" },
+  "sectionLabel": { "message": "範圍" },
+  "playlistResolving": { "message": "正在取得完整格式…" },
+  "playlistLoaded": { "message": "已載入 {count} 部影片" },
+  "playlistMore": { "message": "繼續載入" },
+  "playlistReading": { "message": "正在讀取播放清單 · {count}" },
+  "playlistNoSubtitles": { "message": "這部影片沒有可用的字幕。" },
+  "analysisUnsupported": { "message": "不支援此網址。" },
+  "analysisToolFailed": { "message": "{tool} 分析失敗" },
+  "analysisToolMissing": { "message": "找不到 {tool}，請到設定安裝或指定路徑。" },
+  "standardTools": { "message": "選擇下載器" },
+  "standardDualHint": { "message": "此網址可使用兩個下載器，請至少選擇一個。" },
+  "standardAdd": { "message": "新增" },
+  "standardPlaylistPrompt": { "message": "清單提示" },
+  "standardMixed": { "message": "要載入哪個？" },
+  "standardMixedDescription": { "message": "同時包含影片與清單" },
+  "standardPlaylist": { "message": "清單" },
+  "standardPlaylistDescription": { "message": "這個清單可能包含很多項目。" },
+  "standardVideo": { "message": "影片" },
+  "standardLoad": { "message": "載入" },
+  "standardRisk": { "message": "這類播放清單可能包含大量影片。請確認是否批次加入。" },
+  "standardCancel": { "message": "取消" },
   "albumNotFound": { "message": "找不到相簿。" },
   "albumExpired": { "message": "相簿資料已失效，請從外掛重新開啟。" },
   "albumEmpty": { "message": "相簿沒有可瀏覽的項目。" },
@@ -69,7 +118,7 @@
   "albumSettingsFailed": { "message": "無法儲存相簿設定：{message}" },
   "toolSettingsFailed": { "message": "無法更新工具設定：{message}" },
   "summaryVideo": { "message": "影片" },
-  "summaryAudio": { "message": "聲音" },
+  "summaryAudio": { "message": "音訊" },
   "album": { "message": "相簿" },
   "extensionName": {
     "message": "yt-dlp-gui"
@@ -89,6 +138,8 @@
   "recognizing": {
     "message": "正在辨識"
   },
+  "usePageDataAcceleration": { "message": "使用網頁資料加速" },
+  "pageDataAccelerationHint": { "message": "每次分析都優先使用 YouTube 網頁已載入的資料，資料不足時自動改用 yt-dlp。部分格式可能不會顯示，關閉此選項即可使用完整解析。" },
   "analyze": {
     "message": "分析"
   },
@@ -350,8 +401,9 @@
   "audioUnknown": {
     "message": "音訊未知"
   },
+  "desktopFolder": { "message": "桌面" },
   "noSubtitles": {
-    "message": "不下載字幕"
+    "message": "無字幕"
   },
   "automatic": {
     "message": "自動產生"
@@ -895,6 +947,17 @@
   "musicMoveDown": {
     "message": "下移"
   },
+  "musicRemoteConnected": { "message": "投放中，按一下管理裝置" },
+  "musicRemoteConnecting": { "message": "正在連接投放裝置" },
+  "musicRemoteAvailable": { "message": "有可用裝置，按一下投放" },
+  "musicRemoteMissing": { "message": "找不到能播放這首歌的裝置。請確認裝置已開啟並連上同一個網路。" },
+  "musicRemoteUnsupported": { "message": "瀏覽器不支援投放這個音訊來源。" },
+  "musicRemoteDisabled": { "message": "目前已停用遠端播放。" },
+  "musicRemoteGesture": { "message": "請直接點擊投放按鈕開啟裝置選擇。" },
+  "musicRemoteBusy": { "message": "已有裝置選擇視窗開啟，請先完成選擇。" },
+  "musicRemoteDenied": { "message": "瀏覽器的安全性設定禁止投放。" },
+  "musicRemoteNetwork": { "message": "網路連線失敗，無法投放。" },
+  "musicRemoteFailed": { "message": "投放失敗，請檢查裝置連線及音訊格式後重試。" },
   "musicRemote": {
     "message": "播放至其他裝置"
   },

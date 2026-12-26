@@ -6,9 +6,8 @@ use crate::app::download_worker::{DownloadResult, wait_download_child};
 use crate::infrastructure::gallery_canonical_metadata::map_gallery_artifact_metadata;
 use crate::app::gallery_metadata_mapping::map_gallery_ui_metadata;
 use crate::domain::GalleryAnalysis;
-use crate::infrastructure::extractor_index::{
-    MatchedTools, gallery_replaces_broken_yt, match_embedded_url,
-};
+use crate::infrastructure::extractor_index::MatchedTools;
+use crate::infrastructure::standard_add::tool_plan;
 use crate::infrastructure::gallery_dl::{
     GalleryDlBackend, GalleryDlMetadataEvent, parse_gallery_dl_download_event,
 };
@@ -123,24 +122,8 @@ fn send_gallery_route_error(
 /// format metadata. A child without a stable yt-dlp playlist index falls back
 /// to the existing batch importer rather than risking the wrong download.
 fn analyzed_playlist_entries(video: &Value) -> Option<Vec<(usize, Value)>> {
-    let entries = video.get("entries")?.as_array()?;
-    let mut playable = Vec::new();
-    for entry in entries.iter().filter(|entry| !entry.is_null()) {
-        let index = entry
-            .get("playlist_index")
-            .and_then(Value::as_u64)
-            .and_then(|index| usize::try_from(index).ok())
-            .filter(|index| *index > 0)?;
-        if !entry
-            .get("formats")
-            .and_then(Value::as_array)
-            .is_some_and(|formats| !formats.is_empty())
-        {
-            return None;
-        }
-        playable.push((index, entry.clone()));
-    }
-    (!playable.is_empty()).then_some(playable)
+    crate::infrastructure::yt_dlp_source_analysis::analyzed_playlist_entries(video)
+        .map(|items| items.into_iter().map(|(index, entry)| (index, entry.clone())).collect())
 }
 
 impl AppState {
@@ -231,21 +214,17 @@ impl AppState {
             };
             // The matcher is compiled once on this worker, not during GUI
             // startup or a UI event. No version-number check is performed.
-            let matched = if force_analysis {
-                Ok(MatchedTools {
-                    yt_dlp: true,
-                    gallery_dl: true,
-                })
-            } else {
-                match_embedded_url(&source)
-            };
-            let matched = match matched {
-                Ok(matched) => matched,
+            let gallery_backend = GalleryDlBackend::from_tool_paths(&tool_paths);
+            let gallery_available = gallery_backend.is_available();
+            let yt_dlp_available = tool_paths.validate_yt_dlp_available().is_ok();
+            let plan = match tool_plan(&source, force_analysis, selected.is_some(), yt_dlp_available, gallery_available) {
+                Ok(plan) => plan,
                 Err(error) => {
                     send_gallery_route_error(&tx, action_id, source, video_source, kind, error);
                     return;
                 }
             };
+            let matched = plan.matched;
             if !matched.yt_dlp && !matched.gallery_dl {
                 send_gallery_route_error(
                     &tx,
@@ -257,23 +236,12 @@ impl AppState {
                 );
                 return;
             }
-            let gallery_backend = GalleryDlBackend::from_tool_paths(&tool_paths);
-            let gallery_available = gallery_backend.is_available();
-            let yt_dlp_available = tool_paths.validate_yt_dlp_available().is_ok();
-            let selected = if selected.is_none()
-                && !force_analysis
-                && gallery_replaces_broken_yt(&source, matched, gallery_available).unwrap_or(false)
-            {
+            let selected = if plan.skip_broken_yt {
                 Some(GalleryDownloaderChoice::GalleryDl)
             } else {
                 selected
             };
-            if matched.yt_dlp
-                && matched.gallery_dl
-                && yt_dlp_available
-                && gallery_available
-                && selected.is_none()
-            {
+            if plan.ask {
                 route_span.finish("awaiting-choice", serde_json::json!({}));
                 send_analysis_log(
                     &tx,
@@ -369,22 +337,13 @@ impl AppState {
                     let started = std::time::Instant::now();
                     send_analysis_log(&tx, &route_source, &source, kind, action_id, "yt-dlp", ToolLogStatus::Running, String::new(), format!("traceId={trace}; cookiesRequested={use_cookies}; stage=starting"));
                     let mut passive = UseScope::begin_analysis();
-                    let output = crate::infrastructure::yt_dlp_source_analysis::analyze_desktop_source(
+                    let output = crate::infrastructure::yt_dlp_source_analysis::analyze_standard_source(
                         &video_paths,
                         &source,
                         use_cookies,
+                        &mut passive,
+                        &recovery_token,
                     );
-                    // This admitted route owns one yt-dlp analyzer. The route
-                    // gate stays pending until both analyzers join. Retry only
-                    // this unstreamed failure; GalleryReady frames are never
-                    // replayed, and no VideoReady frame has been sent yet.
-                    let output = match output {
-                        Err(error) if !should_retry_analyze_with_cookies(&error.message) => {
-                            passive.recover_source_failure(&video_paths, &source, use_cookies,
-                                recovery_token.clone(), error)
-                        }
-                        other => other,
-                    };
                     let command = match &output {
                         Ok(crate::infrastructure::yt_dlp_source_analysis::DesktopSourceAnalysis::Single(value)) => value.command_line.clone(),
                         Err(error) => error.command_line.clone().unwrap_or_default(),

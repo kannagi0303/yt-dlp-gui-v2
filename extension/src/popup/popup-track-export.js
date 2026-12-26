@@ -8,6 +8,11 @@ const preferred = (extensions, ...values) => values.map(value => String(value ||
   .find(value => extensions.includes(value));
 
 export function trackExportSelection(item, choice, kind) {
+  if (item.resolution === 'resolving') return null;
+  if (choice.useRecommendedFormat) {
+    if (kind !== 'video' && kind !== 'audio') return null;
+    return { preferredExtension: kind === 'audio' ? 'm4a' : 'mkv' };
+  }
   const video = formatsForContent(item, 'video').find(format => format.id === choice.videoFormatId);
   const audio = video?.kind === 'muxed' ? video
     : formatsForContent(item, 'audio').find(format => format.id === choice.audioFormatId);
@@ -23,10 +28,16 @@ export function buildTrackExportRequest(item, choice, kind) {
   const selection = trackExportSelection(item, choice, kind);
   if (!selection) return null;
   const { video, audio, subtitle, preferredExtension } = selection;
-  return {
+  const base = {
     action: 'exportTrack', exportKind: kind, url: item.url, title: item.title,
     fileName: choice.fileName || item.title, preferredExtension, uploadDate: item.uploadDate || '',
     contentKind: kind === 'audio' ? 'audio' : 'video',
+    thumbnailMode: kind === 'video' ? choice.thumbnailMode : 'off',
+    playlistScope: 'current',
+  };
+  if (choice.useRecommendedFormat) return { ...base, useRecommendedFormat: true };
+  return {
+    ...base,
     videoFormatId: kind === 'video' ? video.id : '',
     audioFormatId: kind === 'audio' ? audio.id : '',
     videoExt: video?.ext || '', audioExt: audio?.audioExt || audio?.ext || '',
@@ -34,9 +45,7 @@ export function buildTrackExportRequest(item, choice, kind) {
     subtitleLanguage: kind === 'subtitle' ? subtitle.language : '',
     subtitleAutomatic: kind === 'subtitle' && Boolean(subtitle.automatic),
     subtitleAutoTranslated: kind === 'subtitle' && Boolean(subtitle.autoTranslated),
-    thumbnailMode: kind === 'video' ? choice.thumbnailMode : 'off',
     downloadTimeRange: null,
     downloadChapterRanges: kind === 'subtitle' ? [] : resolvedDownloadSections(item, choice),
-    playlistScope: 'current',
   };
 }

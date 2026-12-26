@@ -1,33 +1,31 @@
 import { defineConfig } from 'vite';
-import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { fileURLToPath } from 'node:url';
-
-function source(relativePath) {
-  return fileURLToPath(new URL(relativePath, import.meta.url));
-}
+import { pcre2Asset } from './scripts/pcre2-asset.mjs';
 
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [pcre2Asset()],
+  publicDir: false,
+  // Drop the Emscripten Node loader. MV3 workers require static imports.
+  define: { 'globalThis.process': 'undefined' },
   build: {
-    emptyOutDir: true,
-    outDir: source('./chromium/build'),
+    target: 'es2022',
+    outDir: 'chromium/build',
+    // The Node-only branch is unreachable above. Do not emit a browser shim for it.
+    cssCodeSplit: true,
+    rolldownOptions: {
+      external: ['node:module'],
+      output: { chunkFileNames: 'chunks/[name]-[hash].js', assetFileNames: '[name][extname]' },
+    },
     lib: {
       entry: {
-        popup: source('./src/popup/main.js'),
-        album: source('./src/album/album.js'),
-        music: source('./src/music/music.js'),
-        background: source('./src/background/background.js'),
-        'matcher-worker': source('./src/matcher/matcher-worker.js'),
-        'xmp-worker': source('./src/image/xmp-worker.js'),
+        background: 'src/background/main.ts',
+        ui: 'src/shared/ui.ts',
+        popup: 'src/popup/main.ts',
+        options: 'src/options/main.ts',
+        album: 'src/album/album.ts',
+        music: 'src/music/main.ts',
       },
       formats: ['es'],
-      fileName: (_format, entryName) => entryName + '.js',
-      cssFileName: 'popup',
-    },
-    rollupOptions: {
-      output: {
-        chunkFileNames: 'chunks/[name]-[hash].js',
-      },
+      fileName: (_, name) => name + '.js',
     },
   },
 });

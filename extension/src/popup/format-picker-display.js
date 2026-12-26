@@ -53,7 +53,7 @@ export function pickerOrderedFormats(item, allowed, audio, unknownSizePolicy) {
   let formats = (item?.formats || []).filter(format => admitted.has(format));
   const hasSize = format => pickerFilesize(format) !== '';
   if (unknownSizePolicy === 'filter' && formats.some(hasSize)) formats = formats.filter(hasSize);
-  if (audio) return formats;
+  if (audio || item?.formatsSorted) return formats;
   return formats.sort((left, right) =>
     pickerResolutionArea(right.resolution) - pickerResolutionArea(left.resolution)
     || pickerSizeBytes(right) - pickerSizeBytes(left)

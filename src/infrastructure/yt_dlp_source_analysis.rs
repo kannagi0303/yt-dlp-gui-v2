@@ -1,9 +1,8 @@
 //! Shared desktop/Native Host routing before full playlist format extraction.
 //! Static evidence is optional; unknown sources use a two-entry flat probe.
-#[cfg(feature = "desktop")]
-use super::extractor_index::matching_yt_source_scope;
-use super::{AnalyzeError, AnalyzeOutput, ToolPaths, run_tracked_command_output};
+use super::{AnalyzeError, AnalyzeOutput, ToolPaths, passive_use_events::UseScope, run_tracked_command_output};
 use serde_json::Value;
+use std::sync::{Arc, atomic::AtomicBool};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -16,13 +15,50 @@ pub(crate) enum YtSourceScope {
 }
 
 pub(crate) fn local_source_scope(url: &str) -> Result<YtSourceScope, String> {
-    #[cfg(feature = "desktop")]
-    return matching_yt_source_scope(url);
-    #[cfg(not(feature = "desktop"))]
-    {
-        let _ = url;
-        Ok(YtSourceScope::Unknown)
+    super::extractor_index::matching_yt_source_scope(url)
+}
+
+pub(crate) fn should_retry_analyze_with_cookies(error: &str) -> bool {
+    let normalized = error.to_ascii_lowercase();
+    normalized.contains("sign in to confirm you're not a bot")
+        || normalized.contains("sign in to confirm you")
+        || normalized.contains("use --cookies-from-browser")
+        || normalized.contains("use --cookies for the authentication")
+}
+
+/// Retry only the unstreamed yt-dlp command. An authentication prompt belongs
+/// to the caller; never rerun gallery-dl or replay previously delivered items.
+pub(crate) fn analyze_standard_source(
+    paths: &ToolPaths,
+    url: &str,
+    use_cookies: bool,
+    passive: &mut UseScope,
+    cancelled: &Arc<AtomicBool>,
+) -> Result<DesktopSourceAnalysis, AnalyzeError> {
+    match analyze_desktop_source(paths, url, use_cookies) {
+        Err(error) if !should_retry_analyze_with_cookies(&error.message) => {
+            passive.recover_source_failure(paths, url, use_cookies, Arc::clone(cancelled), error)
+        }
+        other => other,
     }
+}
+
+/// Reuse fully analyzed children only when every playable entry has a
+/// stable index and formats. Flat lists require explicit batch import.
+pub(crate) fn analyzed_playlist_entries(video: &Value) -> Option<Vec<(usize, &Value)>> {
+    let entries = video.get("entries")?.as_array()?;
+    let mut playable = Vec::new();
+    for entry in entries.iter().filter(|entry| !entry.is_null()) {
+        let index = entry.get("playlist_index")
+            .and_then(Value::as_u64)
+            .and_then(|index| usize::try_from(index).ok())
+            .filter(|index| *index > 0)?;
+        if !entry.get("formats").and_then(Value::as_array).is_some_and(|formats| !formats.is_empty()) {
+            return None;
+        }
+        playable.push((index, entry));
+    }
+    (!playable.is_empty()).then_some(playable)
 }
 
 pub(crate) enum DesktopSourceAnalysis {

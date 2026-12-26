@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::format_solver;
 
 impl AppState {
     pub fn latest_download_status(&self) -> Option<String> {
@@ -511,40 +512,15 @@ impl AppState {
         }
 
         let options = self.format_picker_options(kind);
-        let selected_row = options.iter().position(|option| option.id == selected_id);
+        let selected_row = options
+            .iter()
+            .position(|option| option.id == selected_id)
+            .or_else(|| (!options.is_empty()).then_some(0));
         let selected_option = selected_row.and_then(|index| options.get(index));
         self.format_picker.selected_row = selected_row;
 
         if let Some(option) = selected_option {
-            match kind {
-                FormatPickerKind::Video => {
-                    if !option.resolution.is_empty() {
-                        self.format_picker.filters.resolution = Some(option.resolution.clone());
-                    }
-                    if !option.dynamic_range.is_empty() {
-                        self.format_picker.filters.dynamic_range =
-                            Some(option.dynamic_range.clone());
-                    }
-                    if !option.fps.is_empty() {
-                        self.format_picker.filters.fps = Some(option.fps.clone());
-                    }
-                    if !option.codec.is_empty() {
-                        self.format_picker.filters.codec = Some(option.codec.clone());
-                    }
-                }
-                FormatPickerKind::Audio => {
-                    if !option.language.is_empty() {
-                        self.format_picker.filters.language = Some(option.language.clone());
-                    }
-                    if !option.sample_rate.is_empty() {
-                        self.format_picker.filters.sample_rate = Some(option.sample_rate.clone());
-                    }
-                    if !option.codec.is_empty() {
-                        self.format_picker.filters.codec = Some(option.codec.clone());
-                    }
-                }
-                FormatPickerKind::Subtitle | FormatPickerKind::Section => {}
-            }
+            format_solver::apply_filters_from_option(&mut self.format_picker.filters, kind, option);
         }
     }
     pub fn cancel_format_picker(&mut self) {
@@ -571,17 +547,7 @@ impl AppState {
             return;
         }
         let item_metadata = self.item_metadata(target_item_id);
-        let is_muxed_selection = self.is_muxed_format(selected_format_id, item_metadata);
         let item_uses_muxed_video = self.item_uses_muxed_video(target_item_id);
-        let replacement_audio_selector = if kind == FormatPickerKind::Video && !is_muxed_selection {
-            self.replacement_audio_selector_for_video_change(
-                target_item_id,
-                selected_format_id,
-                item_metadata,
-            )
-        } else {
-            None
-        };
         let selected_subtitle_source = self
             .subtitle_track_by_id(selected_format_id, item_metadata)
             .map(|track| track.source);
@@ -592,10 +558,13 @@ impl AppState {
 
         match kind {
             FormatPickerKind::Video => {
+                let replacement = format_solver::audio_for_video(
+                    item.metadata().map_or(&[], |metadata| metadata.formats.as_slice()),
+                    selected_format_id,
+                    &item.selection.audio_selector,
+                );
                 item.selection.video_selector = selected_format_id.to_owned();
-                if is_muxed_selection {
-                    item.selection.audio_selector = selected_format_id.to_owned();
-                } else if let Some(audio_selector) = replacement_audio_selector {
+                if let Some(audio_selector) = replacement {
                     item.selection.audio_selector = audio_selector;
                 }
             }
@@ -644,18 +613,8 @@ impl AppState {
                 self.config.unknown_filesize_format_policy,
             );
 
-        match kind {
-            FormatPickerKind::Video => {
-                options.sort_by(|left, right| {
-                    video_resolution_area(right)
-                        .cmp(&video_resolution_area(left))
-                        .then_with(|| {
-                            human_size_bytes(&right.filesize).cmp(&human_size_bytes(&left.filesize))
-                        })
-                        .then_with(|| left.id.cmp(&right.id))
-                });
-            }
-            FormatPickerKind::Audio | FormatPickerKind::Subtitle | FormatPickerKind::Section => {}
+        if matches!(kind, FormatPickerKind::Video) {
+            options.sort_by(crate::domain::standard_formats::compare_video_options);
         }
 
         options
@@ -818,34 +777,8 @@ impl AppState {
             .map(|item| self.is_muxed_format(&item.selection.video_selector, item.metadata()))
             .unwrap_or(false)
     }
-    fn replacement_audio_selector_for_video_change(
-        &self,
-        item_index: usize,
-        video_selector: &str,
-        metadata: Option<&VideoMetadata>,
-    ) -> Option<String> {
-        let current_audio = self
-            .queue_items
-            .get(item_index)?
-            .selection
-            .audio_selector
-            .trim();
-        if !current_audio.is_empty()
-            && current_audio != video_selector
-            && !self.is_muxed_format(current_audio, metadata)
-        {
-            return None;
-        }
-
-        first_audio_format_id(metadata)
-    }
     pub fn is_muxed_format(&self, format_id: &str, metadata: Option<&VideoMetadata>) -> bool {
-        metadata
-            .into_iter()
-            .flat_map(|metadata| metadata.formats.iter())
-            .find(|format| format.id == format_id)
-            .map(|format| format.kind == MediaKind::Muxed)
-            .unwrap_or(false)
+        metadata.is_some_and(|metadata| format_solver::audio_locked(&metadata.formats, format_id))
     }
     pub fn format_label_by_id<'a>(
         &'a self,
@@ -946,7 +879,6 @@ impl AppState {
         let thumbnail_url = select_best_thumbnail_url(&json).unwrap_or_default();
 
         let formats = extract_formats(&json);
-        let requested_ids = extract_requested_ids(&json);
         let subtitle_tracks = extract_subtitle_tracks(&json);
         let chapters = extract_chapters(&json, |index| {
             let number = (index + 1).to_string();
@@ -975,20 +907,7 @@ impl AppState {
             subtitle_tracks: subtitle_tracks.clone(),
             chapters: chapters.clone(),
         };
-        let default_video = requested_or_default_format_id(
-            &formats,
-            &requested_ids,
-            &[MediaKind::Video, MediaKind::Muxed],
-        );
-        let default_audio = if formats
-            .iter()
-            .find(|format| format.id == default_video)
-            .is_some_and(|format| format.kind == MediaKind::Muxed)
-        {
-            default_video.clone()
-        } else {
-            requested_or_default_format_id(&formats, &requested_ids, &[MediaKind::Audio])
-        };
+        let (default_video, default_audio) = crate::domain::standard_formats::default_format_ids(&formats, &json);
 
         let default_subtitle_source = SubtitleSource::None;
         let default_subtitle = String::new();

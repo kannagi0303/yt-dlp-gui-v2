@@ -16,6 +16,11 @@ export function withClientProtocol(request) {
   };
 }
 
+// Shared by settings RPCs and one-operation Native Messaging streams.
+export function requestHeader(method) {
+  return { type: 'request', version: CLIENT_PROTOCOL.wireVersion, requestId: crypto.randomUUID(), method };
+}
+
 export function hostProtocolFrom(data) {
   const protocol = data?.protocol;
   if (!protocol || typeof protocol !== 'object') {

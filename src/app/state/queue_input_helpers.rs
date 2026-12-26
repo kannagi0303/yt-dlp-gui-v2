@@ -92,13 +92,7 @@ pub(super) fn youtube_video_id(url: &str) -> Option<String> {
     None
 }
 
-pub(super) fn should_retry_analyze_with_cookies(error: &str) -> bool {
-    let normalized = error.to_ascii_lowercase();
-    normalized.contains("sign in to confirm you're not a bot")
-        || normalized.contains("sign in to confirm you")
-        || normalized.contains("use --cookies-from-browser")
-        || normalized.contains("use --cookies for the authentication")
-}
+pub(super) use crate::infrastructure::yt_dlp_source_analysis::should_retry_analyze_with_cookies;
 
 pub(super) use crate::infrastructure::export_dialog::{normalize_export_target_path, normalized_export_extension};
 

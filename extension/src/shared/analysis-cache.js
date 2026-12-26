@@ -1,14 +1,12 @@
 import { pageCacheUrl } from './page-cache-key.js';
 
-export const ANALYSIS_CACHE_VERSION = 22;
+export const ANALYSIS_CACHE_VERSION = 24;
 
-/** One source tab + one document + one analysis scope; yt-dlp and gallery-dl
- * have independent results. Popup lifetime never participates in the key. */
-export function analysisKeys({ sourceTabId, playlistScope, url }) {
+/** One source tab + one document. Scope belongs to its latest analysis. */
+export function analysisKeys({ sourceTabId, url }) {
   if (!Number.isInteger(sourceTabId) || !url) return null;
-  const scope = playlistScope === 'playlist' ? 'playlist' : 'current';
-  const base = `analysis:tab:${sourceTabId}:${scope}:${pageCacheUrl(url)}`;
-  return { unified: base, y: `${base}:y`, g: `${base}:g` };
+  const base = `analysis:tab:${sourceTabId}:source:${pageCacheUrl(url)}`;
+  return { unified: base, music: `analysis:tab:${sourceTabId}:music:${pageCacheUrl(url)}`, y: `${base}:y`, g: `${base}:g` };
 }
 
 /** Source-document frames have a different schema from backend projections.

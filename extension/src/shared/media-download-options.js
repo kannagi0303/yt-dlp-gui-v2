@@ -31,14 +31,11 @@ export function formatsForContent(item, contentKind) {
       format.kind === 'audio' && formatHasAudio(format));
     const muxed = formats.filter(format =>
       format.kind === 'muxed' && formatHasAudio(format));
-    return (audioOnly.length ? audioOnly : muxed)
-      .slice()
-      .sort(compareAudioQuality);
+    const audio = audioOnly.length ? audioOnly : muxed;
+    return item.formatsSorted ? audio : audio.sort(compareAudioQuality);
   }
-  return formats
-    .filter(format => format.kind === 'video' || format.kind === 'muxed')
-    .slice()
-    .sort(compareVideoQuality);
+  const video = formats.filter(format => format.kind === 'video' || format.kind === 'muxed');
+  return item.formatsSorted ? video : video.sort(compareVideoQuality);
 }
 
 export function availableContentKinds(item) {
@@ -105,7 +102,9 @@ export function outputFormatsForChoice(item, choice) {
   const audio = video?.kind === 'muxed'
     ? video
     : formats.find(format => format.id === choice.audioFormatId);
-  const compatible = [];
+  // Do not discard the native/WASM default when a codec alias is unfamiliar here.
+  const compatible = ['mp4', 'webm', 'mkv', 'mov', 'flv'].includes(choice.solverOutput)
+    ? [choice.solverOutput] : [];
   if (codecStartsWith(video?.codec, ['h264', 'h.264', 'avc', 'hevc', 'h265', 'h.265', 'av1', 'av01'])
       && codecStartsWith(audio?.audioCodec || audio?.codec, ['aac', 'mp4a', 'mp3'])) {
     compatible.push('mp4');
@@ -145,7 +144,16 @@ export function pageDownloadScope(url, sourceScope = 'unknown') {
 }
 
 export function buildDownloadRequest(item, choice) {
+  if (item.resolution === 'resolving') throw new Error(t('playlistResolving'));
   if (!choice.contentKind) throw new Error(t('noFormats'));
+  if (choice.useRecommendedFormat) {
+    return {
+      action: 'download', url: item.url, title: item.title,
+      fileName: choice.fileName?.trim() || item.title, contentKind: choice.contentKind,
+      useRecommendedFormat: true, outputFormat: '', playlistScope: 'current',
+      thumbnailMode: choice.thumbnailMode, chapterMode: choice.chapterMode,
+    };
+  }
   const audioOnly = choice.contentKind === 'audio';
   const formats = item.formats || [];
   const video = audioOnly ? null : formats.find(value => value.id === choice.videoFormatId);

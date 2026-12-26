@@ -1,4 +1,5 @@
 use super::{gpui_frame::WindowFrame, gpui_main::MainPage};
+use crate::app::gpui_wake;
 use crate::{
     app::state::{AppState, AppTab, thumbnail_surface::GpuiThumbnails},
     infrastructure::{
@@ -50,7 +51,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Self {
         let scale = config.ui_scale_percent;
-        let languages = crate::app::language::Languages::install(config.language, cx);
+        let refresh = gpui_wake::listen(window, cx, |_, cx| cx.refresh_windows());
+        let languages = crate::app::language::Languages::install(config.language, refresh, cx);
         let model = cx.new(|_| AppState::from_runtime(config, tools, languages));
         let frame = WindowFrame::new(model.clone(), window, cx);
         let main = MainPage::new(model.clone(), window, cx);
@@ -80,7 +82,13 @@ impl Desktop {
                 });
             }),
         ];
-        let (tx, rx) = smol::channel::bounded(1);
+        let tx = gpui_wake::listen(window, cx, |this, cx| {
+            this.model.update(cx, |s, cx| {
+                s.refresh_browser_shared_settings();
+                infrastructure::refresh_passive_gallery_update(&mut s.component_update_snapshot);
+                cx.notify();
+            })
+        });
         let watch = infrastructure::watch_runtime_config(
             move |event| match event {
                 YamlChange::Snapshot(_) | YamlChange::Changed { .. } => {
@@ -93,34 +101,7 @@ impl Desktop {
         )
         .map_err(|e| eprintln!("[shared-yaml] {e}"))
         .ok();
-        cx.spawn(async move |this, cx| {
-            while rx.recv().await.is_ok() {
-                if this
-                    .update(cx, |this, cx| {
-                        this.model.update(cx, |s, cx| {
-                            s.refresh_browser_shared_settings();
-                            infrastructure::refresh_passive_gallery_update(
-                                &mut s.component_update_snapshot,
-                            );
-                            cx.notify();
-                        })
-                    })
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        })
-        .detach();
-        let (wake, rx) = smol::channel::bounded(1);
-        cx.spawn(async move |this, cx| {
-            while rx.recv().await.is_ok() {
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
-                    break;
-                }
-            }
-        })
-        .detach();
+        let wake = gpui_wake::listen(window, cx, |_, cx| cx.notify());
         window.activate_window();
         let fields = controls::Fields::new(model.read(cx));
         Self {
@@ -318,12 +299,7 @@ impl Render for Desktop {
             .chain(surface.next_frame.get())
             .chain(self.frame.backdrop.next_frame)
             .min()
-            .map(|delay| {
-                cx.spawn(async move |this, cx| {
-                    smol::Timer::after(delay).await;
-                    let _ = this.update(cx, |_, cx| cx.notify());
-                })
-            });
+            .map(|delay| gpui_wake::redraw_after(window, cx, delay));
         root.text_size(px(13. * scale)).line_height(px(15. * scale))
     }
 }

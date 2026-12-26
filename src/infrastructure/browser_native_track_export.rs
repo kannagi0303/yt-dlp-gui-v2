@@ -18,7 +18,10 @@ pub(super) fn stream_track_export(
     let url = validated_url(&request["url"])?.to_owned();
     let video_selector = string_field(request, "videoFormatId");
     let audio_selector = string_field(request, "audioFormatId");
+    let recommended = request["useRecommendedFormat"] == true;
     let selector = match kind {
+        DownloadTargetKind::Video if recommended => "bestvideo*[vcodec!=none]/bestvideo/best[vcodec!=none]/best".to_owned(),
+        DownloadTargetKind::Audio if recommended => "bestaudio/best[acodec!=none]".to_owned(),
         DownloadTargetKind::Video => video_selector.clone(),
         DownloadTargetKind::Audio => audio_selector.clone(),
         _ => String::new(),
@@ -66,7 +69,7 @@ pub(super) fn stream_track_export(
     let (aria2, _) = browser_use_aria2(request, config.use_aria2)?;
     let upload_date = string_field(request, "uploadDate");
     let request = DownloadRequest {
-        target_kind: kind, url, playlist_index: None, format_selector: selector,
+        target_kind: kind, url, playlist_index: recommended.then_some(1), format_selector: selector,
         video_selector, audio_selector, is_muxed_video: false,
         video_ext: string_field(request, "videoExt"), audio_ext: string_field(request, "audioExt"),
         merge_output_container: None, output_extension_override: None, upload_date,

@@ -28,13 +28,7 @@ impl UrlField {
     ) -> Self {
         let value = state.read(cx).url_input.clone();
         let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
-        let (wake, rx) = smol::channel::bounded(1);
-        cx.spawn(async move |_, cx| {
-            while rx.recv().await.is_ok() {
-                cx.update(|cx| cx.refresh_windows());
-            }
-        })
-        .detach();
+        let wake = crate::app::gpui_wake::listen(window, cx, |_, cx| cx.refresh_windows());
         let edits = cx.subscribe(
             &input,
             move |this, input, event: &InputEvent, cx| match event {

@@ -20,6 +20,7 @@ export function retryAnalysisDocument(request, previous, startedAt) {
   document.request = { ...document.request, status: 'analyzing', startedAt, updatedAt: startedAt,
     retryBackend: backend, analysisTools: request.analysisTools, routed: false };
   delete document.request.message;
+  delete document.request.prompt;
   delete document.request.cachedAt;
   document[name] = { status: 'pending', info: {}, items: [] };
   return document;
@@ -34,5 +35,6 @@ export function mergedAnalysisStatus(document, incomingStatus) {
   if (statuses.every(status => ['disabled', 'notMatched'].includes(status))) return 'notMatched';
   if (statuses.includes('notFound')) return 'notFound';
   if (statuses.includes('unavailable')) return 'unavailable';
+  if (statuses.includes('unsupported')) return 'unsupported';
   return 'notFound';
 }

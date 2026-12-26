@@ -1,0 +1,23 @@
+.range-dialog .picker-size { min-width:0; white-space:normal; text-wrap:balance; line-height:1.3; }
+.range-dialog .range-stamps input:not(:focus) { background:transparent; border-color:transparent; box-shadow:none; }
+.range-dialog .range-chapters { gap:1px; }
+.range-chapters label.row { margin:0; padding:4px 6px; border-radius:2px; cursor:pointer; }
+.range-chapters label:hover { background:#ffffff15; }
+.range-chapters label.active { background:var(--glass-selection); }
+.range-chapters label span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.range-timeline { overflow:auto; min-height:0; padding:0 10px; font-variant-numeric:tabular-nums; }
+.range-track { margin:22px 7px 0; height:20px; position:relative; display:flex; align-items:center; }
+.range-bands { position:absolute; inset:0; display:flex; align-items:center; }
+.range-bands::before { content:""; width:100%; height:4px; background:#ffffff26; }
+.range-bands span { position:absolute; height:8px; background:var(--vi-accent); opacity:.5; }
+.range-bands .chapter { opacity:.28; }
+.range-bands .markers { opacity:1; border-inline:1px solid var(--vi-accent); height:16px; background:color-mix(in srgb,var(--vi-accent) 65%,transparent); }
+.range-track input[type=range] { appearance:none; background:transparent; border:none; box-shadow:none; margin:0; width:100%; height:100%; position:relative; cursor:pointer; }
+.range-track input::-webkit-slider-thumb { appearance:none; width:12px; height:12px; border-radius:50%; background:var(--vi-accent); box-shadow:var(--glass-rim); }
+.range-track .chapter-point { position:absolute; bottom:50%; transform:translate(-50%,3px); display:grid; justify-items:center;
+  background:transparent; border:none; color:var(--vi-soft); font-size:10px; line-height:16px; padding:0; cursor:pointer; }
+.chapter-point::after { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.range-dialog .range-stamps { justify-content:space-between; margin-bottom:8px; }
+.range-stamps input { flex:none; width:10em; font-size:12px; text-align:center; background:transparent; border-color:transparent; box-shadow:none; }
+.range-stamps input:focus { border-color:var(--vi-accent); }
+.range-saved { margin-top:10px; --vi-action-h:18px; }

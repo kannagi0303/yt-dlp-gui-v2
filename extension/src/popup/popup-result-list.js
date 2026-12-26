@@ -23,14 +23,11 @@ export function popupResultItems(state) {
 }
 
 export function popupResultSelected(state, result, count = popupResultItems(state).length) {
-  if (count === 1) return true;
-  const selected = state.selectionsByBackend[result.backend];
-  return result.backend === 'y' ? selected.has(result.index)
-    : result.item.sourceItemIndices.every(index => selected.has(index));
+  if (result.backend === 'y' || count === 1) return true;
+  return result.item.sourceItemIndices.every(index => state.selectionsByBackend.g.has(index));
 }
 
-export function selectedPopupResults(state) {
-  const results = popupResultItems(state);
+export function selectedPopupResults(state, results = popupResultItems(state)) {
   return results.filter(result => popupResultSelected(state, result, results.length));
 }
 
@@ -38,8 +35,8 @@ export function galleryResultMode(state, item) {
   return normalizeGalleryDownloadMode(state.galleryModes[item.key] ?? state.galleryDownloadMode);
 }
 
-export function popupDownloadPresentation(state) {
-  const selected = selectedPopupResults(state);
+export function popupDownloadPresentation(state, results = popupResultItems(state)) {
+  const selected = selectedPopupResults(state, results);
   return {
     selected,
     browserOnly: selected.length > 0 && selected.every(result => result.backend === 'g'

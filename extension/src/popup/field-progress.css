@@ -1,0 +1,35 @@
+/* Both layers occupy one field. The control keeps its native focus and rim. */
+.progress-field {
+  display:grid; grid-template-columns:minmax(0,1fr); flex:1; min-width:0;
+  background:var(--glass-field);
+  --track-ice:light-dark(#005ce6,#76bdff);
+  --track-tint:color-mix(in srgb, var(--glass-selection), var(--track-ice) 42%);
+  --track-edge:light-dark(#005ce675,#76bdff9e);
+}
+.progress-field > * { grid-area:1 / 1; min-width:0; }
+.progress-field > [data-track] {
+  pointer-events:none;
+  background:linear-gradient(
+    color-mix(in srgb, var(--track-tint) 58%, transparent),
+    color-mix(in srgb, var(--track-tint) 25%, transparent));
+}
+.progress-field > [data-track]:not([data-full]) { box-shadow:inset -1px 0 var(--track-edge); }
+vi-theme[mode=light] .progress-field > [data-track] {
+  --track-tint:color-mix(in srgb, var(--glass-selection), var(--track-ice) 35%);
+  background:linear-gradient(
+    color-mix(in srgb, var(--track-tint) 22%, transparent),
+    color-mix(in srgb, var(--track-tint) 42%, transparent));
+}
+vi-theme[surface=flat] .progress-field > [data-track] {
+  background:color-mix(in srgb, var(--track-ice) 45%, transparent);
+}
+vi-theme .field-row .progress-field > .path::part(button),
+vi-theme .field-row .progress-field > input:not([type=range],[type=checkbox],[type=radio]),
+vi-theme .field-row .progress-field > span.path {
+  background:transparent; color:var(--vi-ink); opacity:1;
+  border:var(--vi-hair) solid light-dark(#a6a6a6,#484848);
+}
+.progress-field > .path { width:100%; }
+.progress-field > span.path {
+  padding-inline:4px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+}

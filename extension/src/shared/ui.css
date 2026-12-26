@@ -1,0 +1,226 @@
+:root { color-scheme: only dark; background: #1b1b1b; color: #e6e6e6; }
+body { margin: 0; }
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+vi-theme { display: block; --vi-font: "Segoe UI", system-ui, sans-serif; }
+.app-icon {
+  width:14.4px; height:14.4px; flex:none; display:block; pointer-events:none;
+  fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round; stroke-linecap:round;
+}
+vi-theme[mode][surface] {
+  /* gpui-vitra a2f9913, Palette::configure and Palette::panel.
+     Solid window, no accent tint. Keep the editor darker than the window. */
+  --vi-base: #1b1b1b;
+  --vi-ink: #e6e6e6;
+  --vi-soft: #e6e6e6c7;
+  --vi-panel: #ffffff05;
+  --vi-line: #3c3c3c;
+  --vi-edge: #ffffff2c;
+  --vi-tile: #ffffff0e;
+  --vi-button-bg: #ffffff0e;
+  --vi-button-shadow: inset 0 0 0 1px #ffffff0a, inset 0 1px #ffffff17, inset 0 -1px #0003;
+  --gui-sheen: linear-gradient(180deg,#ffffff09,transparent 32%,transparent 78%,#ffffff04);
+  --vi-button-sheen: var(--gui-sheen);
+  --vi-action-pad: 9px;
+  --vi-gap: 6px;
+  --vi-duration: 120ms;
+  --gui-success: #9acd32;
+  --gui-link: #2eabfe;
+  --gui-inset: inset 0 1px 4px #0006;
+  --vi-accent: #1a88be;
+  --vi-frame-r: 8px;
+  --vi-control-r: 6px;
+  --vi-action-h: 25px;
+  --vi-hair: .85px;
+  --glass-selection: #005c80;
+  --glass-field: #121212;
+  --glass-panel: linear-gradient(#ffffff07, transparent 45%), var(--vi-panel);
+  --glass-overlay: rgb(22 22 22 / 91%);
+  --glass-rim: inset 0 1px #ffffff24, inset 0 -1px #0002;
+  --glass-shadow: var(--glass-rim), 0 1px 4px #00000028;
+  --glass-blur: blur(14px) saturate(125%);
+  background: var(--vi-base);
+  color: var(--vi-ink);
+  accent-color: var(--vi-accent);
+}
+vi-theme ::selection { background: var(--glass-selection); color: white; }
+vi-theme :is(vi-button, vi-toggle)::part(button) {
+  border-color: var(--vi-edge);
+  background-color: var(--vi-button-bg);
+  color: var(--vi-ink);
+}
+vi-theme :is(vi-button, vi-toggle)::part(button):hover:enabled {
+  background-color: light-dark(#00000012,#ffffff24);
+  filter: none;
+}
+vi-theme :is(vi-button, vi-toggle)::part(button):active:enabled {
+  background-color: light-dark(#00000022,#ffffff38);
+  filter: none;
+}
+/* Primary actions use neutral glass. Reserve the accent for state. */
+vi-theme vi-button[primary]::part(button):enabled {
+  border-color:#ffffff4a;
+  box-shadow: inset 0 0 2px #ffffff42, inset 0 1px #ffffff20, inset 0 -1px #0003;
+}
+vi-theme vi-toggle[checked]::part(button):enabled {
+  background-color: rgb(26 136 190 / 90%);
+  color: white;
+}
+vi-theme vi-button[aria-pressed=true]::part(button) {
+  background-color:var(--glass-selection);
+  color:white;
+  border-color:#ffffff44;
+  box-shadow:var(--gui-inset);
+}
+vi-theme vi-button[aria-pressed=true]::part(button):hover:enabled { filter:brightness(1.15); }
+vi-theme vi-button[aria-pressed=true]::part(button):active:enabled { filter:brightness(.92); }
+vi-theme :is(vi-button, vi-toggle)::part(button):disabled {
+  box-shadow: none;
+  background-image: none;
+}
+vi-theme :is(input:not([type=range],[type=checkbox],[type=radio]), select) {
+  background: var(--glass-field);
+  border: var(--vi-hair) solid light-dark(#a6a6a6,#484848);
+  color: var(--vi-ink);
+  border-radius: 0;
+  box-shadow: inset 0 1px 3px light-dark(#182b4014,#0005);
+}
+vi-theme:has(.options-view) { min-height: 100dvh; }
+vi-aura, vi-glass.glass-panel { display:block; position:relative; min-width:0; }
+vi-glass.glass-panel {
+  flex:none;
+  border:0;
+  --vi-pane:var(--vi-base);
+  --vi-window-shadow:var(--glass-shadow);
+  --vi-button-sheen:linear-gradient(178deg,#ffffff25,transparent 32%,transparent 78%,#ffffff09);
+}
+vi-glass.glass-panel:not(:defined) { background:var(--glass-panel); box-shadow:var(--glass-rim); }
+vi-glass.glass-panel:defined > :is(header,footer,nav) {
+  --vi-button-sheen:var(--gui-sheen);
+  box-shadow:none;
+}
+vi-glass.glass-panel:defined > :is(footer, .album-toolbar) { background:var(--vi-panel); }
+vi-theme :is(dialog, [popover]) > vi-aura { min-height:0; }
+vi-theme :is(dialog, [popover]) {
+  background: var(--glass-overlay);
+  backdrop-filter: var(--glass-blur) var(--refraction, blur(0px));
+  color: var(--vi-ink);
+  box-shadow: var(--glass-rim), 0 12px 36px #0007;
+}
+vi-theme :is(input, select, button):focus-visible { outline: 2px solid #8ccfff; outline-offset: 2px; }
+vi-theme option { background: var(--vi-base); color: var(--vi-ink); }
+@media (prefers-reduced-transparency: reduce) {
+  vi-glass.glass-panel { --vi-window-filter:none; --vi-window-bg:var(--glass-panel); }
+  vi-theme :is(dialog, [popover]) { backdrop-filter:none; }
+  vi-theme[mode=dark][surface=glass] {
+    --glass-panel: #232323;
+    --glass-overlay: #1b1b1b;
+    --glass-blur: none;
+  }
+}
+input, select, button { font: inherit; }
+vi-theme select:not([multiple]) {
+  appearance:none;
+  padding-inline-end:20px;
+  border-radius:2px;
+  background:#ffffff0e url("../assets/chevron-down.svg") right 4px center / 14px no-repeat;
+  box-shadow:var(--vi-button-shadow);
+}
+vi-theme select:hover:enabled { background-color:#ffffff24; }
+vi-theme :is(input, select):disabled { opacity:.45; }
+vi-theme :is(dialog, [popover]) { border-radius:var(--vi-frame-r); border-color:#ffffff2c; }
+vi-theme :is(input[type=range],progress) { accent-color:var(--vi-accent); }
+
+:root:has(vi-theme[mode=light]) { color-scheme:only light; background:#f3f3f3; color:#202020; }
+vi-theme[mode=light][surface] {
+  color-scheme:only light;
+  --vi-base:#f3f3f3;
+  --vi-ink:#202020;
+  --vi-soft:#515151;
+  --vi-line:#c8c8c8;
+  --vi-edge:#0003;
+  --vi-panel:#ffffff85;
+  --vi-tile:#0000000d;
+  --vi-button-bg:#ffffffb0;
+  --vi-button-shadow:inset 0 1px white, 0 1px 2px #0001;
+  --gui-sheen:linear-gradient(#ffffff35,transparent 42%);
+  --gui-link:#0065a0;
+  --gui-success:#417100;
+  --gui-inset:inset 0 1px 3px #0002;
+  --vi-accent:#0969a6;
+  --glass-selection:var(--vi-accent);
+  --selection-hover:#075a93;
+  --selection-active:#074a78;
+  --glass-field:white;
+  --glass-panel:linear-gradient(#fff9,transparent 60%),var(--vi-panel);
+  --glass-overlay:rgb(250 250 250 / 96%);
+  --glass-rim:inset 0 1px white, inset 0 -1px #23364d0d;
+  --glass-shadow:var(--glass-rim), 0 1px 3px #23364d14;
+}
+/* Keep the selected surface opaque through pointer states. The neutral
+   hover fill would otherwise replace the blue underneath white text. */
+vi-theme[mode=light] :is(vi-button[aria-pressed=true],vi-toggle[checked])::part(button) {
+  background-color:var(--glass-selection);
+  border-color:var(--selection-hover);
+  color:white;
+  box-shadow:inset 0 1px #ffffff20;
+}
+vi-theme[mode=light][surface=glass] :is(vi-button[aria-pressed=true],vi-toggle[checked])::part(button) {
+  background-image:linear-gradient(#ffffff12,transparent 46%);
+}
+vi-theme[mode=light] :is(vi-button[aria-pressed=true],vi-toggle[checked])::part(button):hover:enabled {
+  background-color:var(--selection-hover);
+  filter:none;
+}
+vi-theme[mode=light] :is(vi-button[aria-pressed=true],vi-toggle[checked])::part(button):active:enabled {
+  background-color:var(--selection-active);
+  filter:none;
+}
+vi-theme[mode=light] vi-toggle:not([checked])::part(button):enabled { background-color:#c1cad3; }
+vi-theme[mode=light] vi-toggle:not([checked])::part(button):hover:enabled { background-color:#abb9c6; }
+vi-theme[mode=light] vi-button:not([aria-pressed=true])::part(button):hover:enabled,
+vi-theme[mode=light] select:not([multiple]):hover:enabled {
+  background-color:#e4eff8;
+  border-color:#819fb9;
+}
+vi-theme[mode=light] vi-button:not([aria-pressed=true])::part(button):active:enabled { background-color:#cddfee; }
+vi-theme[mode=light] :is(dialog,[popover]), vi-theme[mode=light] vi-button[primary]::part(button):enabled { border-color:var(--vi-edge); }
+vi-theme[mode=light] select:not([multiple]) {
+  background-color:white;
+  background-image:linear-gradient(45deg,transparent 50%,#444 50%),linear-gradient(135deg,#444 50%,transparent 50%);
+  background-size:5px 5px;
+  background-position:right 10px center,right 5px center;
+}
+vi-theme[mode=light] :is(input,select,button):focus-visible { outline-color:var(--gui-link); }
+vi-theme[mode=light] .album-page { --album-link:var(--gui-link); }
+@media (prefers-reduced-transparency: reduce) {
+  vi-theme[mode=light][surface=glass] {
+    --glass-panel:white;
+    --glass-overlay:white;
+    --glass-blur:none;
+  }
+}
+vi-theme[mode][surface=flat] {
+  --vi-button-bg:light-dark(#fff,#303030);
+  --vi-panel:light-dark(#fff,#242424);
+  --glass-overlay:var(--vi-panel);
+  --glass-panel:var(--vi-panel);
+  --gui-inset:none;
+  --gui-sheen:none;
+  --vi-button-shadow:none;
+  --glass-rim:none;
+  --glass-shadow:none;
+  --glass-blur:none;
+}
+vi-theme[surface=flat] vi-glass.glass-panel {
+  --vi-window-filter:none;
+  --vi-window-bg:var(--vi-panel);
+  --vi-button-sheen:none;
+}
+vi-theme[surface=flat] :is(vi-button,vi-toggle)::part(button),
+vi-theme[surface=flat] :is(input,select,dialog,[popover]) {
+  box-shadow:none !important;
+  backdrop-filter:none;
+}
+vi-theme[surface=flat] :is(vi-button,vi-toggle)::part(button) { background-image:none; }
+vi-theme[surface=flat] vi-glass.glass-panel > :is(header,footer,nav) { background:var(--vi-panel); }

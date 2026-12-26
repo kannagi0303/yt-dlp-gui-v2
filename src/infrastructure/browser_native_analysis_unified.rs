@@ -9,6 +9,8 @@ use super::{
     stream_analysis, validated_url, write_response,
 };
 use crate::infrastructure::browser_extractor::BrowserRecognition;
+use crate::infrastructure::extractor_index::MatchedTools;
+use crate::infrastructure::standard_add::{source_action, tool_plan, SourceAction};
 use crate::infrastructure::gallery_dl::GalleryDlBackend;
 use crate::infrastructure::operation_diagnostics;
 #[path = "browser_analysis_frames.rs"]
@@ -47,6 +49,21 @@ pub(super) fn explicit_yt_no_media(message: &str) -> bool {
     found
 }
 
+// A post can delegate to an unsupported external link. This says nothing
+// about the other analyzer. Keep ambiguous/multi-error diagnostics visible.
+fn unsupported_source(backend: &str, message: &str) -> bool {
+    let message = message.trim();
+    let target = match backend {
+        "y" => message.strip_prefix("yt-dlp source probe failed: ERROR: Unsupported URL: ")
+            .or_else(|| message.strip_prefix("yt-dlp analysis failed: ERROR: Unsupported URL: ")),
+        "g" => message.strip_prefix("gallery-dl metadata failed: [gallery-dl][error] Unsupported URL '")
+            .and_then(|s| s.strip_suffix('\'')),
+        _ => None,
+    };
+    target.is_some_and(|s| !s.chars().any(char::is_whitespace)
+        && reqwest::Url::parse(s).is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.has_host()))
+}
+
 fn overall_status(y: &str, g: &str, cancelled: bool) -> &'static str {
     if cancelled || y == "stopped" || g == "stopped" {
         return "stopped";
@@ -66,12 +83,8 @@ fn overall_status(y: &str, g: &str, cancelled: bool) -> &'static str {
     }
     if y == "notFound" || g == "notFound" { return "notFound"; }
     if y == "unavailable" || g == "unavailable" { return "unavailable"; }
+    if y == "unsupported" || g == "unsupported" { return "unsupported"; }
     "notFound"
-}
-
-struct MatchedTools {
-    yt_dlp: bool,
-    gallery_dl: bool,
 }
 
 fn matching_tools(request: &Value, url: &str) -> Result<(MatchedTools, bool), String> {
@@ -120,15 +133,46 @@ pub(in crate::infrastructure) fn stream_unified_analysis(
     // User intent only restricts V2's authoritative routing decision.
     let allowed = allowed_tools(request)?;
     let (config, tool_paths) = AppConfig::load_runtime_with_cache()?;
-    let (mut matched, broken_yt) = if config.force_analysis {
+    let yt_available = tool_paths.validate_yt_dlp_available().is_ok();
+    let gallery_available = GalleryDlBackend::from_tool_paths(&tool_paths).is_available();
+    let standard = request["standardAdd"] == true;
+    let explicit = request["toolsChosen"] == true || request["retryBackend"].is_string();
+    let scope = request["scopeChoice"].as_str().unwrap_or("auto");
+    if standard && !matches!(scope, "auto" | "current" | "playlist") {
+        return Err("Invalid standard analysis scope.".into());
+    }
+    if request["resolvePlaylistItem"] == true
+        && (!standard || scope != "current" || !allowed.yt_dlp || allowed.gallery_dl)
+    {
+        return Err("Playlist item resolution requires a single yt-dlp source.".into());
+    }
+    let source = source_action(&config, url);
+    let mut prompt = None;
+    let (mut matched, broken_yt) = if standard {
+        let plan = tool_plan(url, config.force_analysis, explicit, yt_available, gallery_available)?;
+        if scope == "auto" && plan.matched.yt_dlp && allowed.yt_dlp && yt_available {
+            // Ask before extraction. Choosing the playlist must never pay for
+            // a full format probe of the seed video.
+            prompt = match source {
+                SourceAction::ConfirmPlaylist(_) => Some(json!({"kind": "risk"})),
+                SourceAction::VideoAndPlaylist => Some(json!({
+                    "kind": "videoOrPlaylist",
+                    "risk": config.youtube_high_risk_playlist_prompt
+                        && crate::infrastructure::tools::classify_youtube_playlist(url).is_some()
+                })),
+                _ => None,
+            };
+        }
+        // The popup has separate video and album views. Run all eligible
+        // matches after availability checks; only the desktop queue asks.
+        (plan.matched, plan.skip_broken_yt)
+    } else if config.force_analysis {
         (MatchedTools { yt_dlp: true, gallery_dl: true }, false)
     } else {
         matching_tools(request, url)?
     };
     matched.yt_dlp &= allowed.yt_dlp;
     matched.gallery_dl &= allowed.gallery_dl;
-    let yt_available = tool_paths.validate_yt_dlp_available().is_ok();
-    let gallery_available = GalleryDlBackend::from_tool_paths(&tool_paths).is_available();
     let skip_broken_yt = broken_yt && matched.yt_dlp && matched.gallery_dl
         && gallery_available;
     if skip_broken_yt {
@@ -156,6 +200,19 @@ pub(in crate::infrastructure) fn stream_unified_analysis(
             }));
         }
     }
+    if standard {
+        result["request"]["standardAdd"] = json!(true);
+        result["request"]["scopeChoice"] = json!(scope);
+        if scope == "playlist" {
+            result["request"]["playlistStart"] = json!(request["playlistStart"].as_u64().unwrap_or(1));
+        }
+        result["request"]["toolsChosen"] = json!(explicit);
+        if prompt.is_some() {
+            for tool in ["yt-dlp", "gallery-dl"] {
+                result[tool] = tool_result("disabled", json!({}));
+            }
+        }
+    }
     write_response(
         &mut *writer,
         &NativeResponse {
@@ -167,6 +224,15 @@ pub(in crate::infrastructure) fn stream_unified_analysis(
         },
     )?;
 
+    // The Host exits normally while the UI asks for input. A confirmation
+    // starts a new explicit operation, with no waiting native process.
+    if let Some(prompt) = prompt {
+        result["request"]["status"] = json!("awaitingChoice");
+        result["request"]["prompt"] = prompt;
+        return Ok(json!({"event":"result", "result":result}));
+    }
+    let playlist = scope == "playlist";
+    let keep_source = scope == "auto" && matches!(source, SourceAction::Probe);
     std::thread::scope(|scope| -> Result<(), String> {
         // Bounded backpressure; complete length-prefixed frames cannot interleave.
         let (sender, receiver) = std::sync::mpsc::sync_channel(8);
@@ -183,6 +249,10 @@ pub(in crate::infrastructure) fn stream_unified_analysis(
             }
             let mut per_tool = request.clone();
             per_tool["backend"] = json!(backend);
+            if standard {
+                per_tool["playlistScope"] = json!(if playlist { "playlist" } else { "current" });
+                per_tool["standardIgnorePlaylistMode"] = json!(keep_source);
+            }
             let sender = sender.clone();
             let trace = operation_diagnostics::current_trace();
             scope.spawn(move || {
@@ -229,6 +299,10 @@ pub(in crate::infrastructure) fn stream_unified_analysis(
                         info,
                     );
                 }
+                Err(message) if unsupported_source(backend, &message) => {
+                    result[tool_name] = tool_result("unsupported",
+                        json!({ "message": message, "reason": "unsupportedUrl" }));
+                }
                 Err(message) => {
                     result[tool_name] = tool_result("failed",
                         json!({ "message": message, "reason": "analysisFailed" }));
@@ -258,6 +332,9 @@ pub(in crate::infrastructure) fn stream_unified_analysis(
     let y = result["yt-dlp"]["status"].as_str().unwrap_or("failed");
     let g = result["gallery-dl"]["status"].as_str().unwrap_or("failed");
     let status = overall_status(y, g, cancelled.load(Ordering::Acquire));
+    if standard && status != "stopped" && !playlist && y == "collection" {
+        result["request"]["prompt"] = json!({"kind":"playlist"});
+    }
     result["request"]["status"] = json!(status);
     // 'items' in each tool were already delivered as incremental item frames;
     // the background appends them into the corresponding group of this document.

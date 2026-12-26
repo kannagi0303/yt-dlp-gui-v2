@@ -38,7 +38,23 @@ export function musicTrack(data) {
     duration: Number.isFinite(data.duration) && data.duration >= 0 ? data.duration : null };
 }
 
-export function musicUrlKey(value) {
+// Store a playable single-video URL for new YouTube tracks. Apply the same
+// identity to legacy rows without rewriting the user's existing playlist.
+export function musicSourceUrl(value) {
   const source = originalMusicUrl(value);
+  if (!source) return '';
+  const url = new URL(source);
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname.split('/');
+  const id = host === 'youtu.be' ? path[1]
+    : (host === 'youtube.com' || host.endsWith('.youtube.com'))
+      ? path[1] === 'watch' ? url.searchParams.get('v')
+        : ['shorts', 'live', 'embed'].includes(path[1]) ? path[2] : null
+      : null;
+  return id && /^[\w-]{11}$/.test(id) ? 'https://www.youtube.com/watch?v=' + id : source;
+}
+
+export function musicUrlKey(value) {
+  const source = musicSourceUrl(value);
   return source ? new URL(source).href : '';
 }

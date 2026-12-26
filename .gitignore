@@ -3,6 +3,7 @@
 /dist/
 /extension/chromium/extension.zip
 /extension/xmp-wasm/target/
+/extension/solver-wasm/target/
 
 # Local data / notice preparation tools; builds consume prepared inputs.
 /scripts/*
